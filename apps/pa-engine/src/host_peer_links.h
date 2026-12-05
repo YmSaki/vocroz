@@ -49,6 +49,7 @@
 #include "vocroz/session/peer_midi_inbox.h"
 #include "vocroz/session/ports/peer_link.h"
 #include "vocroz/session/ports/playout_control.h"
+#include "vocroz/transport/playout_counters.h"
 #include "vocroz/transport/playout_stream.h"
 #include "vocroz/transport/static_key_pair.h"
 
@@ -99,9 +100,12 @@ public:
 
     /// 子機の受信ストリームをつないでいるストリップごとの、回線の観測値を返す
     /// （link_stats、docs/adr/0037-latency-target-and-link-stats.md）。
+    /// 遅着と欠損の割合は、前回の呼び出しからの区間の値にする。そのため送信間隔ごとに 1
+    /// 回だけ呼ぶ。
     /// @return ストリップの entity_id の昇順。閉じている途中の接続のストリップは含めない。
-    /// ジッターはまだ 2 フレーム届いていなければ、バッファの深さは再生していなければ null
-    [[nodiscard]] std::vector<control_protocol::LinkStat> read_link_stats() const;
+    /// ジッターはまだ 2 フレーム届いていなければ、バッファの深さは再生していなければ、
+    /// 遅着と欠損の割合は区間に再生していなければ null
+    [[nodiscard]] std::vector<control_protocol::LinkStat> read_link_stats();
 
     /// 今ある接続（閉じている途中のものを除く）の数を返す。
     [[nodiscard]] std::size_t peer_count() const noexcept;
@@ -162,6 +166,13 @@ private:
     // ので、参照がここだけになるまで保ち、送信スレッドをコントロールスレッドで止める。
     std::vector<std::shared_ptr<Outbound>> released_outbound_;
     std::vector<std::function<void()>> events_;
+    // read_link_stats() の前回の時点の、ストリップごとの累計のカウンター。遅着と欠損の割合を
+    // 区間の差分で求めるために持つ。ストリームを作り直したら数え直すので、どのストリームの値かも持つ。
+    struct LinkCounterMark {
+        const transport::PlayoutStream* source = nullptr;
+        transport::PlayoutCounters counters;
+    };
+    std::map<std::string, LinkCounterMark, std::less<>> link_marks_;
 };
 
 }  // namespace vocroz::engine

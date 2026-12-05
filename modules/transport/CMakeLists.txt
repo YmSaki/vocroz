@@ -24,6 +24,7 @@ target_sources(vocroz_transport PRIVATE
   src/opus_frame_decoder.cpp
   src/opus_frame_encoder.cpp
   src/peer_packet_sender.cpp
+  src/playout_counters.cpp
   src/playout_stream.cpp
   src/reconnect_backoff.cpp
   src/reliable_control_channel.cpp
@@ -76,6 +77,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/opus_frame_encoder_test.cpp
     tests/packet_header_test.cpp
     tests/peer_packet_sender_test.cpp
+    tests/playout_counters_test.cpp
     tests/playout_stream_test.cpp
     tests/reconnect_backoff_test.cpp
     tests/reliable_control_channel_test.cpp

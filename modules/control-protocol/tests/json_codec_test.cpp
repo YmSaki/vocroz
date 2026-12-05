@@ -575,10 +575,35 @@ TEST(JsonCodecTest, RejectsMalformedLinkStats) {
     EXPECT_EQ(
         engine_error({{"type", "link_stats"}, {"stats", {{"ch1", {{"jitter_ms", "high"}}}}}}).code,
         DecodeErrorCode::kWrongType);
+    EXPECT_EQ(
+        engine_error(
+            {{"type", "link_stats"},
+             {"stats",
+              {{"bad id",
+                {{"jitter_ms", 1}, {"buffer_ms", 1}, {"late_ratio", 0}, {"loss_ratio", 0}}}}}})
+            .code,
+        DecodeErrorCode::kOutOfRange);
+    // 遅着と欠損の割合がない、または 0〜1 の外。
     EXPECT_EQ(engine_error({{"type", "link_stats"},
-                            {"stats", {{"bad id", {{"jitter_ms", 1}, {"buffer_ms", 1}}}}}})
+                            {"stats", {{"ch1", {{"jitter_ms", 1}, {"buffer_ms", 1}}}}}})
                   .code,
-              DecodeErrorCode::kOutOfRange);
+              DecodeErrorCode::kWrongType);
+    EXPECT_EQ(
+        engine_error(
+            {{"type", "link_stats"},
+             {"stats",
+              {{"ch1",
+                {{"jitter_ms", 1}, {"buffer_ms", 1}, {"late_ratio", 1.5}, {"loss_ratio", 0}}}}}})
+            .code,
+        DecodeErrorCode::kOutOfRange);
+    EXPECT_EQ(
+        engine_error(
+            {{"type", "link_stats"},
+             {"stats",
+              {{"ch1",
+                {{"jitter_ms", 1}, {"buffer_ms", 1}, {"late_ratio", 0}, {"loss_ratio", -0.1}}}}}})
+            .code,
+        DecodeErrorCode::kOutOfRange);
 }
 
 TEST(JsonCodecTest, EncodesDiscreteCommandWithBodyType) {
