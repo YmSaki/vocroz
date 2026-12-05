@@ -3,6 +3,7 @@
 package udpapi
 
 import (
+	"bytes"
 	"net/netip"
 	"reflect"
 	"testing"
@@ -77,4 +78,56 @@ func TestParseRegisterRejectsMalformedMessages(t *testing.T) {
 			t.Errorf("ParseRegister(%s) error = nil", name)
 		}
 	}
+}
+
+// ランデブーメッセージのパーサーのファジング。UDP の送信元は偽れるので、どんなデータグラムでも
+// パニックせず、読めたメッセージは書き直しても同じバイト列に読めることを確かめる。
+// 通常の go test では f.Add の種だけを実行し、CI が go test -fuzz で時間を決めて回す。
+
+func FuzzParseRegister(f *testing.F) {
+	f.Add(sampleRegister().Append(nil))
+	f.Add([]byte("VRZ"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m, err := ParseRegister(b)
+		if err != nil {
+			return
+		}
+		encoded := m.Append(nil)
+		again, err := ParseRegister(encoded)
+		if err != nil || !bytes.Equal(again.Append(nil), encoded) {
+			t.Fatalf("ParseRegister(%x) = %+v; re-encoded %x does not round-trip: %+v, %v", b, m, encoded, again, err)
+		}
+	})
+}
+
+func FuzzParseRegistered(f *testing.F) {
+	f.Add(Registered{TxID: TxID{9}, Status: StatusCapacity, PeerPresent: true, Reflexive: netip.MustParseAddrPort("203.0.113.1:4000")}.Append(nil))
+	f.Add(Registered{TxID: TxID{1}, Reflexive: netip.MustParseAddrPort("[2001:db8::1]:5000")}.Append(nil))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m, err := ParseRegistered(b)
+		if err != nil {
+			return
+		}
+		encoded := m.Append(nil)
+		again, err := ParseRegistered(encoded)
+		if err != nil || !bytes.Equal(again.Append(nil), encoded) {
+			t.Fatalf("ParseRegistered(%x) = %+v; re-encoded %x does not round-trip: %+v, %v", b, m, encoded, again, err)
+		}
+	})
+}
+
+func FuzzParsePunch(f *testing.F) {
+	f.Add(Punch{TxID: TxID{7}, RendezvousID: signaling.ID{1}, PeerID: signaling.ID{2}, PeerRole: signaling.RoleHost,
+		Candidates: []netip.AddrPort{netip.MustParseAddrPort("203.0.113.1:4000"), netip.MustParseAddrPort("[2001:db8::2]:50000")}}.Append(nil))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		m, err := ParsePunch(b)
+		if err != nil {
+			return
+		}
+		encoded := m.Append(nil)
+		again, err := ParsePunch(encoded)
+		if err != nil || !bytes.Equal(again.Append(nil), encoded) {
+			t.Fatalf("ParsePunch(%x) = %+v; re-encoded %x does not round-trip: %+v, %v", b, m, encoded, again, err)
+		}
+	})
 }
