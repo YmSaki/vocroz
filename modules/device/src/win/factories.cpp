@@ -6,8 +6,9 @@
 
 #include <string>
 
+#include "vocroz/win32_support/com_utils.h"
+
 #include "detail/stream_plan.h"
-#include "win/com_utils.h"
 #include "win/wasapi_audio_device_catalog.h"
 #include "win/wasapi_audio_input.h"
 #include "win/wasapi_audio_output.h"
@@ -23,7 +24,7 @@ using audio_core::AudioDeviceError;
 common::Result<std::size_t, AudioDeviceError> probe_channels(std::string_view endpoint_id,
                                                              EDataFlow flow,
                                                              common::Logger& logger) {
-    const win::ComApartment com;
+    const win32_support::ComApartment com;
     if (!com.is_ready()) {
         logger.log(common::LogLevel::kError, "device: COM is not available");
         return common::make_unexpected(AudioDeviceError::kInternal);

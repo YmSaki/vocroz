@@ -19,3 +19,4 @@
 | `media` | 音声ファイルの書き出し（WAV / FLAC）と読み込み。JUCE の AudioFormatManager を使う | Beta2 |
 | `plugin-host` | VST3 のスキャン、読み込み、処理、エディターのウィンドウ。スキャン用ヘルパー `pa-plugin-scanner` とのメッセージ | Beta4 |
 | `update` | 更新マニフェストの検証、本番中のブロック、更新トランザクションとロールバックの判定、現行版の選択 | P5 |
+| `win32-support` | 複数のアダプターが使う Win32 のヘルパー（COM の初期化、CoTaskMem とハンドルの RAII、MMCSS への登録）。Windows でだけビルドする | 定期リファクタリング（追加済み、ADR-0047） |
