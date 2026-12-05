@@ -8,9 +8,10 @@
 #include <system_error>
 #include <utility>
 
+#include "vocroz/win32_support/mmcss_registration.h"
+
 #include "detail/stream_plan.h"
 #include "device_constants.h"
-#include "win/mmcss_registration.h"
 #include "win/wasapi_endpoint.h"
 
 namespace vocroz::device::win {
@@ -115,11 +116,11 @@ bool WasapiStream::is_active() const noexcept {
 
 void WasapiStream::run(WasapiStreamPump& pump, audio_core::AudioDeviceListener& listener,
                        StartPromise& started) noexcept {
-    const ComApartment com;
+    const win32_support::ComApartment com;
     // オーディオのループより先に登録し、デバイスを開く処理の間も優先度を上げておく。
-    const MmcssRegistration mmcss;
+    const win32_support::MmcssRegistration mmcss;
     // デバイスの周期ごとに WASAPI が立てるイベント。1 回の待機で 1 回ぶん消費するので自動リセット。
-    const UniqueHandle audio_event(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    const win32_support::UniqueHandle audio_event(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
     if (!com.is_ready() || audio_event.get() == nullptr) {
         logger_.log(common::LogLevel::kError, "device: cannot prepare the audio thread");
         started.set_value(AudioDeviceError::kInternal);
@@ -186,7 +187,7 @@ common::Result<ComPtr<IAudioClient>, AudioDeviceError> WasapiStream::open_client
 
     WAVEFORMATEX* raw_mix_format = nullptr;
     hr = client->GetMixFormat(&raw_mix_format);
-    const CoTaskMemPtr<WAVEFORMATEX> mix_format(raw_mix_format);
+    const win32_support::CoTaskMemPtr<WAVEFORMATEX> mix_format(raw_mix_format);
     if (FAILED(hr)) {
         log_hresult(logger_, common::LogLevel::kError, "get mix format", hr);
         return common::make_unexpected(to_device_error(hr));

@@ -13,8 +13,8 @@ set(VOCROZ_ALLOWED_DEPS_audio_core common)
 set(VOCROZ_ALLOWED_DEPS_control_protocol common)
 set(VOCROZ_ALLOWED_DEPS_transport audio_core common)
 set(VOCROZ_ALLOWED_DEPS_session transport control_protocol audio_core common video)
-set(VOCROZ_ALLOWED_DEPS_device audio_core common)
-set(VOCROZ_ALLOWED_DEPS_capture audio_core common)
+set(VOCROZ_ALLOWED_DEPS_device audio_core common win32_support)
+set(VOCROZ_ALLOWED_DEPS_capture audio_core common win32_support)
 set(VOCROZ_ALLOWED_DEPS_network transport session common)
 set(VOCROZ_ALLOWED_DEPS_ipc control_protocol common)
 set(VOCROZ_ALLOWED_DEPS_webui control_protocol common)
@@ -22,6 +22,7 @@ set(VOCROZ_ALLOWED_DEPS_persistence session common)
 set(VOCROZ_ALLOWED_DEPS_plugin_host session audio_core common)
 set(VOCROZ_ALLOWED_DEPS_media audio_core common)
 set(VOCROZ_ALLOWED_DEPS_update common)
+set(VOCROZ_ALLOWED_DEPS_win32_support common)
 # 映像（docs/adr/0046-video-architecture.md）。ディレクトリはファイルを置く PR で作る。
 set(VOCROZ_ALLOWED_DEPS_video audio_core common)
 set(VOCROZ_ALLOWED_DEPS_video_io video common)
@@ -29,7 +30,7 @@ set(VOCROZ_ALLOWED_DEPS_video_io video common)
 set(VOCROZ_MODULES
   common audio_core control_protocol transport session
   device capture network ipc webui persistence
-  plugin_host media update
+  plugin_host media update win32_support
   video video_io)
 
 # リンク先の名前（vocroz::xxx か vocroz_xxx）からモジュール名を取り出す。

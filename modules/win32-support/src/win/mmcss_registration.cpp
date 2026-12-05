@@ -2,11 +2,11 @@
 //
 // mmcss_registration.h の実装。
 
-#include "win/mmcss_registration.h"
+#include "vocroz/win32_support/mmcss_registration.h"
 
 #include <avrt.h>
 
-namespace vocroz::device::win {
+namespace vocroz::win32_support {
 
 MmcssRegistration::MmcssRegistration() noexcept {
     DWORD task_index = 0;
@@ -19,4 +19,4 @@ MmcssRegistration::~MmcssRegistration() {
     }
 }
 
-}  // namespace vocroz::device::win
+}  // namespace vocroz::win32_support

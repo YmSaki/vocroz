@@ -1,7 +1,7 @@
 # capture
 
 WASAPI のプロセスループバックで、子機のアプリ音声（PC で再生している伴奏など）を集めるアダプターのモジュールです。audio-core の `AudioInput` を実装します。
-レイヤーはアダプターで、`audio-core` と `common` にだけ依存します（AGENTS.md 4.2）。
+レイヤーはアダプターで、`audio-core` と `common` と、Win32 のヘルパーの `win32-support` にだけ依存します（AGENTS.md 4.2）。
 子機の入力としての扱い（ストリーム ID、申告、既定で送らないこと）は [ADR-0035](../../docs/adr/0035-client-input-expansion.md) にあります。
 
 ## 責務
@@ -38,9 +38,9 @@ if (auto started = input->start(processor, listener); !started) { /* AudioDevice
 | `src/win/wasapi_loopback_input.{h,cpp}` | ループバックと無音の再生ストリームの寿命、オーディオスレッド、パケットの受け渡し |
 | `src/win/process_loopback_activation.{h,cpp}` | このプロセスの音を除くループバックの活性化（`ActivateAudioInterfaceAsync` と完了の通知） |
 | `src/win/default_render_watcher.{h,cpp}` | 既定の再生デバイスの切り替わりの通知（`IMMNotificationClient`） |
-| `src/win/com_utils.{h,cpp}`、`src/win/mmcss_registration.{h,cpp}` | COM と Win32 の RAII ラッパー、HRESULT の分類、MMCSS への登録 |
+| `src/win/com_utils.{h,cpp}` | HRESULT の分類とログ |
 
-`device` にも同じ形の RAII ラッパーがありますが、アダプター同士は依存できない（AGENTS.md 4.1）ので、このモジュールで使う分だけを持ちます。
+COM の初期化、CoTaskMem とハンドルの RAII、MMCSS への登録は `win32-support` のものを使います（[ADR-0047](../../docs/adr/0047-win32-support-module.md)）。
 
 ## テスト
 

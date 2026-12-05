@@ -15,9 +15,7 @@ target_include_directories(vocroz_device
 target_link_libraries(vocroz_device PUBLIC vocroz::audio_core vocroz::common)
 if(WIN32)
   target_sources(vocroz_device PRIVATE
-    src/win/com_utils.cpp
     src/win/factories.cpp
-    src/win/mmcss_registration.cpp
     src/win/wasapi_audio_device_catalog.cpp
     src/win/wasapi_audio_input.cpp
     src/win/wasapi_audio_output.cpp
@@ -27,8 +25,9 @@ if(WIN32)
     src/win/wasapi_stream.cpp
     src/win/wide_string.cpp)
   target_compile_definitions(vocroz_device PRIVATE NOMINMAX UNICODE _UNICODE)
-  # ole32: COM、avrt: MMCSS（AvSetMmThreadCharacteristics）
-  target_link_libraries(vocroz_device PRIVATE ole32 avrt)
+  # win32_support: COM の初期化と RAII、MMCSS への登録（docs/adr/0047-win32-support-module.md）、
+  # ole32: COM
+  target_link_libraries(vocroz_device PRIVATE vocroz::win32_support ole32)
 endif()
 if(VOCROZ_WITH_JUCE)
   # MIDI 入力（JUCE の MidiInput）。JUCE のモジュールは vocroz::juce に 1 回だけコンパイルしたものを

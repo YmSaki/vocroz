@@ -26,6 +26,7 @@
 #include "vocroz/audio_core/realtime.h"
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/common/result.h"
+#include "vocroz/win32_support/com_utils.h"
 
 #include "win/com_utils.h"
 
@@ -89,7 +90,7 @@ private:
                          UINT32 frames) noexcept VOCROZ_NONBLOCKING;
 
     common::Logger& logger_;
-    UniqueHandle stop_event_;
+    win32_support::UniqueHandle stop_event_;
     std::thread thread_;
     std::atomic<bool> finished_{false};
     // AUDCLNT_BUFFERFLAGS_SILENT のパケットはデータを読んではいけないので、代わりに渡す無音。

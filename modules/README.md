@@ -21,3 +21,4 @@
 | `update` | 更新マニフェストの検証、本番中のブロック、更新トランザクションとロールバックの判定、現行版の選択 | P5 |
 | `video` | 映像のソース、レイヤー、シーンと編集の規則、サンプルクロックへの写像、フレームを捨てる規則、`pa-video` のパイプライン、録画と外部出力の音声の共有メモリのリング、`pa-engine` と `pa-video` の間のメッセージ、fragmented MP4 と MPEG-TS の組み立て（docs/adr/0046-video-architecture.md） | Beta6 |
 | `video-io` | Windows Graphics Capture、WIC、Direct3D 11、Media Foundation（H.264、AAC）、libsrt による映像の入出力（Windows のビルドだけ） | Beta6 |
+| `win32-support` | 複数のアダプターが使う Win32 のヘルパー（COM の初期化、CoTaskMem とハンドルの RAII、MMCSS への登録）。Windows でだけビルドする | 定期リファクタリング（追加済み、ADR-0047） |

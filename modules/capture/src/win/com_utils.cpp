@@ -18,29 +18,6 @@ constexpr HRESULT kNotFound = static_cast<HRESULT>(0x80070490L);
 
 }  // namespace
 
-ComApartment::ComApartment() noexcept {
-    const HRESULT hr = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (SUCCEEDED(hr)) {
-        // S_FALSE（すでに同じモードで初期化済み）でも、呼び出しごとに解除が要る。
-        ready_ = true;
-        needs_uninitialize_ = true;
-    } else if (hr == RPC_E_CHANGED_MODE) {
-        ready_ = true;
-    }
-}
-
-ComApartment::~ComApartment() {
-    if (needs_uninitialize_) {
-        ::CoUninitialize();
-    }
-}
-
-UniqueHandle::~UniqueHandle() {
-    if (handle_ != nullptr) {
-        ::CloseHandle(handle_);
-    }
-}
-
 AudioDeviceError to_device_error(HRESULT hr) noexcept {
     if (hr == AUDCLNT_E_DEVICE_INVALIDATED || hr == kNotFound) {
         return AudioDeviceError::kDeviceNotFound;
