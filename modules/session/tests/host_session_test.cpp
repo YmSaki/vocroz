@@ -303,6 +303,52 @@ TEST_F(HostSessionTest, ManualRevocationRevokesAtTheServerAndIssuesANewInvite) {
     EXPECT_EQ(denied_reason(5), ErrorCode::kInviteRevoked);
 }
 
+TEST_F(HostSessionTest, RevokeInviteCommandReplacesTheInviteAndRejectsTheOldCode) {
+    create();
+    const auto old_token = current_invite_token();
+    const auto before = revision_of("session");
+    const auto applied = command("session", cp::RevokeInvite{});
+    ASSERT_TRUE(applied);
+    EXPECT_GT(*applied, before);
+    // 古い URL は登録が済むまで表示しない。
+    EXPECT_EQ(session().snapshot().session.invite_url, std::nullopt);
+    ASSERT_EQ(rendezvous_.revocations().size(), 1U);
+    EXPECT_EQ(rendezvous_.revocations().front().first.normalized(), "ABCDE12345");
+    ASSERT_EQ(rendezvous_.registrations().size(), 2U);
+
+    register_latest_invite("FGHJK67890");
+    EXPECT_EQ(session().snapshot().session.invite_url, "https://vocroz.example/join#FGHJK-67890");
+    send_from(5, wire::JoinRequest{old_token, std::nullopt, "Vo"});
+    EXPECT_EQ(denied_reason(5), ErrorCode::kInviteRevoked);
+    // 新しい招待では申請できる。
+    request_join(6, "Gt");
+    EXPECT_EQ(session().snapshot().pending.size(), 1U);
+}
+
+TEST_F(HostSessionTest, RevokeInviteKeepsConnectedParticipants) {
+    create();
+    const auto strip_id = connect(7, "Tp 渡辺");
+    ASSERT_TRUE(command("session", cp::RevokeInvite{}));
+    EXPECT_EQ(strip(strip_id).connection_state, ConnectionState::kConnected);
+    EXPECT_FALSE(peers_.closed(7));
+}
+
+TEST_F(HostSessionTest, RevokeInviteNeedsAnAcceptingSessionAndTheSessionEntity) {
+    // セッションがなければ失効させる招待もない。
+    EXPECT_FALSE(command("session", cp::RevokeInvite{}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
+    // 作成中（招待の登録待ち）も拒否する。
+    ASSERT_TRUE(command("session", cp::CreateSession{}));
+    EXPECT_FALSE(command("session", cp::RevokeInvite{}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
+    register_latest_invite("ABCDE12345");
+
+    EXPECT_FALSE(command("master", cp::RevokeInvite{}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
+    EXPECT_TRUE(rendezvous_.revocations().empty());
+    EXPECT_EQ(rendezvous_.registrations().size(), 1U);
+}
+
 // --- 承認前の遮断、承認と拒否 ---
 
 TEST_F(HostSessionTest, JoinRequestShowsInTheApprovalPanelWithoutAStripOrMedia) {

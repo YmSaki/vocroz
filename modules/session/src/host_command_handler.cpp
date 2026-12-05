@@ -122,6 +122,8 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                 return id == kSessionEntityId ? create_session() : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::EndSession>) {
                 return id == kSessionEntityId ? end_session() : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::RevokeInvite>) {
+                return id == kSessionEntityId ? revoke_invite() : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::SetChannelMute>) {
                 return set_channel_mute(id, body.muted);
             } else if constexpr (std::is_same_v<B, cp::SetMasterMute>) {
@@ -232,6 +234,19 @@ HostCommandHandler::CommandResult HostCommandHandler::end_session() {
     ctx_.session.name.clear();
     ctx_.session.error_code.reset();
     ctx_.session.invite_url.reset();
+    detail::bump_revision(ctx_.session.revision);
+    ctx_.publish_session();
+    return ctx_.session.revision;
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::revoke_invite() {
+    // 招待はセッションがあって参加を受け付けている間だけある。作成中や終了後に失効させる招待はない。
+    if (!ctx_.accepting_joins()) {
+        return invalid_state();
+    }
+    ctx_.replace_invite();
+    // 招待 URL が変わったので revision を進め、古い URL を表示した UI
+    // からの操作を競合として拒否する。
     detail::bump_revision(ctx_.session.revision);
     ctx_.publish_session();
     return ctx_.session.revision;

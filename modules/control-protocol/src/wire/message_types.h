@@ -94,6 +94,8 @@ template <>
 inline constexpr std::string_view kMessageType<SetMediaTarget> = "set_media_target";
 template <>
 inline constexpr std::string_view kMessageType<RefreshMediaLibrary> = "refresh_media_library";
+template <>
+inline constexpr std::string_view kMessageType<RevokeInvite> = "revoke_invite";
 // エンジンから UI へ。
 template <>
 inline constexpr std::string_view kMessageType<MixerSnapshotEvent> = "mixer_snapshot";
