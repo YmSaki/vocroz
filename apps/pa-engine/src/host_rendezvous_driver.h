@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/common/ports/logger.h"
@@ -18,6 +19,7 @@
 #include "vocroz/network/ports/network_environment.h"
 #include "vocroz/network/ports/udp_endpoint.h"
 #include "vocroz/network/receive_router.h"
+#include "vocroz/network/udp_address.h"
 #include "vocroz/session/identifiers.h"
 #include "vocroz/transport/ports/random_source.h"
 
@@ -50,6 +52,11 @@ public:
     /// 登録をやめる。セッションが終わったときに呼ぶ。
     void stop() noexcept;
 
+    /// 自動ポート開放で得た外部アドレスを設定する。申告する候補の先頭に入れ、登録中なら次の
+    /// REGISTER から反映する。登録を始める前に設定すれば、最初の REGISTER から入れる。
+    /// @param mapped 外部アドレス。使えなくなったら std::nullopt
+    void set_mapped_address(const std::optional<network::UdpAddress>& mapped);
+
     /// 受信したランデブーメッセージを渡し、期限が来ていれば登録の送り直しとホールパンチを進める。
     /// コントロールスレッドの周期ごとに呼ぶ。
     void poll();
@@ -69,11 +76,15 @@ public:
     void on_rendezvous_unavailable(network::NetworkError cause) override;
 
 private:
+    // ローカルの候補を、外部アドレスを先頭にして選ぶ。
+    [[nodiscard]] std::vector<network::UdpAddress> local_candidates() const;
+
     Ports ports_;
     std::string server_host_;
     std::uint16_t server_port_;
     network::HostRendezvous rendezvous_;
     std::optional<session::RendezvousId> current_;
+    std::optional<network::UdpAddress> mapped_;
 };
 
 }  // namespace vocroz::engine
