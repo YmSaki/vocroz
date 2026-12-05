@@ -83,5 +83,5 @@
 - E1（`pa-engine`）と E2（子機モード）のコンポジションルートは、`make_rotating_file_logger()`、`make_json_settings_store()`、`make_dpapi_secret_store()` で作ったものを注入する。静的鍵は `SecretStore::load()` が `kNotFound` か `kCorrupted` なら作り直して保存する。
 - 診断レポートの出力先の選択と、出力を呼ぶ画面とコマンドは未実装。`control-protocol` にコマンドを足すのは E1 と UI の作業。
 - 仕様書の保存先とファイル名（`settings.json`、`sessions/`、`cache/`、`updates/`）は、この ADR と ADR-0007 に合わせて読み替える。`sessions/`、`cache/`、`updates/` はそれを使う作業で決める。
-- `pa-updater` の設定のバックアップ（`apps/updater/src/win/file_settings_backup.cpp`）は、まだ `settings.json` という 1 つのファイルを退避している。この ADR のファイル名（`host-settings.json`、`client-settings.json`）を退避するよう、続きの PR で直す。ファイル名の知識は `persistence` の公開ヘッダーから取る形にする。
+- `pa-updater` の設定のバックアップ（`apps/updater/src/win/file_settings_backup.cpp`）は、まだ `settings.json` という 1 つのファイルを退避している。この ADR のファイル名（`host-settings.json`、`client-settings.json`）を退避するよう、続きの PR で直す。ファイル名の知識は `persistence` の公開ヘッダーから取る形にする。このあと、`persistence` の公開ヘッダー `vocroz/persistence/constants.h` の名前で 2 つの設定ファイルを退避して戻すよう直した（片方だけある、どちらもない場合は失敗にしない）。
 - IPv6 アドレスと、メールアドレスのような個人情報は伏せない。ログに書かないことで守る。

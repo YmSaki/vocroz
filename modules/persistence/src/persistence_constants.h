@@ -7,15 +7,10 @@
 #include <cstdint>
 #include <string_view>
 
+// 設定ファイルの名前は pa-updater も使うので、公開ヘッダーで定義する。
+#include "vocroz/persistence/constants.h"
+
 namespace vocroz::persistence {
-
-/// 親機の設定ファイルの名前。親機モードと子機モードは同じ --data-dir で同時に動けるため
-/// （docs/adr/0007-launch-interface.md の単一インスタンスの範囲）、2 つのプロセスが同じファイルを
-/// 書き合わないよう、モードごとにファイルを分ける。
-inline constexpr std::string_view kHostSettingsFileName = "host-settings.json";
-
-/// 子機の設定ファイルの名前。
-inline constexpr std::string_view kClientSettingsFileName = "client-settings.json";
 
 /// プラグインのスキャンの記録のファイルの名前。親機だけが使う。設定とは保存の頻度と壊れたときの
 /// 扱いが違うので、別のファイルにする（docs/adr/0032-plugin-catalog-and-loader.md）。
