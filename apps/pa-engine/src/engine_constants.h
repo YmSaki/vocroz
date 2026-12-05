@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace vocroz::engine {
 
@@ -37,9 +38,9 @@ inline constexpr std::chrono::seconds kIdleShutdownTimeout{30};
 inline constexpr std::size_t kMixerFaderCapacity = 256;
 inline constexpr std::size_t kMixerMeterCapacity = 256;
 
-/// 古いクラッシュダンプを消して残す数。起動時に 1 つ空けておき、次のクラッシュで 5 件になる
-/// （docs/adr/0008-runtime-behavior.md の「最新の 5 件だけを残す」）。
-inline constexpr std::size_t kCrashDumpsKeptAtStartup = 4;
+/// クラッシュダンプのファイル名の接頭辞にするプロセス名（<data-dir>\crash\pa-engine-*.dmp）。
+/// remote-pa のダンプと同じフォルダに置くので、名前で見分ける（docs/adr/0028-engine-assembly.md）。
+inline constexpr std::string_view kCrashDumpProcessName = "pa-engine";
 
 /// 同時に持つ子機との接続の上限。ストリップの上限（64 本）と同じにする。張り直しの途中の古い接続も
 /// 数えるので、上限に達したら新しい鍵交換を受け付けない（古い接続が閉じれば空く）。閉じている途中の

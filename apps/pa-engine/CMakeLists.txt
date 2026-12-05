@@ -10,7 +10,6 @@ configure_file(src/engine_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/engi
 
 add_library(pa_engine_core STATIC
   src/control_loop.cpp
-  src/crash_dump_retention.cpp
   src/crypto_secure_random.cpp
   src/device_loss_relay.cpp
   src/device_midi_inputs.cpp
@@ -61,7 +60,6 @@ if(WIN32)
     src/win/console_stop_signal.cpp
     src/win/execution_state_sleep_inhibitor.cpp
     src/win/known_paths.cpp
-    src/win/minidump_crash_handler.cpp
     src/win/win32_named_mutex.cpp
     src/pa-engine.manifest)
   target_compile_definitions(pa_engine PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
@@ -70,7 +68,6 @@ if(WIN32)
     vocroz::device
     vocroz::persistence
     vocroz::update
-    dbghelp
     shell32
     ole32)
   if(VOCROZ_WITH_JUCE)
@@ -88,7 +85,6 @@ endif()
 if(VOCROZ_BUILD_TESTS)
   vocroz_add_unit_test(pa_engine_tests
     tests/control_loop_test.cpp
-    tests/crash_dump_retention_test.cpp
     tests/device_loss_relay_test.cpp
     tests/device_midi_inputs_test.cpp
     tests/device_midi_relay_test.cpp

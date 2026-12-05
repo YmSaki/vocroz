@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # persistence: 設定のアトミックな保存とバックアップ、ログファイルへの出力とローテーション、
-# マスキング済みの診断レポート、DPAPI による秘密情報の保護（アダプター、docs/adr/0027-persistence.md）。
+# マスキング済みの診断レポート、DPAPI による秘密情報の保護（アダプター、docs/adr/0027-persistence.md）、
+# クラッシュダンプの書き出しと保持（Windows だけ、docs/adr/0008-runtime-behavior.md）。
 # session の SettingsStore と SecretStore、common の Logger を実装する。
 # nlohmann/json は実装の中だけで使い、公開ヘッダーには出さない。
 add_library(vocroz_persistence STATIC
   src/atomic_file.cpp
+  src/crash_dump_retention.cpp
   src/detail/base64_utils.cpp
   src/detail/time_format.cpp
   src/diagnostic_report.cpp
@@ -22,9 +24,10 @@ if(WIN32)
   target_sources(vocroz_persistence PRIVATE
     src/win/dpapi_data_protector.cpp
     src/win/dpapi_factories.cpp
+    src/win/minidump_crash_handler.cpp
     src/win/win32_durable_io.cpp)
   target_compile_definitions(vocroz_persistence PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-  target_link_libraries(vocroz_persistence PRIVATE crypt32)
+  target_link_libraries(vocroz_persistence PRIVATE crypt32 dbghelp)
 else()
   # 製品は Windows だけだが、保存の規則を Linux の CI で単体テストするために POSIX の実装を使う。
   target_sources(vocroz_persistence PRIVATE src/posix/posix_durable_io.cpp)
@@ -42,6 +45,7 @@ if(VOCROZ_BUILD_TESTS)
   set(persistence_test_sources
     tests/atomic_file_test.cpp
     tests/base64_utils_test.cpp
+    tests/crash_dump_retention_test.cpp
     tests/diagnostic_report_test.cpp
     tests/json_plugin_catalog_store_test.cpp
     tests/json_settings_store_test.cpp

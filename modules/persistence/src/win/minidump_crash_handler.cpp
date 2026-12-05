@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// minidump_crash_handler.h の実装。
+// crash_dump_handler.h の Windows の実装。
 
 // clang-format off
 #include <windows.h>
 #include <dbghelp.h>
 // clang-format on
-
-#include "win/minidump_crash_handler.h"
 
 #include <array>
 #include <cwchar>
@@ -15,26 +13,36 @@
 #include <system_error>
 #include <vector>
 
-#include "crash_dump_retention.h"
-#include "engine_constants.h"
+#include "vocroz/persistence/crash_dump_handler.h"
 
-namespace vocroz::engine::win {
+#include "crash_dump_retention.h"
+#include "persistence_constants.h"
+
+namespace vocroz::persistence {
 namespace {
 
-// フィルターは引数で文脈を受け取れないので、置き場所はここに 1 回だけ書く。
+// プロセス名の長さの上限。ファイル名の残り（日時、pid、拡張子）と合わせて、パスの余白に収める。
+constexpr std::size_t kMaxProcessNameLength = 16;
+
+// フォルダのパスに足すファイル名の分の余白。"\" + プロセス名 + "-YYYYMMDD-HHMMSS-<pid 10 桁>.dmp"
+// と終端が収まる長さにする。
+constexpr std::size_t kFileNameRoom = 64;
+
+// フィルターは引数で文脈を受け取れないので、置き場所とプロセス名はここに 1 回だけ書く。
 // 書くのは install のときだけで、以降は読むだけ（クラッシュの最中にヒープを使わないよう、
-// パスを固定長の配列に先に用意しておく）。
+// 固定長の配列に先に用意しておく）。
 std::array<wchar_t, MAX_PATH> g_crash_dir{};
+std::array<wchar_t, kMaxProcessNameLength + 1> g_process_name{};
 
 LONG WINAPI write_minidump(EXCEPTION_POINTERS* exception) {
     SYSTEMTIME now{};
     ::GetLocalTime(&now);
-    // 名前の順が作成の順になるよう、日時を先頭に置く（crash_dump_retention.h）。
+    // 名前の順が作成の順になるよう、日時をプロセス名の直後に置く（crash_dump_retention.h）。
     std::array<wchar_t, MAX_PATH> path{};
     const int written =
-        std::swprintf(path.data(), path.size(), L"%ls\\pa-engine-%04u%02u%02u-%02u%02u%02u-%lu.dmp",
-                      g_crash_dir.data(), now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
-                      now.wSecond, ::GetCurrentProcessId());
+        std::swprintf(path.data(), path.size(), L"%ls\\%ls-%04u%02u%02u-%02u%02u%02u-%lu.dmp",
+                      g_crash_dir.data(), g_process_name.data(), now.wYear, now.wMonth, now.wDay,
+                      now.wHour, now.wMinute, now.wSecond, ::GetCurrentProcessId());
     if (written <= 0) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -55,7 +63,22 @@ LONG WINAPI write_minidump(EXCEPTION_POINTERS* exception) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-void remove_stale_dumps(const std::filesystem::path& crash_dir, common::Logger& logger) {
+[[nodiscard]] bool is_valid_process_name(std::string_view name) {
+    if (name.empty() || name.size() > kMaxProcessNameLength) {
+        return false;
+    }
+    for (const char c : name) {
+        const bool ok =
+            (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void remove_stale_dumps(const std::filesystem::path& crash_dir, std::string_view file_prefix,
+                        common::Logger& logger) {
     std::error_code error;
     std::vector<std::string> names;
     for (const auto& entry : std::filesystem::directory_iterator(crash_dir, error)) {
@@ -64,7 +87,8 @@ void remove_stale_dumps(const std::filesystem::path& crash_dir, common::Logger& 
             names.emplace_back(name.begin(), name.end());
         }
     }
-    for (const auto& name : select_stale_crash_dumps(names, kCrashDumpsKeptAtStartup)) {
+    for (const auto& name :
+         select_stale_crash_dumps(names, file_prefix, kCrashDumpsKeptAtStartup)) {
         const std::u8string u8name(name.begin(), name.end());
         if (!std::filesystem::remove(crash_dir / std::filesystem::path{u8name}, error)) {
             logger.log(common::LogLevel::kWarning, "古いクラッシュダンプを消せませんでした");
@@ -75,7 +99,12 @@ void remove_stale_dumps(const std::filesystem::path& crash_dir, common::Logger& 
 }  // namespace
 
 void install_minidump_crash_handler(const std::filesystem::path& crash_dir,
-                                    common::Logger& logger) {
+                                    std::string_view process_name, common::Logger& logger) {
+    if (!is_valid_process_name(process_name)) {
+        logger.log(common::LogLevel::kWarning,
+                   "クラッシュダンプのファイル名に使えないプロセス名のため、ダンプを書きません");
+        return;
+    }
     std::error_code error;
     std::filesystem::create_directories(crash_dir, error);
     if (error) {
@@ -84,18 +113,25 @@ void install_minidump_crash_handler(const std::filesystem::path& crash_dir,
         return;
     }
     const std::wstring dir = crash_dir.wstring();
-    if (dir.size() >= g_crash_dir.size() - 64) {
+    if (dir.size() >= g_crash_dir.size() - kFileNameRoom) {
         // ファイル名を足すと MAX_PATH を超えるので、書けない。
         logger.log(common::LogLevel::kWarning,
                    "データフォルダのパスが長すぎるため、クラッシュダンプを書きません");
         return;
     }
-    remove_stale_dumps(crash_dir, logger);
+    const std::string file_prefix = std::string{process_name} + "-";
+    remove_stale_dumps(crash_dir, file_prefix, logger);
     std::wmemcpy(g_crash_dir.data(), dir.c_str(), dir.size() + 1);
+    // プロセス名は英数字とハイフンだけなので、1 文字ずつ広げてよい。
+    for (std::size_t i = 0; i < process_name.size(); ++i) {
+        g_process_name[i] = static_cast<wchar_t>(process_name[i]);
+    }
+    g_process_name[process_name.size()] = L'\0';
     // Windows のエラー報告のダイアログを出さない。出すと閉じられるまでプロセスが残り、
-    // remote-pa がエンジンの異常終了に気付けない。
+    // pa-engine では remote-pa がエンジンの異常終了に気付けず、remote-pa では子機の送信や
+    // 画面が止まったまま残る。
     ::SetErrorMode(::GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     ::SetUnhandledExceptionFilter(write_minidump);
 }
 
-}  // namespace vocroz::engine::win
+}  // namespace vocroz::persistence

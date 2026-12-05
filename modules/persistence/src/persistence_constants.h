@@ -38,6 +38,16 @@ inline constexpr std::string_view kSecretsDirectoryName = "secrets";
 /// ログを置くサブフォルダの名前（--data-dir の下）。
 inline constexpr std::string_view kLogsDirectoryName = "logs";
 
+/// クラッシュダンプを置くサブフォルダの名前（--data-dir の下。docs/adr/0008-runtime-behavior.md）。
+inline constexpr std::string_view kCrashDirectoryName = "crash";
+
+/// クラッシュダンプのファイル名の拡張子。
+inline constexpr std::string_view kCrashDumpExtension = ".dmp";
+
+/// 古いクラッシュダンプを消して残す数。起動時に 1 つ空けておき、次のクラッシュで 5 件になる
+/// （docs/adr/0008-runtime-behavior.md の「最新の 5 件だけを残す」）。件数はプロセスごとに数える。
+inline constexpr std::size_t kCrashDumpsKeptAtStartup = 4;
+
 /// 書き込み途中の一時ファイルに付ける拡張子。
 inline constexpr std::string_view kTemporarySuffix = ".tmp";
 
