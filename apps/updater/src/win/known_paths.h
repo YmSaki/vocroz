@@ -12,6 +12,7 @@ namespace vocroz::updater::win {
 [[nodiscard]] std::optional<std::filesystem::path> default_install_dir();
 
 /// %LOCALAPPDATA%\VOCROZ（docs/adr/0007-launch-interface.md の --data-dir の既定）。
+/// フォルダ名の規則は remote-pa、pa-engine と共通の common::default_data_dir_under() に任せる。
 [[nodiscard]] std::optional<std::filesystem::path> default_data_dir();
 
 }  // namespace vocroz::updater::win

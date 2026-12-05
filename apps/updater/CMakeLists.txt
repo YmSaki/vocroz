@@ -10,7 +10,7 @@ configure_file(src/update_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/upda
 
 vocroz_add_app(pa_updater pa-updater src/main.cpp src/launch_options.cpp)
 target_include_directories(pa_updater PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(pa_updater PRIVATE vocroz::update vocroz_version)
+target_link_libraries(pa_updater PRIVATE vocroz::update vocroz::common vocroz_version)
 
 if(WIN32)
   target_sources(pa_updater PRIVATE

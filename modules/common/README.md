@@ -4,7 +4,7 @@
 
 ## 責務
 
-- ステートレスなユーティリティ（コマンドライン引数、バージョン表示）
+- ステートレスなユーティリティ（コマンドライン引数、バージョン表示、既定のデータフォルダの規則）
 - 失敗しうる処理の戻り値に使う Result 型
 - オーディオスレッドへのパラメーター受け渡しに使うロックフリー SPSC キュー
 - 横断的関心事のポート（`Clock`、`Logger`）
@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | `vocroz/common/cli.h` | `make_args()`、`has_flag()` | 対象外 |
 | `vocroz/common/version_info.h` | `version_line()` | 対象外 |
+| `vocroz/common/data_folder.h` | `kDataFolderName`、`default_data_dir_under()`（既定のデータフォルダ `%LOCALAPPDATA%\VOCROZ` の規則。既知のフォルダの取得は各アプリの `src/win/`） | 対象外 |
 | `vocroz/common/result.h` | `Result<T, E>`、`Result<void, E>`、`make_unexpected()`。C++23 の `std::expected` と同じ形の API | T と E がヒープを確保しなければ使える |
 | `vocroz/common/spsc_queue.h` | `SpscQueue<T, Capacity>`。固定長、ヒープ確保なし、`try_push()` と `try_pop()` は `noexcept` | 呼び出し可能 |
 | `vocroz/common/ports/clock.h` | `Clock`（単調増加する時刻） | 実装による（ブロックしない） |
