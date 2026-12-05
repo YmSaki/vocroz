@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "vocroz/control_protocol/constants.h"
 
 #include "persistence_constants.h"
+#include "settings_migration.h"
 
 namespace vocroz::persistence {
 namespace {
@@ -24,18 +26,16 @@ using nlohmann::json;
 
 constexpr const char* kSchemaVersionKey = "schema_version";
 
-// 形式のバージョンが合うオブジェクトだけを受け付ける。
-std::optional<json> parse_object(std::string_view text) {
+// オブジェクトを読み、現行のバージョンまで移行する。新しすぎるバージョンと移行できないものは
+// 読めないものとして std::nullopt にする（どちらを理由にするかは JsonSettingsStore が判断する）。
+std::optional<json> parse_object(std::string_view text,
+                                 std::span<const SettingsMigration> migrations) {
     auto root = json::parse(text, nullptr, /*allow_exceptions=*/false);
-    if (!root.is_object()) {
+    auto migrated = migrate_settings(std::move(root), migrations);
+    if (!migrated) {
         return std::nullopt;
     }
-    const auto version = root.find(kSchemaVersionKey);
-    if (version == root.end() || !version->is_number_integer() ||
-        version->get<std::int64_t>() != kSettingsSchemaVersion) {
-        return std::nullopt;
-    }
-    return root;
+    return std::move(migrated).value();
 }
 
 std::optional<std::string> read_string(const json& object, const char* key) {
@@ -433,7 +433,12 @@ std::string encode_host_settings(const session::HostSettings& settings) {
 }
 
 std::optional<session::HostSettings> decode_host_settings(std::string_view text) {
-    const auto root = parse_object(text);
+    return decode_host_settings_with(text, kHostSettingsMigrations);
+}
+
+std::optional<session::HostSettings> decode_host_settings_with(
+    std::string_view text, std::span<const SettingsMigration> migrations) {
+    const auto root = parse_object(text, migrations);
     if (!root) {
         return std::nullopt;
     }
@@ -510,7 +515,12 @@ std::string encode_client_settings(const session::ClientSettings& settings) {
 }
 
 std::optional<session::ClientSettings> decode_client_settings(std::string_view text) {
-    const auto root = parse_object(text);
+    return decode_client_settings_with(text, kClientSettingsMigrations);
+}
+
+std::optional<session::ClientSettings> decode_client_settings_with(
+    std::string_view text, std::span<const SettingsMigration> migrations) {
+    const auto root = parse_object(text, migrations);
     if (!root) {
         return std::nullopt;
     }
