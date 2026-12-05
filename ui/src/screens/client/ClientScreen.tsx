@@ -11,7 +11,7 @@
 // ON と OFF は親機のオペレーターが決めるので、子機の画面には切り替えを置かない
 // （docs/adr/0036-return-monitor.md）。
 
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Fader } from "../../components/fader/Fader";
 import { kSendLevelScale } from "../../components/fader/fader-scale";
 import { Meter, type MeterSample } from "../../components/meter/Meter";
@@ -23,6 +23,7 @@ import {
 import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type { ClientStore } from "../../state/client-store";
+import type { InviteStore } from "../../state/invite-store";
 import type { MeterStore } from "../../state/meter-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { ToastStore } from "../../state/toast-store";
@@ -43,6 +44,11 @@ export interface ClientScreenProps {
   toasts: ToastStore;
   /** 起動時に渡された招待（--join や vocroz:// から）。入力欄に入れておくだけで、自動では参加しない。 */
   initialInvite?: string;
+  /**
+   * 起動後に 2 つ目の起動から渡された招待（docs/adr/0048-single-instance-forwarding.md）。
+   * 届いたら入力欄を置き換えるだけで、自動では参加しない。
+   */
+  invites?: InviteStore;
 }
 
 /** select の「入力なし」と「鳴らさない」を表す値。デバイスの永続 ID と重ならない値にする。 */
@@ -57,6 +63,7 @@ export function ClientScreen({
   meters,
   toasts,
   initialInvite = "",
+  invites,
 }: ClientScreenProps) {
   const state = useStore(store);
   const toastState = useStore(toasts);
@@ -64,6 +71,15 @@ export function ClientScreen({
   const command = useCommand(client, toasts);
   const [invite, setInvite] = useState(initialInvite);
   const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => {
+    if (invites === undefined) return undefined;
+    const fill = (): void => {
+      const received = invites.get();
+      if (received !== null) setInvite(received.invite);
+    };
+    fill();
+    return invites.subscribe(fill);
+  }, [invites]);
 
   if (state === null) {
     return <div class="screen-loading">{t("common.connecting_engine")}</div>;

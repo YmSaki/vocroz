@@ -20,6 +20,7 @@ import {
   connectPluginNotices,
 } from "./screens/shared/feedback";
 import { ClientStore } from "./state/client-store";
+import { InviteStore } from "./state/invite-store";
 import { LinkStatsStore } from "./state/link-stats-store";
 import { MeterStore } from "./state/meter-store";
 import { MixerStore } from "./state/mixer-store";
@@ -63,9 +64,21 @@ async function main(): Promise<void> {
   if (root === null) return;
   if (config.mode === "client") {
     const store = new ClientStore();
-    client.subscribe((message) => store.apply(message));
+    const invites = new InviteStore();
+    client.subscribe((message) => {
+      store.apply(message);
+      invites.apply(message);
+    });
     render(
-      h(ClientScreen, { client, store, optimistic, meters, toasts, initialInvite: config.invite }),
+      h(ClientScreen, {
+        client,
+        store,
+        optimistic,
+        meters,
+        toasts,
+        initialInvite: config.invite,
+        invites,
+      }),
       root,
     );
   } else {

@@ -171,6 +171,18 @@ void CompositionRoot::make_rendezvous_client() {
     rendezvous_ = std::make_unique<UnavailableRendezvousClient>(invites_);
 }
 
+void CompositionRoot::show_invite(const std::string& invite) {
+    if (runtime_) {
+        runtime_->show_invite(invite);
+    }
+}
+
+void CompositionRoot::bring_to_front() {
+    if (web_ui_) {
+        web_ui_->bring_to_front();
+    }
+}
+
 void CompositionRoot::on_close_requested() {
     // 参加中に閉じると演奏が途切れるので、参加中だけモーダルで確かめる（既定はキャンセル）。
     if (runtime_ && runtime_->in_session()) {

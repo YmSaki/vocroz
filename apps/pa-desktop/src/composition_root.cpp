@@ -8,12 +8,15 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "vocroz/client/client_app.h"
+#include "vocroz/control_protocol/ports/message_channel.h"
+#include "vocroz/ipc/factories.h"
 #include "vocroz/persistence/factories.h"
 #include "vocroz/webui/ui_assets.h"
 
@@ -21,8 +24,10 @@
 #include "app_constants.h"
 #include "dialog_text.h"
 #include "host_mode.h"
+#include "instance_forwarding.h"
 #include "win/known_paths.h"
 #include "win/win32_dialogs.h"
+#include "win/win32_single_instance.h"
 
 namespace vocroz::pa_desktop {
 
@@ -57,6 +62,50 @@ void quit_message_loop() {
     juce::MessageManager::getInstance()->stopDispatchLoop();
 }
 
+// 2 つ目の起動はログを残さない。既存のインスタンスと同じログファイルを同時に開いて、
+// ローテーションを乱さないため（受け渡しの結果は既存のインスタンスのログに残る）。
+class DiscardLogger final : public common::Logger {
+public:
+    void log(common::LogLevel /*level*/, std::string_view /*message*/) noexcept override {}
+};
+
+// 同じ範囲のインスタンスがすでに動いているときの 2 つ目の起動。引数を渡し、画面を作らずに終わる
+// （docs/adr/0007-launch-interface.md、docs/adr/0048-single-instance-forwarding.md）。
+[[nodiscard]] int forward_to_existing(const win::Win32SingleInstance& instance,
+                                      const LaunchOptions& options) {
+    DiscardLogger logger;
+    win::allow_existing_instance_to_come_forward();
+    auto channel = ipc::connect_pipe_client(instance.pipe_name(), kForwardConnectTimeout, logger);
+    if (!channel) {
+        return kExitFatal;
+    }
+    ForwardSender sender{*channel.value()};
+    if (!sender.send(forward_request_from(options))) {
+        return kExitFatal;
+    }
+    return sender.wait(kForwardReplyTimeout) == ForwardOutcome::kAccepted ? kExitForwarded
+                                                                          : kExitFatal;
+}
+
+// 2 つ目の起動から渡された要求の行き先。パイプの受信スレッドからメッセージスレッドへ移した
+// 処理が、モードを片付けた後に動かないよう、weak_ptr で参照する。
+struct ForwardTargets {
+    client::ClientApp* client = nullptr;
+    HostMode* host = nullptr;
+};
+
+void apply_forward_request(ForwardTargets& targets, const ForwardRequest& request) {
+    if (targets.client != nullptr) {
+        if (request.join) {
+            targets.client->show_invite(*request.join);
+        }
+        targets.client->bring_to_front();
+    } else if (targets.host != nullptr) {
+        // 親機モードの 2 回目の起動は前面に出すだけ（招待を持つ起動は子機モードになる）。
+        targets.host->bring_to_front();
+    }
+}
+
 }  // namespace
 
 CompositionRoot::CompositionRoot(LaunchOptions options) : options_(std::move(options)) {}
@@ -71,6 +120,12 @@ int CompositionRoot::run() {
         return kExitFatal;
     }
     const bool client = options_.mode == Mode::kClient;
+    // 単一インスタンスの範囲（ユーザー × データフォルダ × モード）を決められなければ、
+    // これまでどおり起動する。起動できないより、2 つ目のウィンドウが開くほうが害が小さいため。
+    auto instance = win::Win32SingleInstance::acquire(*data_dir, options_.mode);
+    if (instance && !instance->first()) {
+        return forward_to_existing(*instance, options_);
+    }
     auto logger = persistence::make_rotating_file_logger(
         persistence::LogOptions{.directory = persistence::log_directory(*data_dir),
                                 .base_name = client ? kClientLogBaseName : kHostLogBaseName,
@@ -78,6 +133,34 @@ int CompositionRoot::run() {
 
     // JUCE の初期化はモードの組み立てより先に行い、組み立てたものを破棄した後に終える。
     const juce::ScopedJuceInitialiser_GUI juce_scope;
+
+    // 2 つ目の起動からの引数の待ち受け。画面を作る前に始め、2 つ目がつながるまでの時間を短くする。
+    // 届いた要求はメッセージループが回り始めてから画面に渡す。
+    auto targets = std::make_shared<ForwardTargets>();
+    std::unique_ptr<control_protocol::MessageChannel> forward_channel;
+    std::unique_ptr<ForwardReceiver> forward_receiver;
+    if (instance) {
+        if (auto server = ipc::make_pipe_server(instance->pipe_name(), *logger)) {
+            forward_channel = std::move(server).value();
+            forward_receiver = std::make_unique<ForwardReceiver>(
+                *forward_channel, *logger,
+                [weak = std::weak_ptr<ForwardTargets>{targets}](ForwardRequest request) {
+                    juce::MessageManager::callAsync([weak, request = std::move(request)] {
+                        if (const auto alive = weak.lock()) {
+                            apply_forward_request(*alive, request);
+                        }
+                    });
+                });
+        } else {
+            logger->log(
+                common::LogLevel::kWarning,
+                "2 つ目の起動から引数を受け取るパイプを作れません。2 つ目の起動は失敗します");
+        }
+    } else {
+        logger->log(common::LogLevel::kWarning,
+                    "単一インスタンスの範囲を決められないため、二重起動を防げません");
+    }
+
     std::unique_ptr<client::ClientApp> client_app;
     std::unique_ptr<HostMode> host_mode;
     if (client) {
@@ -96,6 +179,7 @@ int CompositionRoot::run() {
             return kExitFatal;
         }
         client_app = std::move(app).value();
+        targets->client = client_app.get();
     } else {
         auto host = HostMode::create(HostModeConfig{.data_dir = *data_dir,
                                                     .options = options_,
@@ -108,11 +192,17 @@ int CompositionRoot::run() {
             return kExitFatal;
         }
         host_mode = std::move(host).value();
+        targets->host = host_mode.get();
     }
 
     juce::MessageManager::getInstance()->runDispatchLoop();
 
-    // メッセージループを抜けたら、画面とキャプチャを JUCE の終了より先に片付ける。
+    // メッセージループを抜けたら、待ち受けを止めてから、画面とキャプチャを JUCE の終了より先に
+    // 片付ける。targets
+    // を先に手放し、まだ実行されていない受け渡しが片付けたモードに触れないようにする。
+    forward_receiver.reset();
+    forward_channel.reset();
+    targets.reset();
     client_app.reset();
     host_mode.reset();
     logger->log(common::LogLevel::kInfo, "remote-pa を終了しました");

@@ -48,5 +48,13 @@ TEST(PipeNameTest, KeepsNonAsciiPathBytes) {
     EXPECT_NE(make_engine_pipe_name(kSid, "C:\\データ"), make_engine_pipe_name(kSid, "C:\\data"));
 }
 
+TEST(PipeNameTest, DataDirKeyIsTheHashOfTheEnginePipeName) {
+    const std::string dir = R"(C:\Users\a\VOCROZ)";
+    const std::string name = make_engine_pipe_name(kSid, dir);
+    EXPECT_EQ(name.substr(name.size() - 16), make_data_dir_key(dir));
+    EXPECT_EQ(make_data_dir_key(R"(c:/users/A/vocroz/)"), make_data_dir_key(dir));
+    EXPECT_EQ(make_data_dir_key(""), "cbf29ce484222325");
+}
+
 }  // namespace
 }  // namespace vocroz::ipc

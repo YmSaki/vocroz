@@ -78,6 +78,10 @@ public:
     HostMode(const HostMode&) = delete;
     HostMode& operator=(const HostMode&) = delete;
 
+    /// ミキサーの窓を最小化から戻し、前面に出す。親機モードの 2 回目の起動で使う
+    /// （docs/adr/0048-single-instance-forwarding.md）。
+    void bring_to_front();
+
     // --- EngineAttachListener ---
     void on_engine_attached(std::unique_ptr<control_protocol::MessageChannel> channel) override;
     void on_engine_attach_failed(AttachFailure failure) override;

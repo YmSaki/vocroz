@@ -3,7 +3,7 @@
 # remote-pa: 親機の操作卓の画面のホスト。子機モードのため vocroz::client をリンクする
 # （docs/adr/0030-remote-pa-assembly.md）。
 # OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、
-# ダイアログの文言、子のコマンドライン）は静的ライブラリ remote_pa_core にまとめ、Linux でも単体テストする。
+# ダイアログの文言、子のコマンドライン、単一インスタンスの範囲の名前と引数の受け渡しの手順）は静的ライブラリ remote_pa_core にまとめ、Linux でも単体テストする。
 # コンポジションルートと Windows のアダプター（src/win/）は、Windows で JUCE を使うビルドだけに入れる。
 
 set(VOCROZ_RENDEZVOUS_URL "" CACHE STRING "招待 URL の基点にするランデブーサーバーの HTTPS の URL")
@@ -13,10 +13,14 @@ add_library(remote_pa_core STATIC
   src/command_line.cpp
   src/dialog_text.cpp
   src/engine_attacher.cpp
+  src/instance_forwarding.cpp
+  src/instance_scope.cpp
   src/launch_options.cpp
   src/session_activity_tap.cpp)
 target_include_directories(remote_pa_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(remote_pa_core PUBLIC vocroz::control_protocol vocroz::common)
+# ipc は単一インスタンスの範囲の名前に、エンジンのパイプと同じデータフォルダの鍵を使うため
+# （OS に依存しない make_data_dir_key() だけ。docs/adr/0048-single-instance-forwarding.md）。
+target_link_libraries(remote_pa_core PUBLIC vocroz::ipc vocroz::control_protocol vocroz::common)
 vocroz_set_warnings(remote_pa_core)
 
 vocroz_add_app(remote_pa remote-pa src/main.cpp)
@@ -27,6 +31,7 @@ if(WIN32 AND VOCROZ_WITH_JUCE)
     src/host_mode.cpp
     src/win/console_output.cpp
     src/win/known_paths.cpp
+    src/win/win32_single_instance.cpp
     src/win/win32_dialogs.cpp
     src/win/win32_engine_launcher.cpp
     src/remote-pa.manifest)
@@ -64,6 +69,8 @@ if(VOCROZ_BUILD_TESTS)
     tests/command_line_test.cpp
     tests/dialog_text_test.cpp
     tests/engine_attacher_test.cpp
+    tests/instance_forwarding_test.cpp
+    tests/instance_scope_test.cpp
     tests/launch_options_test.cpp
     tests/session_activity_tap_test.cpp)
   target_link_libraries(remote_pa_tests PRIVATE

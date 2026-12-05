@@ -144,6 +144,37 @@ TEST_F(ClientRuntimeTest, AnswersHelloWithMutedSnapshot) {
     EXPECT_EQ(snapshot->input_devices[0].id, "mic-1");
 }
 
+TEST_F(ClientRuntimeTest, ShowInviteSendsInviteToUiWithoutJoining) {
+    send_ui(cp::Hello{});
+    take_ui_messages();
+    runtime_->show_invite("vocroz://join?code=7KQ2-M9XD");
+    const auto messages = take_ui_messages();
+    ASSERT_EQ(messages.size(), 1U);
+    EXPECT_EQ(std::get<cp::InviteReceived>(messages[0]).invite, "vocroz://join?code=7KQ2-M9XD");
+    // 入力欄に入れるだけで、招待の解決（参加）は始めない。
+    EXPECT_TRUE(rendezvous_.resolutions().empty());
+    EXPECT_FALSE(runtime_->in_session());
+}
+
+TEST_F(ClientRuntimeTest, ResendsLatestForwardedInviteAfterHello) {
+    // 画面の読み込み中に渡された招待は、読み込み後の hello でスナップショットの後に送り直す。
+    runtime_->show_invite("ABCDE-11111");
+    runtime_->show_invite("ABCDE-22222");
+    take_ui_messages();
+    send_ui(cp::Hello{});
+    const auto messages = take_ui_messages();
+    ASSERT_FALSE(messages.empty());
+    EXPECT_TRUE(std::holds_alternative<cp::ClientSnapshotEvent>(messages.front()));
+    EXPECT_EQ(std::get<cp::InviteReceived>(messages.back()).invite, "ABCDE-22222");
+}
+
+TEST_F(ClientRuntimeTest, HelloSendsNoInviteWhenNoneWasForwarded) {
+    send_ui(cp::Hello{});
+    for (const auto& m : take_ui_messages()) {
+        EXPECT_FALSE(std::holds_alternative<cp::InviteReceived>(m));
+    }
+}
+
 TEST_F(ClientRuntimeTest, OpensSavedInputDeviceOnStart) {
     EXPECT_EQ(inputs_.opened, std::vector<std::string>{"mic-1"});
     EXPECT_FALSE(runtime_->in_session());
