@@ -55,6 +55,14 @@ struct RemoveStrip {
     friend bool operator==(const RemoveStrip&, const RemoveStrip&) = default;
 };
 
+/// 現在の招待を失効させ、新しい招待に差し替える（親機）。対象はセッションの entity。
+/// READY と ACTIVE のときだけ行え、それ以外は INVALID_STATE で拒否する。古い招待での参加の申請は
+/// INVITE_REVOKED で拒否される。新しい招待 URL は登録が済んでから SessionUpdated で知らせ、
+/// それまでの invite_url は null になる。参加済みの子機の接続には影響しない。
+struct RevokeInvite {
+    friend bool operator==(const RevokeInvite&, const RevokeInvite&) = default;
+};
+
 /// 招待で参加する（子機）。対象は子機の entity。
 struct Join {
     /// 招待コードか招待 URL。形式の検証は session が行う。
@@ -257,7 +265,7 @@ using DiscreteCommandBody = std::variant<
     SetRouteMute, SelectOutput, SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
     SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning, TestExternalOutput,
     RescanPlugins, OpenPluginEditor, SetRecorderConfig, SetRecording, LoadMedia, SetMediaTransport,
-    SeekMedia, SetMediaTarget, RefreshMediaLibrary>;
+    SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

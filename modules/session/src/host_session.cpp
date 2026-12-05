@@ -158,11 +158,7 @@ public:
         if (!ctx.accepting_joins()) {
             return;
         }
-        if (auto revoked = ctx.invites.revoke_current()) {
-            ctx.ports.rendezvous.revoke_invite(revoked->code, revoked->revoke_key);
-        }
-        ctx.session.invite_url.reset();
-        ctx.issue_invite();
+        ctx.replace_invite();
         ctx.publish_session();
     }
 

@@ -38,6 +38,8 @@ private:
     static CommandResult invalid_state();
     CommandResult create_session();
     CommandResult end_session();
+    /// 招待を手動で失効させ、新しい招待に差し替える。
+    CommandResult revoke_invite();
     CommandResult set_channel_mute(const std::string& entity_id, bool muted);
     CommandResult set_master_mute(bool muted);
     CommandResult approve(const std::string& entity_id);

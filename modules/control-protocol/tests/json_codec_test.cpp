@@ -62,6 +62,24 @@ TEST(JsonCodecTest, DecodesDiscreteCommand) {
     EXPECT_EQ(*command, (DiscreteCommand{"r1", "ch1", 3, SetChannelMute{true}}));
 }
 
+TEST(JsonCodecTest, DecodesRevokeInviteWithoutBodyFields) {
+    const nlohmann::json message{{"type", "revoke_invite"},
+                                 {"request_id", "r5"},
+                                 {"entity_id", "session"},
+                                 {"expected_revision", 7}};
+    const auto result = decode_ui_to_engine(message.dump());
+    ASSERT_TRUE(result);
+    const auto* command = std::get_if<DiscreteCommand>(&result.value());
+    ASSERT_NE(command, nullptr);
+    EXPECT_EQ(*command, (DiscreteCommand{"r5", "session", 7, RevokeInvite{}}));
+    EXPECT_EQ(nlohmann::json::parse(encode_ui_to_engine(*command)), message);
+
+    // 本体を持たないコマンドなので、余分なフィールドは未知として拒否する。
+    auto with_code = message;
+    with_code["invite"] = "ABCDE12345";
+    EXPECT_EQ(ui_error(with_code), (DecodeError{DecodeErrorCode::kUnknownField, "invite"}));
+}
+
 TEST(JsonCodecTest, DecodesNullGainAsNegativeInfinity) {
     auto message = valid_gain();
     message["gain_db"] = nullptr;

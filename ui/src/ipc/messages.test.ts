@@ -95,6 +95,7 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
     origin: true,
   }),
   create_session: keysOf<UiMessageOf<"create_session">>(kDiscreteKeys),
+  revoke_invite: keysOf<UiMessageOf<"revoke_invite">>(kDiscreteKeys),
   end_session: keysOf<UiMessageOf<"end_session">>(kDiscreteKeys),
   set_channel_mute: keysOf<UiMessageOf<"set_channel_mute">>({ ...kDiscreteKeys, muted: true }),
   set_master_mute: keysOf<UiMessageOf<"set_master_mute">>({ ...kDiscreteKeys, muted: true }),

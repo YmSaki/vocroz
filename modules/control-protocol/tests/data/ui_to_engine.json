@@ -338,6 +338,12 @@
     "expected_revision": 4
   },
   {
+    "type": "revoke_invite",
+    "request_id": "r-47",
+    "entity_id": "session",
+    "expected_revision": 6
+  },
+  {
     "type": "set_gain",
     "entity_id": "send-1",
     "seq": 7,

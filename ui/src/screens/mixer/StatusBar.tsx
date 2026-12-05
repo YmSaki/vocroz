@@ -4,6 +4,8 @@
 // 出力デバイスの消失は解決するまでここに警告として残す。
 // 出力デバイスはここで選ぶ。選択は ACK を待ってから表示に反映する（リストの値はエンジンの状態だけで決める）。
 // 全チャンネル共通の目標遅延（ジッターバッファの上限）もここで選ぶ。
+// 招待は作り直せる（今の招待の失効と新しい招待の発行）。やり直しが効くので確認ダイアログは出さず、
+// 新しい URL はエンジンが登録を済ませてから表示する。
 
 import { t } from "../../i18n/i18n";
 import type { SessionInfo } from "../../ipc/messages";
@@ -47,6 +49,8 @@ export interface StatusBarProps {
   onSelectOutput: (deviceId: string | null) => void;
   onEndSession: () => void;
   onCopyInvite: () => void;
+  /** 今の招待を失効させ、新しい招待に差し替える。 */
+  onRevokeInvite: () => void;
   onToggleApproval: () => void;
   onToggleHistory: () => void;
   onUpdate: () => void;
@@ -66,6 +70,7 @@ export function StatusBar({
   onSelectOutput,
   onEndSession,
   onCopyInvite,
+  onRevokeInvite,
   onToggleApproval,
   onToggleHistory,
   onUpdate,
@@ -181,6 +186,22 @@ export function StatusBar({
         <button type="button" class="status-bar__button" onClick={onCopyInvite}>
           {t("status.copy_invite")}
         </button>
+      ) : null}
+      {canEnd && session.invite_url !== null ? (
+        <button
+          type="button"
+          class="status-bar__button"
+          title={t("status.revoke_invite_hint")}
+          disabled={sessionPending}
+          onClick={onRevokeInvite}
+        >
+          {t("status.revoke_invite")}
+        </button>
+      ) : null}
+      {canEnd && session.invite_url === null ? (
+        <span class="status-bar__item status-bar__value" role="status">
+          {t("status.invite_issuing")}
+        </span>
       ) : null}
       {session.state === "IDLE" ? (
         <button
