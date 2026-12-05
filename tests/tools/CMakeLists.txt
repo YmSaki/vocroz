@@ -46,3 +46,56 @@ vocroz_add_unit_test(av_sync_tests
   av-sync/y4m_file_test.cpp
   av-sync/av_sync_measurement_test.cpp)
 target_link_libraries(av_sync_tests PRIVATE vocroz_av_sync)
+
+# 落ちる、止まる、遅延を報告する試験用の VST3（Issue #170）。製品とインストーラーには含めない。
+# 設定ファイルのパーサーは JUCE を使わないので、Windows と Linux の両方でテストする。
+add_library(vocroz_bad_plugin_config STATIC vocroz-bad-plugin/bad_plugin_config.cpp)
+target_include_directories(vocroz_bad_plugin_config PUBLIC vocroz-bad-plugin)
+vocroz_set_warnings(vocroz_bad_plugin_config)
+
+vocroz_add_unit_test(bad_plugin_config_tests vocroz-bad-plugin/bad_plugin_config_test.cpp)
+target_link_libraries(bad_plugin_config_tests PRIVATE vocroz_bad_plugin_config)
+
+# プラグインは Windows の実機確認で使うので、Windows で JUCE を使うビルドのときだけ作る。
+# JUCE のモジュールはプラグイン用の定義（VST3 のクライアント）でコンパイルし直す必要があるため、
+# 製品の vocroz::juce はリンクせず、このターゲットだけで JUCE のモジュールをコンパイルする。
+# 成果物は build/tests/tools/vocroz_bad_plugin_artefacts/<構成>/VST3/vocroz-bad-plugin.vst3。
+if(VOCROZ_WITH_JUCE AND WIN32)
+  juce_add_plugin(vocroz_bad_plugin
+    PRODUCT_NAME "vocroz-bad-plugin"
+    COMPANY_NAME "VOCROZ"
+    PLUGIN_MANUFACTURER_CODE Vcrz
+    PLUGIN_CODE Vbad
+    FORMATS VST3
+    VST3_CATEGORIES Fx
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    # 試験機の VST3 フォルダへは手で置く（docs/testing/bad-plugin.md）。ビルドで勝手に入れない。
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+  set(_vocroz_bad_plugin_sources
+    vocroz-bad-plugin/bad_plugin_processor.cpp
+    vocroz-bad-plugin/bad_plugin_faults.cpp
+    vocroz-bad-plugin/bundle_config.cpp)
+  target_sources(vocroz_bad_plugin PRIVATE ${_vocroz_bad_plugin_sources})
+  # JUCE のモジュールのソースも同じターゲットでコンパイルされるので、厳しめの警告は自前のソースだけに付ける。
+  set_source_files_properties(${_vocroz_bad_plugin_sources} PROPERTIES COMPILE_OPTIONS "/W4")
+  unset(_vocroz_bad_plugin_sources)
+  target_compile_options(vocroz_bad_plugin PRIVATE /utf-8)
+  target_compile_definitions(vocroz_bad_plugin PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    # VST2 の SDK を使わないので、VST2 の置き換えの ID を作らない。
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+  # windows.h を直接読むのは bundle_config.cpp だけ。JUCE のソースには影響させない。
+  set_source_files_properties(vocroz-bad-plugin/bundle_config.cpp PROPERTIES
+    COMPILE_DEFINITIONS "WIN32_LEAN_AND_MEAN;NOMINMAX")
+  target_link_libraries(vocroz_bad_plugin
+    PRIVATE
+      vocroz_bad_plugin_config
+      juce::juce_audio_processors
+    PUBLIC
+      juce::juce_recommended_config_flags)
+endif()
