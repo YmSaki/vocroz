@@ -8,6 +8,7 @@
 //   <data-dir>/plugin-catalog.json                                    プラグインのスキャンの記録
 //   <data-dir>/logs/<base_name>.log                                   ログ
 //   <data-dir>/secrets/*.bin                                          DPAPI で暗号化した秘密情報
+//   <data-dir>/crash/<プロセス名>-*.dmp クラッシュダンプ（crash_dump_handler.h）
 #pragma once
 
 #include <filesystem>
@@ -25,6 +26,11 @@ namespace vocroz::persistence {
 /// @param data_dir --data-dir
 /// @return ログのフォルダ
 [[nodiscard]] std::filesystem::path log_directory(const std::filesystem::path& data_dir);
+
+/// <data-dir>/crash を返す。install_minidump_crash_handler() に渡す。
+/// @param data_dir --data-dir
+/// @return クラッシュダンプのフォルダ
+[[nodiscard]] std::filesystem::path crash_dump_directory(const std::filesystem::path& data_dir);
 
 /// 設定を data_dir の JSON ファイルに保存する SettingsStore を作る。
 /// @param data_dir --data-dir。なければ最初の保存で作る

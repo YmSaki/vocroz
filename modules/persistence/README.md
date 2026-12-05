@@ -11,6 +11,7 @@
 - ログと診断レポートの秘密情報（鍵、トークン、招待コード）と個人情報（グローバルな IP アドレス、ユーザー名、セッション名、バスと出力の名前）の伏せ字
 - マスキング済みの診断レポートの書き出し
 - `session::SecretStore` の実装。秘密情報（静的秘密鍵、SRTP 外部出力の鍵）を DPAPI で暗号化して `<data-dir>/secrets` に保存する（Windows だけ）
+- クラッシュダンプ。未処理の例外で `<data-dir>/crash/<プロセス名>-YYYYMMDD-HHMMSS-<pid>.dmp` に最小限のミニダンプ（`MiniDumpWithDataSegs`）を書き、プロセス名ごとに最新の 5 件だけを残す（Windows だけ。`docs/adr/0008-runtime-behavior.md`）。`pa-engine` と `remote-pa`（親機モードと子機モード）が同じ規則で使う
 
 設定値の意味づけ（既定値、値の範囲、起動時のミュート）は `session` が持ちます。
 
@@ -18,8 +19,9 @@
 
 | ヘッダー | 内容 |
 | --- | --- |
-| `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()` |
+| `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()`、`crash_dump_directory()` |
 | `vocroz/persistence/log_options.h` | `LogOptions`（ログの出力先、ファイル名、重要度、上限） |
+| `vocroz/persistence/crash_dump_handler.h` | `install_minidump_crash_handler()`（Windows だけ）。置き場所は `factories.h` の `crash_dump_directory()` |
 | `vocroz/persistence/diagnostic_report.h` | `write_diagnostic_report()`、`DiagnosticReportInput`、`DiagnosticReportError` |
 
 ## ソースの構成
@@ -39,6 +41,8 @@
 | `src/diagnostic_report.cpp` | 診断レポート |
 | `src/detail/durable_io.h` | ディスクまで書き切る 2 つの操作。実装は `src/win/win32_durable_io.cpp` と `src/posix/posix_durable_io.cpp`（Linux の CI のテスト用） |
 | `src/win/dpapi_data_protector.{h,cpp}` | DPAPI による暗号化 |
+| `src/crash_dump_retention.{h,cpp}` | クラッシュダンプの名前の規則と、消す古いダンプの選び方 |
+| `src/win/minidump_crash_handler.cpp` | 未処理の例外でミニダンプを書くハンドラー |
 
 ## スレッド
 

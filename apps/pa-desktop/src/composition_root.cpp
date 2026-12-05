@@ -14,6 +14,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "vocroz/client/client_app.h"
+#include "vocroz/persistence/crash_dump_handler.h"
 #include "vocroz/persistence/factories.h"
 #include "vocroz/webui/ui_assets.h"
 
@@ -75,6 +76,12 @@ int CompositionRoot::run() {
         persistence::LogOptions{.directory = persistence::log_directory(*data_dir),
                                 .base_name = client ? kClientLogBaseName : kHostLogBaseName,
                                 .min_level = options_.log_level});
+    // 子機は音声のキャプチャと送信もこのプロセスで行うので、異常終了の原因を追えるようダンプを残す。
+    // JUCE やモードの組み立てでスレッドを始める前に入れる。ファイル名はログと同じくモードで分け、
+    // 同じデータフォルダで親機モードと子機モードが動いても、どちらが落ちたかを見分けられるようにする。
+    persistence::install_minidump_crash_handler(persistence::crash_dump_directory(*data_dir),
+                                                client ? kClientLogBaseName : kHostLogBaseName,
+                                                *logger);
 
     // JUCE の初期化はモードの組み立てより先に行い、組み立てたものを破棄した後に終える。
     const juce::ScopedJuceInitialiser_GUI juce_scope;
