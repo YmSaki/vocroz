@@ -56,8 +56,9 @@ inline constexpr const char* kMediaRequestIdPrefix = "md";
 /// 同じデータフォルダで子機モードと同時に動かしても、ブラウザープロセスを共有しないよう分ける。
 inline constexpr const char* kHostWebViewDataFolderName = "webview2-host";
 
-/// ログファイルの名前の基になる名前。モードごとに分け、同じデータフォルダで親機モードと
-/// 子機モードを同時に動かしても、1 つのファイルを奪い合わないようにする。
+/// ログファイルとクラッシュダンプの名前の基になる名前。モードごとに分け、同じデータフォルダで
+/// 親機モードと子機モードを同時に動かしても、1 つのファイルを奪い合わず、ダンプの保持の件数も
+/// モードごとに数えるようにする。ダンプの名前に使うので、英数字とハイフンで 16 文字までにする。
 inline constexpr const char* kHostLogBaseName = "remote-pa-host";
 inline constexpr const char* kClientLogBaseName = "remote-pa-client";
 
