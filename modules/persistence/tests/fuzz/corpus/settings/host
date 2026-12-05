@@ -1,0 +1,73 @@
+{
+  "external_output": {
+    "crypto_suite": "aes_cm_128_hmac_sha1_80",
+    "host": "",
+    "payload_type": 111,
+    "port": 5004,
+    "profile": "opus_stereo",
+    "source_id": "master"
+  },
+  "latency_target_ms": 20.0,
+  "master_gain_db": -6.5,
+  "output_device_id": "{0.0.0.00000000}.{abc}",
+  "recorder": {
+    "folder": "",
+    "format": "wav",
+    "sources": []
+  },
+  "route_gains": [
+    {
+      "entity_id": "bus-1",
+      "gain_db": -3.0
+    },
+    {
+      "entity_id": "send-1",
+      "gain_db": null
+    }
+  ],
+  "routing": {
+    "buses": [
+      {
+        "entity_id": "bus-1",
+        "kind": "cue",
+        "name": "返し"
+      }
+    ],
+    "delays": [
+      {
+        "delay_ms": 12.5,
+        "entity_id": "delay-1"
+      }
+    ],
+    "input_delays": [
+      {
+        "delay_ms": 3.0,
+        "strip_id": "ch1"
+      }
+    ],
+    "inserts": [
+      {
+        "entity_id": "fx-1",
+        "plugin_id": "VST3-Room-1a2b",
+        "target": "bus-1"
+      }
+    ],
+    "outputs": [
+      {
+        "device_channel": 4,
+        "entity_id": "out-1",
+        "name": "IEM"
+      }
+    ],
+    "sends": [
+      {
+        "entity_id": "send-1",
+        "from": "bus-1",
+        "tap": "post_fader",
+        "to": "out-1"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "session_name": "日曜の合奏"
+}

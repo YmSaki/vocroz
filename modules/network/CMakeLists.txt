@@ -80,3 +80,16 @@ if(VOCROZ_BUILD_TESTS)
   target_link_libraries(network_tests PRIVATE vocroz::network vocroz::common_fakes vocroz::transport_fakes
     nlohmann_json::nlohmann_json)
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。単体テストと同じく src/ の内部の型も直接使う。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(network_rendezvous_fuzz tests/fuzz/rendezvous_fuzz.cpp)
+  target_include_directories(network_rendezvous_fuzz PRIVATE src)
+  target_link_libraries(network_rendezvous_fuzz PRIVATE vocroz::network)
+  vocroz_add_fuzzer(network_port_mapping_fuzz tests/fuzz/port_mapping_fuzz.cpp)
+  target_include_directories(network_port_mapping_fuzz PRIVATE src)
+  target_link_libraries(network_port_mapping_fuzz PRIVATE vocroz::network)
+  vocroz_add_fuzzer(network_invite_api_fuzz tests/fuzz/invite_api_fuzz.cpp)
+  target_include_directories(network_invite_api_fuzz PRIVATE src)
+  target_link_libraries(network_invite_api_fuzz PRIVATE vocroz::network)
+endif()

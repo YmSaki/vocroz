@@ -63,3 +63,10 @@ if(VOCROZ_BUILD_TESTS)
     vocroz::session_fakes
     vocroz::common_fakes)
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。単体テストと同じく src/ の内部の型も直接使う。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(persistence_settings_fuzz tests/fuzz/settings_fuzz.cpp)
+  target_include_directories(persistence_settings_fuzz PRIVATE src)
+  target_link_libraries(persistence_settings_fuzz PRIVATE vocroz::persistence)
+endif()
