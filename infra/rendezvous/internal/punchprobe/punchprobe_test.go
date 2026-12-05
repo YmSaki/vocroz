@@ -32,7 +32,7 @@ func addrOf(conn *net.UDPConn) netip.AddrPort {
 func startServer(t *testing.T) netip.AddrPort {
 	t.Helper()
 	conn := listenLoopback(t)
-	go func() { _ = udpapi.Serve(conn, udpapi.NewHandler(signaling.NewTable(time.Now))) }()
+	go func() { _ = udpapi.Serve(conn, udpapi.NewHandler(signaling.NewTable(time.Now), udpapi.Limits{})) }()
 	return addrOf(conn)
 }
 
