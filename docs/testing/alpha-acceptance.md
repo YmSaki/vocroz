@@ -12,7 +12,7 @@ CI で確かめられない部分（音出し、デバイスの抜き差し、�
 
 | 区分 | 必要な環境 | テスト |
 | --- | --- | --- |
-| A. 1 台で確かめる | Windows PC 1 台（と仮想マシン） | AT-A01、A09、A04、A08、A07、A13、A12、A11（署名を除く部分）、追加項目 X1、X2 |
+| A. 1 台で確かめる | Windows PC 1 台（と仮想マシン） | AT-A01、A09、A04、A08、A07、A13、A12、A11（署名を除く部分）、追加項目 X1〜X3 |
 | B. LAN の 2 台で確かめる | 同じ LAN の Windows PC 2 台 | AT-A03、A05、A06、A17、A14、A02 と A16 の予行、A15 |
 | C. WAN が要る | 別回線の PC（最終的に子機 3 台）、ランデブーサーバーの VPS | AT-A02、A16 |
 | D. 署名が要る | コード署名証明書、署名済みの 2 つのバージョン | AT-A10、A11（Authenticode の部分）、A01 の最終確認 |
@@ -416,6 +416,49 @@ Issue #24 には `result.md` の内容と、必要な抜粋だけを貼ります
 
 **残す証拠**: 画面の録画、再起動直後の出力の録音、親機のログ。
 
+### X3 異常終了でのクラッシュダンプ（`docs/adr/0008-runtime-behavior.md` の追加項目）
+
+**確かめること**: `pa-engine` と `remote-pa`（親機モード、子機モード）が未処理の例外で落ちたとき、`<data-dir>\crash\` にミニダンプが残り、プロセスごとに 5 件を超えて溜まらないこと。Windows のエラー報告のダイアログが出ず、プロセスが残らないこと。
+
+`taskkill /F` ではダンプは書かれません（例外ではなく外から止めるため）。
+次の PowerShell の関数で、対象のプロセスにアドレス 0 から始まるスレッドを作り、アクセス違反で落とします。
+対象と同じユーザーの、管理者でない PowerShell で実行します。
+
+```powershell
+Add-Type -Namespace Vocroz -Name Crash -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern System.IntPtr OpenProcess(uint access, bool inherit, int pid);
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern System.IntPtr CreateRemoteThread(System.IntPtr process, System.IntPtr attributes,
+    System.UIntPtr stackSize, System.IntPtr start, System.IntPtr parameter, uint flags, System.IntPtr threadId);
+'@
+function Invoke-VocrozCrash([int]$ProcessId) {
+    # PROCESS_ALL_ACCESS。落とすだけなので、ハンドルは閉じなくてよい。
+    $h = [Vocroz.Crash]::OpenProcess(0x1FFFFF, $false, $ProcessId)
+    [void][Vocroz.Crash]::CreateRemoteThread($h, [IntPtr]::Zero, [UIntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero, 0, [IntPtr]::Zero)
+}
+```
+
+**手順**
+
+1. 作業用のデータフォルダを決める: `$d = "$env:LOCALAPPDATA\VOCROZ-test\crash-check"`。フォルダがあれば消しておく。
+2. 親機モードを起動する: `vocroz.exe --data-dir=$d --no-update-check`。画面が出たら `Invoke-VocrozCrash (Get-Process remote-pa).Id` を実行する。
+3. `remote-pa.exe` が数秒以内に消えること、エラー報告のダイアログが出ないことを確かめる。`dir $d\crash` で `remote-pa-host-YYYYMMDD-HHMMSS-<pid>.dmp` が 1 件あることを記録する。手順 2 で起動した `pa-engine.exe` は残ってよい（親機の UI の異常は音声に波及させない）。
+4. 子機モードで同じことをする: `vocroz.exe --mode=client --data-dir=$d --no-update-check` で起動し、`Invoke-VocrozCrash (Get-Process remote-pa).Id`。`remote-pa-client-*.dmp` が 1 件増えることを確かめる。
+5. `pa-engine` でも同じことをする: `Invoke-VocrozCrash (Get-Process pa-engine).Id`。`pa-engine-*.dmp` が 1 件増え、`pa-engine.exe` が残っていないことを確かめる。
+6. 手順 4 を 6 回繰り返す（ファイル名の時刻が重ならないよう、1 回ごとに 1 秒以上空ける）。`remote-pa-client-*.dmp` が 5 件で、古いものから消えていること、`remote-pa-host-*.dmp` と `pa-engine-*.dmp` が消えていないことを確かめる。
+7. 1 件のダンプを Visual Studio か WinDbg（`windbg -z <ファイル>`、`!analyze -v`）で開き、例外のスレッドの呼び出し履歴が出ることを確かめる。
+8. 手順 1 のフォルダを消す。
+
+**合否の基準**
+
+- 手順 3〜5 で、落としたプロセスの名前のダンプが 1 件ずつ増え、ダイアログが出ずにプロセスが終わる。
+- 手順 6 で、同じ名前のダンプは 5 件にとどまり、ほかの名前のダンプは消えない。
+- 手順 7 で、例外のコード（`c0000005`）と例外のスレッドが読める。
+- ダンプの大きさが数 MB 以下にとどまる（ヒープを含めない最小限の種類のため。数十 MB 以上なら不合格）。
+
+**残す証拠**: 手順 3〜6 の `dir $d\crash` の出力、手順 7 の `!analyze -v` の冒頭。ダンプそのものは音声バッファや鍵を含みうるので、`evidence/` にも Issue にも置かない。
+
 ## 4. 区分 B: LAN の 2 台で確かめる
 
 この区分の構成は次のとおりです。
@@ -736,6 +779,7 @@ LAN では Q1（#23）が Linux のネットワーク名前空間で NAT の種�
 | AT-A04、A08 | U1 #15、C1 #12、S1 #13、A1 #8、I1 #19、E1 #21、E2 #22 |
 | AT-A07 | D1 #17、S1 #13、E1 #21 |
 | AT-A13、X1、X2 | P1 #20、E1 #21 |
+| X3 | #168（`remote-pa` のクラッシュダンプ） |
 | AT-A11、A10 | L1 #16、E2 #22（更新の確認と適用の呼び出し）、E1 #21（セッション中のミューテックス） |
 | AT-A03、A05、A02、A16 | T1〜T3 #9〜#11、S1 #13、N1 #18、R1 #14（マージ済み）、E1 #21、E2 #22 |
 | AT-A06 | T2 #10（ジッターバッファと信号状態）、E1 #21 |
