@@ -10,8 +10,10 @@ package httpapi
 
 import (
 	"net/http"
+	"net/netip"
 
 	"github.com/YmSaki/vocroz/infra/rendezvous/internal/invite"
+	"github.com/YmSaki/vocroz/infra/rendezvous/internal/ratelimit"
 )
 
 // Version はサーバーのバージョン。デスクトップアプリと同じ番号で管理する。
@@ -23,6 +25,14 @@ type Config struct {
 	Invites *invite.Registry
 	// DownloadURL は /join ページの「ダウンロード」リンクの行き先。
 	DownloadURL string
+	// RegisterLimit は招待の登録（親機）の送信元ごとの上限。nil なら制限しない。
+	RegisterLimit *ratelimit.Limiter
+	// LookupLimit は招待の解決（子機）と失効（親機）の送信元ごとの上限。nil なら制限しない。
+	// 招待コードを総当たりで当てる経路なので、登録とは別に数える。
+	LookupLimit *ratelimit.Limiter
+	// TrustedProxies は X-Forwarded-For を信じる接続元（前段のリバースプロキシ）。
+	// 空なら X-Forwarded-For を読まず、接続元を送信元とする。
+	TrustedProxies []netip.Prefix
 }
 
 // NewMux はすべての HTTP ルートを登録したハンドラーを返す。
@@ -31,9 +41,10 @@ func NewMux(cfg Config) *http.ServeMux {
 	mux.HandleFunc("GET /healthz", handleHealthz)
 
 	api := &inviteAPI{invites: cfg.Invites}
-	mux.HandleFunc("POST /v1/invites", api.handleRegister)
-	mux.HandleFunc("POST /v1/invites/resolve", api.handleResolve)
-	mux.HandleFunc("POST /v1/invites/revoke", api.handleRevoke)
+	// /healthz と /join は招待の状態を変えず、引けもしないので制限しない（死活監視を 429 で止めないため）。
+	mux.HandleFunc("POST /v1/invites", limited(cfg.RegisterLimit, cfg.TrustedProxies, api.handleRegister))
+	mux.HandleFunc("POST /v1/invites/resolve", limited(cfg.LookupLimit, cfg.TrustedProxies, api.handleResolve))
+	mux.HandleFunc("POST /v1/invites/revoke", limited(cfg.LookupLimit, cfg.TrustedProxies, api.handleRevoke))
 
 	join := newJoinPage(cfg.DownloadURL)
 	mux.HandleFunc("GET /join", join.handlePage)
