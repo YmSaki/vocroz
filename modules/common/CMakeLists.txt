@@ -5,6 +5,7 @@
 # OS API や他モジュールには依存しない。
 add_library(vocroz_common STATIC
   src/cli.cpp
+  src/data_folder.cpp
   src/version_info.cpp)
 add_library(vocroz::common ALIAS vocroz_common)
 target_include_directories(vocroz_common PUBLIC include)
@@ -21,6 +22,7 @@ if(VOCROZ_BUILD_TESTS)
 
   vocroz_add_unit_test(common_tests
     tests/cli_test.cpp
+    tests/data_folder_test.cpp
     tests/fakes_test.cpp
     tests/result_test.cpp
     tests/spsc_queue_test.cpp

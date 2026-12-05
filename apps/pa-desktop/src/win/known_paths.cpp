@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "vocroz/common/data_folder.h"
+
 namespace vocroz::pa_desktop::win {
 
 std::optional<std::filesystem::path> default_data_dir() {
@@ -22,7 +24,7 @@ std::optional<std::filesystem::path> default_data_dir() {
     }
     std::filesystem::path result{path};
     ::CoTaskMemFree(path);
-    return result / L"VOCROZ";
+    return common::default_data_dir_under(result);
 }
 
 std::optional<std::filesystem::path> executable_directory() {
