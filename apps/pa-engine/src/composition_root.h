@@ -19,6 +19,8 @@
 // - SRTP 外部出力の送信スレッド（送信中と接続テスト中だけ）: RTP、SRTP、宛先への送信。
 //   接続テストの結果はループに積んで渡す（docs/adr/0040-srtp-external-output.md）
 // - JUCE の MIDI の受信スレッド: MIDI デバイスのメッセージをキューに積むだけ
+// - 自動ポート開放の作業用のスレッド: PCP、NAT-PMP、UPnP-IGD でゲートウェイの応答を待つ。
+//   結果はループに積んで渡す（docs/adr/0028-engine-assembly.md）
 #pragma once
 
 #include <chrono>
@@ -61,6 +63,7 @@
 #include "external_output_driver.h"
 #include "filesystem_media_library.h"
 #include "host_peer_links.h"
+#include "host_port_mapping.h"
 #include "host_rendezvous_driver.h"
 #include "invite_result_relay.h"
 #include "launch_options.h"
@@ -71,6 +74,7 @@
 #include "peer_receive_path.h"
 #include "peer_receive_relay.h"
 #include "plugin_scan_worker.h"
+#include "port_mapping_worker.h"
 #include "rendezvous_id_tap.h"
 #include "session_peer_events.h"
 #include "thread_peer_send_scheduler.h"
@@ -113,6 +117,9 @@ private:
     // 子機の受信（UDP ソケット、ランデブーへの登録、接続）を用意する。
     // ソケットを開けなければ false を返す。
     [[nodiscard]] bool create_peer_network();
+    // 自動ポート開放の作業用のスレッドと、その始まりと終わりを決める HostPortMapping を用意する。
+    // create_peer_network() から、ソケットと rendezvous_driver_ を作った後に呼ぶ。
+    void create_port_mapping();
     // MIDI デバイスの一覧を読み直すよう、メッセージスレッドへ頼む。
     // JUCE を使わないビルドでは何もしない。
     void request_midi_refresh();
@@ -204,6 +211,14 @@ private:
     std::unique_ptr<network::UdpEndpoint> endpoint_;
     // endpoint_ で送るので、endpoint_ より後に宣言する（先に破棄する）。
     std::unique_ptr<HostRendezvousDriver> rendezvous_driver_;
+    // --- 自動ポート開放（docs/adr/0028-engine-assembly.md） ---
+    // port_mapper_ と port_mapping_random_ は作業用のスレッド（port_mapping_worker_）だけが使う。
+    // スレッドの結果は loop_ に積んで port_mapping_ に渡す。port_mapping_ は外部アドレスを
+    // rendezvous_driver_ に知らせるので、それより後に宣言する（先に破棄する）。
+    transport::CryptoRandomSource port_mapping_random_;
+    std::unique_ptr<network::PortMapper> port_mapper_;
+    std::unique_ptr<PortMappingWorker> port_mapping_worker_;
+    std::unique_ptr<HostPortMapping> port_mapping_;
     // --- SRTP 外部出力（docs/adr/0040-srtp-external-output.md） ---
     // 宛先ごとのソケットは network_environment_ で名前解決し、子機との endpoint_ とは別に開く。
     // ドライバーは engine_mixer_ にタップをつなぐので、それより後に宣言する（先に破棄する）。

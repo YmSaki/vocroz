@@ -36,9 +36,7 @@ void HostRendezvousDriver::start(const session::RendezvousId& id) {
     network::HostRendezvousRequest request;
     request.server = *server;
     std::copy(id.begin(), id.end(), request.rendezvous_id.begin());
-    // 自動ポート開放の外部アドレスはまだ申告しない（ポート開放は組み立ての次の段階）。
-    request.local_candidates = network::select_local_candidates(
-        ports_.environment.interface_addresses(), ports_.endpoint.local_port(), std::nullopt);
+    request.local_candidates = local_candidates();
     rendezvous_.start(request, ports_.clock.now());
     current_ = id;
 }
@@ -46,6 +44,16 @@ void HostRendezvousDriver::start(const session::RendezvousId& id) {
 void HostRendezvousDriver::stop() noexcept {
     rendezvous_.stop();
     current_.reset();
+}
+
+void HostRendezvousDriver::set_mapped_address(const std::optional<network::UdpAddress>& mapped) {
+    if (mapped_ == mapped) {
+        return;
+    }
+    mapped_ = mapped;
+    if (current_) {
+        rendezvous_.set_local_candidates(local_candidates());
+    }
 }
 
 void HostRendezvousDriver::poll() {
@@ -58,6 +66,13 @@ void HostRendezvousDriver::poll() {
     if (const auto deadline = rendezvous_.next_deadline(); deadline && now >= *deadline) {
         rendezvous_.poll(now);
     }
+}
+
+std::vector<network::UdpAddress> HostRendezvousDriver::local_candidates() const {
+    // 自動ポート開放の外部アドレスは、直結できる見込みがいちばん高いので先頭に入れる
+    // （docs/adr/0021-udp-socket-and-nat-traversal.md）。
+    return network::select_local_candidates(ports_.environment.interface_addresses(),
+                                            ports_.endpoint.local_port(), mapped_);
 }
 
 void HostRendezvousDriver::on_rendezvous_available() {

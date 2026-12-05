@@ -27,6 +27,7 @@ add_library(pa_engine_core STATIC
   src/filesystem_media_library.cpp
   src/host_key_loader.cpp
   src/host_peer_links.cpp
+  src/host_port_mapping.cpp
   src/host_rendezvous_driver.cpp
   src/invite_result_relay.cpp
   src/launch_options.cpp
@@ -37,6 +38,7 @@ add_library(pa_engine_core STATIC
   src/peer_receive_relay.cpp
   src/playout_source.cpp
   src/plugin_scan_worker.cpp
+  src/port_mapping_worker.cpp
   src/rendezvous_id_tap.cpp
   src/session_peer_events.cpp
   src/stderr_logger.cpp
@@ -103,6 +105,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/filesystem_media_library_test.cpp
     tests/host_key_loader_test.cpp
     tests/host_peer_links_test.cpp
+    tests/host_port_mapping_test.cpp
     tests/host_rendezvous_driver_test.cpp
     tests/invite_result_relay_test.cpp
     tests/launch_options_test.cpp
@@ -111,6 +114,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/offline_rendezvous_client_test.cpp
     tests/peer_receive_relay_test.cpp
     tests/plugin_scan_worker_test.cpp
+    tests/port_mapping_worker_test.cpp
     tests/rendezvous_id_tap_test.cpp
     tests/thread_peer_send_scheduler_test.cpp
     tests/ui_event_publisher_test.cpp
