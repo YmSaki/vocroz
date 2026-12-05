@@ -65,7 +65,7 @@ CI では、次のことを確かめています。
 3. 合格の基準:
    - 「使えるプラグイン」の数に `vocroz-bad-plugin` が含まれ、挿す先の選択肢に出る。
    - 「スキャンから外したファイル」に `vocroz-bad-plugin.vst3` がない。
-   - `plugin-catalog.json` のこのファイルの記録が、スキャン済み（`kScanned` にあたる値）で、プラグインの記述が 1 つある。
+   - `plugin-catalog.json` のこのファイルの記録が、`"status": "scanned"`で、プラグインの記述が 1 つある。
 
 ### 2.2 読み込み時に落ちる
 
@@ -81,7 +81,7 @@ CI では、次のことを確かめています。
    - `pa-engine` は落ちず、画面はスキャン中のあと元の状態に戻る（音を流していれば途切れない）。
    - 「スキャンから外したファイル」に `vocroz-bad-plugin.vst3` が「スキャン中に落ちました」で出る。読み込み不可のトースト通知が出る。
    - 「使えるプラグイン」から消え、挿す先の選択肢に出ない。
-   - `plugin-catalog.json` の記録が落ちた（`kCrashed` にあたる値）になっている。
+   - `plugin-catalog.json` の記録が`"status": "crashed"`になっている。
    - `pa-engine` を起動し直しても、このファイルはスキャンされず（タスク マネージャーで `pa-plugin-scanner.exe` が起動しない）、読み込み不可のまま。
 3. `load=crash-in-constructor` で、スキャンが正常（2.1 と同じ）になったときは、JUCE がスキャンでインスタンスを作らずに記述を読んでいる。その結果を記録し、続けて 2.4 の手順でこの設定のプラグインを挿し、`pa-engine` ごと落ちることを確かめて記録する。合否は `crash-on-module-load` の結果で判定する。
 
@@ -90,7 +90,7 @@ CI では、次のことを確かめています。
 1. 設定ファイルを `load=hang-in-constructor` にし、「再スキャン」を押す。
 2. 合格の基準:
    - スキャン中の表示が、ヘルパーの制限時間（30 秒、`plugin_host::kDefaultScanTimeout`）の後に終わる。その間も `pa-engine` は動き、音は途切れない。
-   - 「スキャンから外したファイル」に「応答しませんでした」で出る。`plugin-catalog.json` の記録が止まった（`kTimedOut` にあたる値）になっている。
+   - 「スキャンから外したファイル」に「応答しませんでした」で出る。`plugin-catalog.json` の記録が`"status": "timed_out"`になっている。
    - 制限時間の後に `pa-plugin-scanner.exe` が残っていない（強制終了されている）。
 3. `crash-in-constructor` と同じく、スキャンが正常になったときはその結果を記録する。
 
