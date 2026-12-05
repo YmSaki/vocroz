@@ -1,0 +1,1 @@
+{"type":"recorder_updated","recorder":{"entity_id":"recorder","revision":4,"config":{"format":"FLAC","folder":"C:\\Users\\pa\\Music\\VOCROZ","sources":["master"]},"state":"STOPPED","take":"20261115-201500","elapsed_ms":72000,"tracks":[{"source_id":"master","file_name":"01-Master.flac","dropped_ms":0}],"last_result":"DISK_FULL"}}

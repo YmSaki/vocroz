@@ -124,3 +124,31 @@ func TestInviteEndpointsRejectGet(t *testing.T) {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
+
+// 招待 API の要求の JSON のファジング。本文はインターネットの誰からでも届くので、どんな本文でも
+// パニックせず、サーバーの誤り（5xx）にならず、応答の本文が JSON であることを確かめる。
+// 新しい Registry で毎回始めるので、上限による 503 は起きない。
+// 通常の go test では f.Add の種だけを実行し、CI が go test -fuzz で時間を決めて回す。
+func FuzzInviteRequests(f *testing.F) {
+	paths := []string{"/v1/invites", "/v1/invites/resolve", "/v1/invites/revoke"}
+	valid, err := json.Marshal(validRegisterRequest())
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(uint8(0), string(valid))
+	f.Add(uint8(0), `{"host_public_key":"","ttl_seconds":-1}`)
+	f.Add(uint8(1), `{"code":"abcde-12345"}`)
+	f.Add(uint8(2), `{"code":"ABCDE12345","revoke_key":"AAAA"}`)
+	f.Add(uint8(1), "{} {}")
+	f.Fuzz(func(t *testing.T, which uint8, body string) {
+		mux := newTestMux()
+		path := paths[int(which)%len(paths)]
+		rec := post(t, mux, path, body)
+		if rec.Code >= http.StatusInternalServerError {
+			t.Fatalf("POST %s %q: status = %d, body %s", path, body, rec.Code, rec.Body)
+		}
+		if rec.Code != http.StatusNoContent && !json.Valid(rec.Body.Bytes()) {
+			t.Fatalf("POST %s %q: body is not JSON: %s", path, body, rec.Body)
+		}
+	})
+}

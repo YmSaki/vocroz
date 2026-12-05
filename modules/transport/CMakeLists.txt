@@ -94,3 +94,10 @@ if(VOCROZ_BUILD_TESTS)
   # libsrtp は、SRTP 外部出力のテストで受信機の代わり（libsrtp 自身の受信側）に使う。
   target_link_libraries(transport_tests PRIVATE vocroz::transport vocroz::common_fakes libSRTP::srtp2)
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。単体テストと同じく src/ の内部の型も直接使う。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(transport_packet_fuzz tests/fuzz/packet_fuzz.cpp)
+  target_include_directories(transport_packet_fuzz PRIVATE src)
+  target_link_libraries(transport_packet_fuzz PRIVATE vocroz::transport)
+endif()

@@ -1,0 +1,8 @@
+{
+  "display_name": "Vo. さとう",
+  "input_channels": 2,
+  "output_device_id": "{0.0.0.00000000}.{spk}",
+  "schema_version": 1,
+  "selected_input_id": "{0.0.1.00000000}.{def}",
+  "send_level_db": 3.0
+}

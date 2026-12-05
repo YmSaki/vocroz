@@ -1,0 +1,30 @@
+{
+  "records": [
+    {
+      "modified_time": 1330000,
+      "path": "C:/EQ.vst3",
+      "plugins": [
+        {
+          "file_path": "C:/EQ.vst3",
+          "identifier": "",
+          "input_channels": 2,
+          "is_instrument": false,
+          "name": "EQ",
+          "output_channels": 2,
+          "vendor": "V",
+          "version": "1"
+        }
+      ],
+      "size_bytes": 4096,
+      "status": "scanned"
+    },
+    {
+      "modified_time": 1,
+      "path": "C:/Bad.vst3",
+      "plugins": [],
+      "size_bytes": 1,
+      "status": "crashed"
+    }
+  ],
+  "schema_version": 1
+}
