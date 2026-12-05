@@ -271,4 +271,14 @@ describe("目標遅延と受信の実測値", () => {
     const gt = strip("Gt 佐藤");
     expect(within(gt).getByText("揺らぎ").nextElementSibling?.textContent).toBe("—");
   });
+
+  it("遅着と欠損の割合を百分率で示し、値のないチャンネルは記号で示す", async () => {
+    await act(async () => engine.sendLinkStats());
+    const vo = strip("Vo 山田");
+    expect(within(vo).getByText("遅着").nextElementSibling?.textContent).toMatch(/^\d+(\.\d)? %$/);
+    expect(within(vo).getByText("欠損").nextElementSibling?.textContent).toMatch(/^\d+(\.\d)? %$/);
+    const gt = strip("Gt 佐藤");
+    expect(within(gt).getByText("遅着").nextElementSibling?.textContent).toBe("—");
+    expect(within(gt).getByText("欠損").nextElementSibling?.textContent).toBe("—");
+  });
 });

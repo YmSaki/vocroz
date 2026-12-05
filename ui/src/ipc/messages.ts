@@ -592,6 +592,16 @@ export interface LinkStat {
   jitter_ms: number | null;
   /** ジッターバッファにたまっている長さ（ms）。 */
   buffer_ms: number | null;
+  /**
+   * 直近の 1 区間（送信間隔）に再生したうち、遅れて届いて間に合わなかった割合（0〜1）。
+   * 目標遅延を伸ばせば減る。
+   */
+  late_ratio: number | null;
+  /**
+   * 直近の 1 区間に再生したうち、届かずに補った割合（0〜1）。
+   * 目標遅延を伸ばしても減らない（回線を見直す）。
+   */
+  loss_ratio: number | null;
 }
 
 /**

@@ -256,7 +256,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   }
 
   /**
-   * 受信の統計値を送る。信号を受けているチャンネルだけに、それらしい揺らぎとバッファの長さを付ける。
+   * 受信の統計値を送る。信号を受けているチャンネルだけに、それらしい揺らぎ、バッファの長さ、
+   * 遅着と欠損の割合を付ける。
    * バッファは目標遅延を上限にして、揺らぎの数倍をためている様子を再現する。
    */
   sendLinkStats(): void {
@@ -265,11 +266,22 @@ export class FakeMixerEngine extends FakeEngineBase {
     for (const c of this.state.channels) {
       if (c.connection_state !== "CONNECTED") continue;
       if (c.signal_state !== "RECEIVING") {
-        stats[c.entity_id] = { jitter_ms: null, buffer_ms: null };
+        stats[c.entity_id] = {
+          jitter_ms: null,
+          buffer_ms: null,
+          late_ratio: null,
+          loss_ratio: null,
+        };
         continue;
       }
       const jitter = 1 + this.random() * 5;
-      stats[c.entity_id] = { jitter_ms: jitter, buffer_ms: Math.min(limit, 5 + jitter * 3) };
+      // 遅着は揺らぎが大きいほど増え、欠損は揺らぎと関係なくまれに起きる様子にする。
+      stats[c.entity_id] = {
+        jitter_ms: jitter,
+        buffer_ms: Math.min(limit, 5 + jitter * 3),
+        late_ratio: (jitter / 6) * 0.03,
+        loss_ratio: this.random() * 0.005,
+      };
     }
     this.emit({ type: "link_stats", stats });
   }
