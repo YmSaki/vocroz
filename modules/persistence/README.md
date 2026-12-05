@@ -21,6 +21,7 @@
 | `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()` |
 | `vocroz/persistence/log_options.h` | `LogOptions`（ログの出力先、ファイル名、重要度、上限） |
 | `vocroz/persistence/diagnostic_report.h` | `write_diagnostic_report()`、`DiagnosticReportInput`、`DiagnosticReportError` |
+| `vocroz/persistence/constants.h` | 設定ファイルの名前（`kHostSettingsFileName`、`kClientSettingsFileName`、`kSettingsFileNames`）。`pa-updater` が更新の前に退避する |
 
 ## ソースの構成
 
