@@ -135,6 +135,9 @@ export function MixerScreen({
         }
         onEndSession={() => setConfirmEnd(true)}
         onCopyInvite={copyInvite}
+        onRevokeInvite={() =>
+          command.send(session.entity_id, session.revision, { type: "revoke_invite" })
+        }
         onToggleApproval={() => setApprovalOpen((open) => !open)}
         onToggleHistory={() => setHistoryOpen((open) => !open)}
         onUpdate={() =>

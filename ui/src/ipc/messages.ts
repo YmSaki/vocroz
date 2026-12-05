@@ -524,7 +524,8 @@ export type DiscreteCommandBody =
   | { type: "set_media_transport"; transport: MediaTransport }
   | { type: "seek_media"; position_ms: number }
   | { type: "set_media_target"; target: string }
-  | { type: "refresh_media_library" };
+  | { type: "refresh_media_library" }
+  | { type: "revoke_invite" };
 
 /** 離散コマンド。 */
 export type DiscreteCommand = DiscreteCommandBase & DiscreteCommandBody;
