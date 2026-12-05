@@ -43,6 +43,13 @@ jobs:
         run: cmake --build build --config Release
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      # 実機確認で使う試験用の VST3（docs/testing/bad-plugin.md）。製品とインストーラーには含めない。
+      - name: Upload test plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocroz-bad-plugin-vst3
+          path: build/tests/tools/vocroz_bad_plugin_artefacts/Release/VST3/
+          if-no-files-found: error
       # 署名の名義が決まるまでは未署名のインストーラーを作る。証明書が届いたら、
       # Secrets から installer/signing.ps1 の環境変数を渡すだけで署名される。
       - name: Install WiX Toolset
