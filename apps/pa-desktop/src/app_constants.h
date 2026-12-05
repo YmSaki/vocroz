@@ -26,6 +26,16 @@ inline constexpr std::chrono::milliseconds kEngineConnectWait{50};
 /// 試し直しの間隔が手順の周期で延びないようにする。
 inline constexpr std::chrono::milliseconds kAttachTickInterval{20};
 
+/// 2 つ目の起動が、既存のインスタンスの引数のパイプにつながるまで待つ時間。既存のインスタンスは
+/// 起動の直後（画面を作る前）にパイプを作るが、ミューテックスを取ってからパイプを作るまでの間に
+/// 2 つ目が起動しうる。遅い PC やウイルス対策の検査でも収まるよう、エンジンの起動と同じだけ待つ
+/// （docs/adr/0048-single-instance-forwarding.md）。
+inline constexpr std::chrono::milliseconds kForwardConnectTimeout{10000};
+
+/// 2 つ目の起動が、引数を渡してから受け取りの応答を待つ時間。既存のインスタンスは要求を
+/// パイプの受信スレッドで検証してすぐに応答するので、ハングしているとみなすまでの時間にする。
+inline constexpr std::chrono::milliseconds kForwardReplyTimeout{5000};
+
 /// 親機の画面の大きさ。操作卓として 8 本ほどのストリップが並ぶ大きさにし、最小は
 /// ストリップ 4 本とヘッダーが収まる大きさ（docs/adr/0005-ui-juce-webview.md）。
 inline constexpr int kHostWindowWidth = 1280;

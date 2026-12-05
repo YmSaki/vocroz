@@ -1,6 +1,6 @@
 # ipc
 
-`remote-pa`（親機モード）と `pa-engine` をつなぐ名前付きパイプのアダプターです。レイヤーはアダプターで、依存してよいのは `control-protocol` と `common` だけです（AGENTS.md 4.2）。
+`remote-pa`（親機モード）と `pa-engine` をつなぐ名前付きパイプのアダプターです。`remote-pa` の 2 つ目の起動が既存のインスタンスへ引数を渡すパイプにも使います（`docs/adr/0048-single-instance-forwarding.md`）。レイヤーはアダプターで、依存してよいのは `control-protocol` と `common` だけです（AGENTS.md 4.2）。
 フレーミング、ACL、なりすまし対策、切断と再接続の扱いは `docs/adr/0020-ipc-pipe-and-webui-bridge.md` で決めています。
 
 ## 責務
@@ -16,9 +16,9 @@
 
 | ヘッダー | 内容 |
 | --- | --- |
-| `vocroz/ipc/factories.h` | `make_pipe_server()`、`connect_pipe_client()`、`engine_pipe_name()`、`PipeError`（Windows だけ） |
+| `vocroz/ipc/factories.h` | `make_pipe_server()`、`connect_pipe_client()`、`engine_pipe_name()`、`current_user_sid_utf8()`、`PipeError`（Windows だけ） |
 | `vocroz/ipc/frame_codec.h` | `encode_frame()`、`FrameDecoder`、`FrameError` |
-| `vocroz/ipc/pipe_name.h` | `make_engine_pipe_name()`（名前の規則。OS に依存しない） |
+| `vocroz/ipc/pipe_name.h` | `make_engine_pipe_name()`、`make_data_dir_key()`（名前の規則。OS に依存しない） |
 
 ### 振る舞い
 

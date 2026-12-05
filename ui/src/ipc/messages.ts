@@ -613,6 +613,16 @@ export interface NoticeMessage {
   params: Record<string, string>;
 }
 
+/**
+ * 子機モードの既存の画面に、2 つ目の起動（招待 URL を開き直したなど）から招待が渡された。
+ * 招待の入力欄に入れるだけで、自動では参加しない（docs/adr/0048-single-instance-forwarding.md）。
+ */
+export interface InviteReceivedMessage {
+  type: "invite_received";
+  /** 招待 URL か招待コード。 */
+  invite: string;
+}
+
 /** エンジンから UI へのメッセージ。 */
 export type EngineToUiMessage =
   | { type: "mixer_snapshot"; snapshot: MixerSnapshot }
@@ -636,4 +646,5 @@ export type EngineToUiMessage =
   | GainAckMessage
   | MetersMessage
   | LinkStatsMessage
-  | NoticeMessage;
+  | NoticeMessage
+  | InviteReceivedMessage;

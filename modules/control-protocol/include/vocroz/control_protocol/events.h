@@ -190,12 +190,21 @@ struct Notice {
     friend bool operator==(const Notice&, const Notice&) = default;
 };
 
+/// 子機モードの既存のウィンドウに、2 つ目の起動から招待が渡された（invite_received）。
+/// UI は招待の入力欄に入れるだけで、自動では参加しない（docs/adr/0006-invite-url-scheme.md、
+/// docs/adr/0048-single-instance-forwarding.md）。中身の検証は参加のときに session が行う。
+struct InviteReceived {
+    /// 招待 URL か招待コード（--join か vocroz:// の引数のまま）。
+    std::string invite;
+    friend bool operator==(const InviteReceived&, const InviteReceived&) = default;
+};
+
 /// エンジンから UI へのメッセージ。
 using EngineToUiMessage =
     std::variant<MixerSnapshotEvent, ClientSnapshotEvent, SessionUpdated, ChannelUpdated,
                  ChannelRemoved, MasterUpdated, PendingUpdated, ClientUpdated, RoutingUpdated,
                  RouteLevelUpdated, ExternalOutputUpdated, PluginsUpdated, PluginCatalogPage,
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, Ack, Reject, GainAck,
-                 Meters, LinkStats, Notice>;
+                 Meters, LinkStats, Notice, InviteReceived>;
 
 }  // namespace vocroz::control_protocol

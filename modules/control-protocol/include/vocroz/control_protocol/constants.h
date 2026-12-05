@@ -15,6 +15,11 @@ namespace vocroz::control_protocol {
 /// とし、これを超える入力は不正として読まずに拒否する（巨大な入力でメモリを使わせないため）。
 inline constexpr std::size_t kMaxMessageBytes = std::size_t{64} * 1024;
 
+/// 招待コードか招待 URL の最大バイト数。URL の一般的な実用上限に合わせる。
+/// remote-pa が 2 つ目の起動から受け取る招待も同じ上限で確かめるので、公開ヘッダーに置く
+/// （docs/adr/0048-single-instance-forwarding.md）。
+inline constexpr std::size_t kMaxInviteBytes = 2048;
+
 /// ゲインの有限の最小値（dB）。ミキサーのフェーダーと子機の送信レベルの下限はどちらも -60 dB で、
 /// それより下のフェーダーは -∞ dB（JSON では null）になる。
 inline constexpr double kMinFiniteGainDb = -60.0;

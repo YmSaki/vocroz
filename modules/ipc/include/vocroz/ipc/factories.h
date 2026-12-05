@@ -27,6 +27,13 @@ enum class PipeError {
     kSystemError,      ///< そのほかの OS のエラー
 };
 
+/// ログイン中ユーザー（このプロセスのトークンのユーザー）の SID の文字列を返す。
+/// パイプの名前と同じ規則で、ユーザーごとに分かれる名前を作るのに使う
+/// （remote-pa の単一インスタンスの範囲。docs/adr/0048-single-instance-forwarding.md）。
+/// @return SID（UTF-8、例: `S-1-5-21-...`）。トークンを読めなければ kSystemError
+/// スレッド安全性: どのスレッドからも呼び出し可能。
+[[nodiscard]] common::Result<std::string, PipeError> current_user_sid_utf8();
+
 /// ログイン中ユーザーの、pa-engine のパイプの名前を返す。
 /// @param data_dir --data-dir の絶対パス
 /// @return パイプの名前。ユーザーの SID を取得できなければ kSystemError

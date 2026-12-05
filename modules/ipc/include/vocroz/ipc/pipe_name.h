@@ -24,4 +24,14 @@ namespace vocroz::ipc {
 [[nodiscard]] std::string make_engine_pipe_name(std::string_view user_sid,
                                                 std::string_view data_dir_utf8);
 
+/// データフォルダを識別する鍵（make_engine_pipe_name() の末尾のハッシュと同じ値）を作る。
+/// 同じフォルダを指す表記（大文字と小文字、`/` と `\`、末尾の区切り文字）の違いで別の値に
+/// ならないよう、make_engine_pipe_name() と同じ規則でそろえてからハッシュする。
+/// remote-pa の単一インスタンスの範囲（docs/adr/0048-single-instance-forwarding.md）も、
+/// エンジンのパイプと同じ規則でデータフォルダを見分けるためにこれを使う。
+/// @param data_dir_utf8 --data-dir の絶対パス（UTF-8）
+/// @return 16 桁の小文字の 16 進数
+/// スレッド安全性: 状態を持たないので、どのスレッドからも同時に呼び出し可能。
+[[nodiscard]] std::string make_data_dir_key(std::string_view data_dir_utf8);
+
 }  // namespace vocroz::ipc

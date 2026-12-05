@@ -280,6 +280,13 @@ void read_fields(ObjectReader& r, Notice& event) {
     }
 }
 
+void write_fields(nlohmann::json& out, const InviteReceived& event) {
+    out["invite"] = event.invite;
+}
+void read_fields(ObjectReader& r, InviteReceived& event) {
+    event.invite = r.text("invite", kInviteRule);
+}
+
 }  // namespace
 
 nlohmann::json write_engine_to_ui(const EngineToUiMessage& message) {
