@@ -44,7 +44,12 @@ inline constexpr std::string_view kTemporarySuffix = ".tmp";
 /// 1 世代前のバックアップに付ける拡張子。
 inline constexpr std::string_view kBackupSuffix = ".bak";
 
-/// 設定ファイルの形式のバージョン。形式を変えたら上げ、古い形式の読み替えをデコーダーに足す。
+/// 新しい版が書いた（形式のバージョンが新しすぎる）ファイルを、上書きする前に退避するときに付ける
+/// 拡張子。ロールバックした旧版が保存しても、新しい版の設定が消えないようにする。
+inline constexpr std::string_view kNewerVersionSuffix = ".newer";
+
+/// 設定ファイルの形式のバージョン。形式を変えたら上げ、バージョンを 1 つ進める移行関数を
+/// settings_migration.h の列に足す（docs/adr/0027-persistence.md）。
 inline constexpr std::int64_t kSettingsSchemaVersion = 1;
 
 /// 読み込む設定ファイルと秘密情報のファイルの大きさの上限（バイト）。実際の大きさは数百バイトなので、
