@@ -104,6 +104,9 @@ TEST(InviteApiCodecTest, MapsRegistrationFailures) {
               ErrorCode::kUnreachable);
     EXPECT_EQ(decode_register_response({500, error_body("INTERNAL")}).error(),
               ErrorCode::kUnreachable);
+    // 送信元ごとの上限は、時間を置けば成功するので、エンジンのエラーにしない。
+    EXPECT_EQ(decode_register_response({429, error_body("RATE_LIMITED")}).error(),
+              ErrorCode::kUnreachable);
     EXPECT_EQ(decode_register_response({400, error_body("INVALID_REQUEST")}).error(),
               ErrorCode::kEngineError);
     // 途中のプロキシが返した HTML などは、状態コードだけで判断する。

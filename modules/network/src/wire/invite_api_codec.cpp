@@ -27,6 +27,7 @@ using nlohmann::json;
 // HTTP の状態コード。
 constexpr int kHttpOk = 200;
 constexpr int kHttpCreated = 201;
+constexpr int kHttpTooManyRequests = 429;
 constexpr int kHttpServerErrorBegin = 500;
 
 /// 成功の状態コードなのに本文が正しくない応答の扱い。サーバーが壊れた応答を返すのは、
@@ -81,8 +82,11 @@ ErrorCode error_from_response(const HttpResponse& response) {
     if (code == "INVITE_REVOKED") {
         return ErrorCode::kInviteRevoked;
     }
-    // 上限（CAPACITY_EXCEEDED）と 5xx は、時間を置けば成功しうるので、届かないときと同じに扱う。
-    if (code == "CAPACITY_EXCEEDED" || response.status >= kHttpServerErrorBegin) {
+    // 上限（CAPACITY_EXCEEDED）、送信元ごとの上限（429、RATE_LIMITED）と 5xx は、
+    // 時間を置けば成功しうるので、届かないときと同じに扱う。429
+    // は前段のプロキシも返すので状態コードで見る。
+    if (code == "CAPACITY_EXCEEDED" || response.status == kHttpTooManyRequests ||
+        response.status >= kHttpServerErrorBegin) {
         return ErrorCode::kUnreachable;
     }
     // INVALID_REQUEST などの残りの 4xx は、クライアントが正しくない要求を送ったことを意味する。
