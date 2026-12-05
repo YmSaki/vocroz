@@ -44,10 +44,9 @@ inline constexpr std::string_view kUpdatesDirName = "updates";
 inline constexpr std::string_view kStagedPackageFileName = "package.zip";
 /// ステージング領域の、検証済みマニフェストのファイル名。
 inline constexpr std::string_view kStagedManifestFileName = "manifest.txt";
-/// 退避した設定のファイル名。
-inline constexpr std::string_view kSettingsBackupFileName = "settings.backup.json";
-/// 設定ファイルのファイル名（persistence と同じ）。
-inline constexpr std::string_view kSettingsFileName = "settings.json";
+/// ステージング領域の、退避した設定を置くフォルダ名。設定ファイルは元の名前のまま置く。
+/// 設定ファイルの名前は persistence の公開ヘッダー（vocroz/persistence/constants.h）から取る。
+inline constexpr std::string_view kSettingsBackupDirName = "settings-backup";
 
 /// マニフェストの大きさの上限。7 行の短いテキストなので 16 KiB で十分に余裕がある。
 inline constexpr std::uint64_t kMaxManifestSize = 16 * 1024;
