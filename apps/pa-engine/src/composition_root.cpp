@@ -17,6 +17,7 @@
 #endif
 #include "vocroz/network/factories.h"
 #include "vocroz/network/rendezvous_url.h"
+#include "vocroz/persistence/crash_dump_handler.h"
 #include "vocroz/persistence/factories.h"
 #if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
 #include "vocroz/plugin_host/constants.h"
@@ -31,7 +32,6 @@
 #include "utf8_path.h"
 #include "win/console_stop_signal.h"
 #include "win/known_paths.h"
-#include "win/minidump_crash_handler.h"
 
 namespace vocroz::engine {
 namespace {
@@ -175,7 +175,8 @@ std::optional<int> CompositionRoot::start() {
         logger_->log(common::LogLevel::kError, "データフォルダを決められないか、作れません");
         return kExitFatal;
     }
-    win::install_minidump_crash_handler(data_dir_ / L"crash", *logger_);
+    persistence::install_minidump_crash_handler(persistence::crash_dump_directory(data_dir_),
+                                                kCrashDumpProcessName, *logger_);
 
     const auto pipe_name = ipc::engine_pipe_name(data_dir_);
     if (!pipe_name) {

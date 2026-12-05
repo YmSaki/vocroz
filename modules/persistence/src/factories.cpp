@@ -18,6 +18,10 @@ std::filesystem::path log_directory(const std::filesystem::path& data_dir) {
     return data_dir / kLogsDirectoryName;
 }
 
+std::filesystem::path crash_dump_directory(const std::filesystem::path& data_dir) {
+    return data_dir / kCrashDirectoryName;
+}
+
 std::unique_ptr<session::SettingsStore> make_json_settings_store(
     const std::filesystem::path& data_dir, common::Logger& logger) {
     return std::make_unique<JsonSettingsStore>(data_dir, logger);
