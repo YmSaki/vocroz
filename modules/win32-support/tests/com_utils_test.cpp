@@ -54,7 +54,8 @@ TEST(ComApartmentTest, KeepsExistingStaWithoutUninitializing) {
         APTTYPE type{};
         APTTYPEQUALIFIER qualifier{};
         ASSERT_TRUE(SUCCEEDED(::CoGetApartmentType(&type, &qualifier)));
-        EXPECT_EQ(type, APTTYPE_STA);
+        // プロセスで最初に STA を初期化したスレッドは、メインの STA として報告される。
+        EXPECT_TRUE(type == APTTYPE_STA || type == APTTYPE_MAINSTA);
         ::CoUninitialize();
     });
 }
