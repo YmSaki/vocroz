@@ -386,7 +386,12 @@ const kClientKeys = keysOf<ClientSnapshot>({
 });
 const kInputDeviceKeys = keysOf<InputDevice>({ id: true, name: true });
 const kOutputDeviceKeys = keysOf<OutputDevice>({ id: true, name: true });
-const kLinkStatKeys = keysOf<LinkStat>({ jitter_ms: true, buffer_ms: true });
+const kLinkStatKeys = keysOf<LinkStat>({
+  jitter_ms: true,
+  buffer_ms: true,
+  late_ratio: true,
+  loss_ratio: true,
+});
 
 // 状態の正規名。Record<型, true> なので、型に値を足したのに一覧を直し忘れると型検査で止まる。
 const kSessionStates: Record<SessionState, true> = {

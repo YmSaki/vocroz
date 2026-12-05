@@ -10,10 +10,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -748,7 +750,7 @@ TEST_F(HostPeerLinksTest, LinkStatsListAdmittedStripsWithoutValuesBeforeMedia) {
     admit_audible(peer, "ch-1");
     // まだ 1 フレームも届いていないので、ジッターもバッファも値がない。
     EXPECT_EQ(links_.read_link_stats(),
-              (std::vector<cp::LinkStat>{cp::LinkStat{"ch-1", std::nullopt, std::nullopt}}));
+              (std::vector<cp::LinkStat>{cp::LinkStat{.entity_id = "ch-1"}}));
 }
 
 TEST_F(HostPeerLinksTest, LinkStatsReportJitterAndBufferOfReceivingStrips) {
@@ -772,6 +774,90 @@ TEST_F(HostPeerLinksTest, LinkStatsReportJitterAndBufferOfReceivingStrips) {
     ASSERT_TRUE(stats[0].buffer_ms);
     EXPECT_GE(*stats[0].buffer_ms, 10.0);
     EXPECT_LE(*stats[0].buffer_ms, 20.0);
+}
+
+TEST_F(HostPeerLinksTest, LinkStatsReportLossWhenFramesNeverArrive) {
+    auto client = make_client();
+    const auto peer = connect(*client);
+    admit_audible(peer, "ch-1");
+    links_.apply_send_mute(peer, false, 1);
+    // 10 フレームに 1 つが届かない回線（揺れはない）。
+    const auto run = [&] {
+        for (int i = 0; i < 200; ++i) {
+            clock_.advance(5ms);
+            const auto packet = client->media_packet(1);
+            if (i % 10 != 5) {
+                deliver(kClientAddress, packet);
+            }
+            static_cast<void>(render_peak(tp::kSampleRate / 200));
+        }
+    };
+    run();
+    // 溜め始めを含まない区間で見る。
+    static_cast<void>(links_.read_link_stats());
+    run();
+    const auto stats = links_.read_link_stats();
+    ASSERT_EQ(stats.size(), 1U);
+    ASSERT_TRUE(stats[0].loss_ratio);
+    ASSERT_TRUE(stats[0].late_ratio);
+    // 届かなかったものは目標レイテンシーを伸ばしても直らないので、欠損の側に出る。
+    EXPECT_NEAR(*stats[0].loss_ratio, 0.1, 0.02);
+    EXPECT_DOUBLE_EQ(*stats[0].late_ratio, 0.0);
+}
+
+TEST_F(HostPeerLinksTest, LinkStatsReportLateFramesWhenArrivalJitters) {
+    auto client = make_client();
+    const auto peer = connect(*client);
+    admit_audible(peer, "ch-1");
+    links_.apply_send_mute(peer, false, 1);
+    // 10 フレームに 1 つが 40 ms 遅れて届く回線（なくなるものはない）。
+    // 遅れはジッターバッファの上限の既定 20 ms より大きいので、再生位置に間に合わない。
+    std::deque<std::pair<int, std::vector<std::uint8_t>>> held;
+    int step = 0;
+    const auto run = [&] {
+        for (int i = 0; i < 200; ++i, ++step) {
+            clock_.advance(5ms);
+            auto packet = client->media_packet(1);
+            if (step % 10 == 5) {
+                held.emplace_back(step + 8, std::move(packet));
+            } else {
+                deliver(kClientAddress, packet);
+            }
+            while (!held.empty() && held.front().first <= step) {
+                deliver(kClientAddress, held.front().second);
+                held.pop_front();
+            }
+            static_cast<void>(render_peak(tp::kSampleRate / 200));
+        }
+    };
+    run();
+    static_cast<void>(links_.read_link_stats());
+    run();
+    const auto stats = links_.read_link_stats();
+    ASSERT_EQ(stats.size(), 1U);
+    ASSERT_TRUE(stats[0].late_ratio);
+    ASSERT_TRUE(stats[0].loss_ratio);
+    // 遅れて届いたものは目標レイテンシーを伸ばせば間に合うので、遅着の側に出る。
+    EXPECT_NEAR(*stats[0].late_ratio, 0.1, 0.02);
+    EXPECT_NEAR(*stats[0].loss_ratio, 0.0, 0.01);
+}
+
+TEST_F(HostPeerLinksTest, LinkStatsHaveNoRatiosForAnIntervalWithoutPlayout) {
+    auto client = make_client();
+    const auto peer = connect(*client);
+    admit_audible(peer, "ch-1");
+    links_.apply_send_mute(peer, false, 1);
+    for (int i = 0; i < 100; ++i) {
+        clock_.advance(5ms);
+        deliver(kClientAddress, client->media_packet(1));
+        static_cast<void>(render_peak(tp::kSampleRate / 200));
+    }
+    static_cast<void>(links_.read_link_stats());
+    // 前回から 1 度も描画していない区間は、割合を求められないので null にする。
+    const auto stats = links_.read_link_stats();
+    ASSERT_EQ(stats.size(), 1U);
+    EXPECT_FALSE(stats[0].late_ratio);
+    EXPECT_FALSE(stats[0].loss_ratio);
 }
 
 TEST_F(HostPeerLinksTest, LinkStatsDropStripsOfClosedConnections) {

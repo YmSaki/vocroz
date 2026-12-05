@@ -216,7 +216,9 @@ void write_fields(nlohmann::json& out, const LinkStats& event) {
     auto stats = nlohmann::json::object();
     for (const auto& stat : event.stats) {
         stats[stat.entity_id] = {{"jitter_ms", nullable(stat.jitter_ms)},
-                                 {"buffer_ms", nullable(stat.buffer_ms)}};
+                                 {"buffer_ms", nullable(stat.buffer_ms)},
+                                 {"late_ratio", nullable(stat.late_ratio)},
+                                 {"loss_ratio", nullable(stat.loss_ratio)}};
     }
     out["stats"] = std::move(stats);
 }
@@ -246,11 +248,25 @@ void read_fields(ObjectReader& r, LinkStats& event) {
         }
         const auto jitter = read("jitter_ms");
         const auto buffer = read("buffer_ms");
-        if (!jitter || !buffer) {
+        const auto late = read("late_ratio");
+        const auto loss = read("loss_ratio");
+        if (!jitter || !buffer || !late || !loss) {
             r.fail(DecodeErrorCode::kWrongType, "stats");
             return;
         }
-        event.stats.push_back(LinkStat{entity_id, *jitter, *buffer});
+        // 割合は 0〜1 の値として表示するので、範囲外は信頼境界で弾く。
+        const auto is_ratio = [](const std::optional<double>& ratio) {
+            return !ratio || (*ratio >= 0.0 && *ratio <= 1.0);
+        };
+        if (!is_ratio(*late) || !is_ratio(*loss)) {
+            r.fail(DecodeErrorCode::kOutOfRange, "stats");
+            return;
+        }
+        event.stats.push_back(LinkStat{.entity_id = entity_id,
+                                       .jitter_ms = *jitter,
+                                       .buffer_ms = *buffer,
+                                       .late_ratio = *late,
+                                       .loss_ratio = *loss});
     }
 }
 
