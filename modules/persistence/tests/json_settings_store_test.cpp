@@ -32,6 +32,7 @@
 #include "fakes/fake_secret_store.h"
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "persistence_constants.h"
 #include "settings_codec.h"
 #include "support/temp_directory.h"
 
@@ -175,6 +176,75 @@ TEST_F(JsonSettingsStoreTest, SavingOverCorruptedFileKeepsGoodBackup) {
     EXPECT_EQ(store_.load_host().value(), host_settings(-3.0));
     EXPECT_EQ(decode_host_settings(read_text(dir_.path() / "host-settings.json.bak")),
               host_settings(-1.0));
+}
+
+// --- 新しい版が書いたファイル（ロールバックした旧版が読む） ---
+
+// 今の版より 1 つ新しい形式のバージョンの設定。中身はこの版でも読める形にしておき、
+// バージョンだけを理由に読まないことを確かめる。
+std::string newer_host_file(double gain_db) {
+    std::string text = encode_host_settings(host_settings(gain_db));
+    const std::string from = "\"schema_version\": " + std::to_string(kSettingsSchemaVersion);
+    const std::string to = "\"schema_version\": " + std::to_string(kSettingsSchemaVersion + 1);
+    text.replace(text.find(from), from.size(), to);
+    return text;
+}
+
+TEST_F(JsonSettingsStoreTest, RestoresFromBackupWhenMainFileIsFromANewerVersion) {
+    ASSERT_TRUE(store_.save_host(host_settings(-1.0)));
+    ASSERT_TRUE(store_.save_host(host_settings(-2.0)));
+    write_text(host_path(), newer_host_file(-7.0));
+
+    const auto loaded = store_.load_host();
+    ASSERT_TRUE(loaded);
+    EXPECT_EQ(loaded.value(), host_settings(-1.0));
+    EXPECT_TRUE(logged(common::LogLevel::kWarning));
+}
+
+TEST_F(JsonSettingsStoreTest, UsesDefaultsWhenMainAndBackupAreFromANewerVersion) {
+    write_text(host_path(), newer_host_file(-7.0));
+    write_text(dir_.path() / "host-settings.json.bak", newer_host_file(-8.0));
+
+    const auto loaded = store_.load_host();
+    ASSERT_FALSE(loaded);
+    EXPECT_EQ(loaded.error(), SettingsError::kCorrupted);
+}
+
+TEST_F(JsonSettingsStoreTest, SavingOverNewerVersionMovesItAsideAndKeepsGoodBackup) {
+    ASSERT_TRUE(store_.save_host(host_settings(-1.0)));
+    ASSERT_TRUE(store_.save_host(host_settings(-2.0)));
+    const auto newer = newer_host_file(-7.0);
+    write_text(host_path(), newer);
+
+    ASSERT_TRUE(store_.save_host(host_settings(-3.0)));
+    EXPECT_EQ(store_.load_host().value(), host_settings(-3.0));
+    // 新しい版のファイルは消さずに退避し、壊れたファイルと同じくバックアップには回さない。
+    EXPECT_EQ(read_text(dir_.path() / "host-settings.json.newer"), newer);
+    EXPECT_EQ(decode_host_settings(read_text(dir_.path() / "host-settings.json.bak")),
+              host_settings(-1.0));
+}
+
+TEST_F(JsonSettingsStoreTest, DoesNotMoveCorruptedOrCurrentFilesAside) {
+    ASSERT_TRUE(store_.save_host(host_settings(-1.0)));
+    ASSERT_TRUE(store_.save_host(host_settings(-2.0)));
+    write_text(host_path(), "broken");
+    ASSERT_TRUE(store_.save_host(host_settings(-3.0)));
+    EXPECT_FALSE(std::filesystem::exists(dir_.path() / "host-settings.json.newer"));
+}
+
+TEST_F(JsonSettingsStoreTest, SavingClientOverNewerVersionMovesItAside) {
+    session::ClientSettings client;
+    client.display_name = "Gt.";
+    std::string newer = encode_client_settings(client);
+    const std::string from = "\"schema_version\": " + std::to_string(kSettingsSchemaVersion);
+    newer.replace(newer.find(from), from.size(),
+                  "\"schema_version\": " + std::to_string(kSettingsSchemaVersion + 1));
+    write_text(client_path(), newer);
+
+    ASSERT_FALSE(store_.load_client());
+    ASSERT_TRUE(store_.save_client(client));
+    EXPECT_EQ(read_text(dir_.path() / "client-settings.json.newer"), newer);
+    EXPECT_EQ(store_.load_client().value(), client);
 }
 
 // --- 起動の初期ミュート ---

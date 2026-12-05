@@ -6,10 +6,13 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
 #include "vocroz/session/settings.h"
+
+#include "settings_migration.h"
 
 namespace vocroz::persistence {
 
@@ -20,8 +23,19 @@ namespace vocroz::persistence {
 
 /// 親機の設定の JSON を読む。
 /// @param text ファイルの内容
-/// @return 設定。形式のバージョン、型、必須のフィールドのどれかが合わなければ std::nullopt
+/// @return 設定。古いバージョンは現行まで移行してから読む。新しすぎるバージョン、移行の失敗、
+///         型、必須のフィールドのどれかが合わなければ std::nullopt
 [[nodiscard]] std::optional<session::HostSettings> decode_host_settings(std::string_view text);
+
+/// 親機の設定の JSON を、指定した移行関数の列で現行のバージョンまで移行してから読む。
+/// 製品は上の 1 引数の版（kHostSettingsMigrations）を使う。この版は移行の仕組みを仮の移行関数で
+/// 確かめるテストのためにある。
+/// @param text       ファイルの内容
+/// @param migrations 移行関数の列。現行のバージョンは 1 + migrations.size()
+/// @return 設定。新しすぎるバージョン、移行の失敗、型、必須のフィールドのどれかが合わなければ
+/// std::nullopt
+[[nodiscard]] std::optional<session::HostSettings> decode_host_settings_with(
+    std::string_view text, std::span<const SettingsMigration> migrations);
 
 /// 子機の設定を JSON の文字列にする。
 /// @param settings 設定
@@ -30,7 +44,17 @@ namespace vocroz::persistence {
 
 /// 子機の設定の JSON を読む。
 /// @param text ファイルの内容
-/// @return 設定。形式のバージョン、型、必須のフィールドのどれかが合わなければ std::nullopt
+/// @return 設定。古いバージョンは現行まで移行してから読む。新しすぎるバージョン、移行の失敗、
+///         型、必須のフィールドのどれかが合わなければ std::nullopt
 [[nodiscard]] std::optional<session::ClientSettings> decode_client_settings(std::string_view text);
+
+/// 子機の設定の JSON を、指定した移行関数の列で現行のバージョンまで移行してから読む。
+/// 製品は上の 1 引数の版（kClientSettingsMigrations）を使う。
+/// @param text       ファイルの内容
+/// @param migrations 移行関数の列。現行のバージョンは 1 + migrations.size()
+/// @return 設定。新しすぎるバージョン、移行の失敗、型、必須のフィールドのどれかが合わなければ
+/// std::nullopt
+[[nodiscard]] std::optional<session::ClientSettings> decode_client_settings_with(
+    std::string_view text, std::span<const SettingsMigration> migrations);
 
 }  // namespace vocroz::persistence

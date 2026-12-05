@@ -28,6 +28,7 @@
 | --- | --- |
 | `src/atomic_file.{h,cpp}` | 一時ファイル → フラッシュ → 置き換えの保存と 1 世代のバックアップ |
 | `src/settings_codec.{h,cpp}` | 設定ファイルの JSON の変換（信頼境界） |
+| `src/settings_migration.{h,cpp}` | 設定ファイルの形式のバージョンの移行関数の列と、現行のバージョンまでの移行（docs/adr/0027-persistence.md） |
 | `src/json_settings_store.{h,cpp}` | `SettingsStore` の実装 |
 | `src/plugin_state_codec.{h,cpp}` | プラグインの状態の JSON の変換（信頼境界） |
 | `src/detail/base64_utils.{h,cpp}` | プラグインの状態を JSON に載せる Base64 |
