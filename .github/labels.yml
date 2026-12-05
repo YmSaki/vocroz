@@ -12,6 +12,7 @@
 - { name: "area: ui",        color: "c5def5", description: "ui / remote-pa" }
 - { name: "area: infra",     color: "c5def5", description: "ランデブーサーバー" }
 - { name: "area: release",   color: "c5def5", description: "インストーラー・更新・署名" }
+- { name: "area: video",     color: "c5def5", description: "video / video-io / pa-video（映像）" }
 - { name: "status: must-fix", color: "b60205", description: "絶対原則・依存の向き・リアルタイム・セキュリティ違反。次の定期サイクルを待たずに直す" }
 - { name: "status: blocked",  color: "000000", description: "外部の判断や作業待ち" }
 - { name: "priority: high",   color: "d93f0b", description: "優先度: 高。ほかの作業より先に着手する" }
