@@ -308,7 +308,7 @@ i18n/、utils/  →  なし
 | ポート | **利用する側**のモジュールの `include/vocroz/<module>/ports/<役割名>.h` | 純粋仮想クラスと virtual デストラクター。名前は役割を表す名詞（`AudioOutput`）。`I` などのプレフィックスは付けない。シグネチャにはドメインの型だけを使う |
 | リスナー（内側から外側への通知） | 通知する側のモジュールの `include/vocroz/<module>/ports/<名詞>_listener.h` | ポートと同じ形式 |
 | 横断的関心事のポート（`Clock`、`Logger`） | `modules/common/include/vocroz/common/ports/` | 複数のレイヤーが使うものだけ。単一モジュールだけが使うポートはそのモジュールに置く |
-| アダプター | アダプターレイヤーのモジュールの `src/win/<技術名>_<役割名>.{h,cpp}`（Win32 を直接呼ぶ実装）か `src/juce/<技術名>_<役割名>.{h,cpp}`（JUCE による実装）。単一アプリだけが使うものはそのアプリの `src/win/` | クラス名は技術名をプレフィックスにする（`WasapiAudioOutput`）。具象クラスは公開せず、`include/vocroz/<module>/factories.h` のファクトリー関数（`make_wasapi_audio_output()`）だけを公開する |
+| アダプター | アダプターレイヤーのモジュールの `src/win/<技術名>_<役割名>.{h,cpp}`（Win32 を直接呼ぶ実装）か `src/juce/<技術名>_<役割名>.{h,cpp}`（JUCE による実装）。単一アプリだけが使うものはそのアプリの `src/win/`（Win32 を直接呼ぶ実装）か `src/juce/`（JUCE による実装） | クラス名は技術名をプレフィックスにする（`WasapiAudioOutput`）。具象クラスは公開せず、`include/vocroz/<module>/factories.h` のファクトリー関数（`make_wasapi_audio_output()`）だけを公開する |
 | ステートマシン | 状態を持つモジュールの `src/state/<名詞>_state_machine.{h,cpp}` | 6.1 の形式 |
 | ワイヤーフォーマットのパースとシリアライズ | `modules/transport/src/wire/` | バイト列から検証済みの構造体を返す純粋関数 |
 | UI とエンジン間のコマンドとイベント | `modules/control-protocol` | DTO と JSON のシリアライズとデシリアライズだけ |
@@ -390,6 +390,7 @@ apps/<app>/
     launch_options.{h,cpp}         起動オプションの定義とパース
     composition_root.{h,cpp}       依存性の生成と注入
     win/                           そのアプリだけが使う Windows のアダプター
+    juce/                          そのアプリだけが使う JUCE によるアダプター（JUCE は OS 非依存なので win/ と分ける）
   tests/                           起動のスモークテスト
 ```
 
