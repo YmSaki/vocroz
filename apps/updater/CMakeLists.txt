@@ -10,7 +10,8 @@ configure_file(src/update_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/upda
 
 vocroz_add_app(pa_updater pa-updater src/main.cpp src/launch_options.cpp)
 target_include_directories(pa_updater PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(pa_updater PRIVATE vocroz::update vocroz_version)
+# persistence は設定ファイルの名前（vocroz/persistence/constants.h）を取るためだけに使う。
+target_link_libraries(pa_updater PRIVATE vocroz::update vocroz::persistence vocroz_version)
 
 if(WIN32)
   target_sources(pa_updater PRIVATE
@@ -31,7 +32,10 @@ if(WIN32)
 endif()
 
 if(VOCROZ_BUILD_TESTS)
-  vocroz_add_unit_test(pa_updater_tests tests/launch_options_test.cpp src/launch_options.cpp)
+  # FileSettingsBackup は std::filesystem だけを使うので、Linux の CI でも単体テストする。
+  vocroz_add_unit_test(pa_updater_tests
+    tests/launch_options_test.cpp src/launch_options.cpp
+    tests/file_settings_backup_test.cpp src/win/file_settings_backup.cpp)
   target_include_directories(pa_updater_tests PRIVATE src)
-  target_link_libraries(pa_updater_tests PRIVATE vocroz::common)
+  target_link_libraries(pa_updater_tests PRIVATE vocroz::common vocroz::update vocroz::persistence)
 endif()
