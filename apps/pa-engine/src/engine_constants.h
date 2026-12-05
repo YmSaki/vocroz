@@ -67,6 +67,14 @@ inline constexpr std::chrono::milliseconds kMidiDeviceScanInterval{1000};
 /// （docs/adr/0037-latency-target-and-link-stats.md）。
 inline constexpr std::chrono::milliseconds kLinkStatsInterval{1000};
 
+/// 自動ポート開放で希望する割り当ての寿命。docs/adr/0021-udp-socket-and-nat-traversal.md の
+/// 1 時間。エンジンが落ちて解除できなくても、ルーターの転送はこの時間で消える。
+inline constexpr std::chrono::seconds kPortMappingLifetime{3600};
+
+/// 自動ポート開放の更新の間隔の下限。ルーターが寿命をごく短く返しても、ゲートウェイへの依頼を
+/// 詰めて送り続けないようにする。PCP と NAT-PMP の 1 回の試行（最大 1.75 秒）より十分長くする。
+inline constexpr std::chrono::seconds kMinPortMappingRefreshInterval{10};
+
 /// ランデブーサーバーの UDP のポート。infra/rendezvous の既定値で、
 /// 子機の client_constants.h と同じ値。
 inline constexpr std::uint16_t kRendezvousUdpPort = 3478;

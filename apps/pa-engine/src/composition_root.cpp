@@ -331,8 +331,16 @@ bool CompositionRoot::create_peer_network() {
         HostRendezvousDriver::Ports{*endpoint_, router_, *network_environment_, network_random_,
                                     clock_, *logger_},
         url ? url.value().host : std::string{}, kRendezvousUdpPort);
-    rendezvous_tap_ = std::make_unique<RendezvousIdTap>(
-        *rendezvous_, [this](const session::RendezvousId& id) { rendezvous_driver_->start(id); });
+    create_port_mapping();
+    rendezvous_tap_ =
+        std::make_unique<RendezvousIdTap>(*rendezvous_, [this](const session::RendezvousId& id) {
+            rendezvous_driver_->start(id);
+            // ランデブーサーバーに登録できないなら外部アドレスを申告する先がないので、
+            // ルーターのポートも開けない。
+            if (rendezvous_driver_->active()) {
+                port_mapping_->start();
+            }
+        });
     peer_links_ = std::make_unique<HostPeerLinks>(
         HostPeerLinks::Ports{*endpoint_, peer_receive_, engine_mixer_, midi_inbox_,
                              rendezvous_driver_->rendezvous(), peer_events_, *host_keys_, clock_,
@@ -345,10 +353,28 @@ bool CompositionRoot::create_peer_network() {
     return true;
 }
 
+void CompositionRoot::create_port_mapping() {
+    port_mapper_ = network::make_port_mapper(port_mapping_random_);
+    port_mapping_worker_ = std::make_unique<PortMappingWorker>(
+        *port_mapper_, [this](std::uint64_t generation, PortMappingResult result) {
+            // 作業用のスレッドから呼ばれるので、コントロールスレッドへ移して渡す。
+            loop_.post([this, generation, result = std::move(result)] {
+                port_mapping_->on_mapped(generation, result);
+            });
+        });
+    port_mapping_ = std::make_unique<HostPortMapping>(
+        HostPortMapping::Ports{*port_mapping_worker_, clock_, *logger_}, endpoint_->local_port(),
+        [this](const std::optional<network::UdpAddress>& mapped) {
+            rendezvous_driver_->set_mapped_address(mapped);
+        });
+    port_mapping_worker_->start();
+}
+
 void CompositionRoot::on_tick() {
     engine_mixer_.collect();
     recorder_->collect();
     rendezvous_driver_->poll();
+    port_mapping_->poll();
     peer_links_->poll();
     const auto now = clock_.now();
     if (now >= next_midi_scan_) {
@@ -380,6 +406,8 @@ void CompositionRoot::apply_activity() {
     const auto activity = activity_for(session_->snapshot().session.state);
     if (session_exists_ && !activity.session_exists) {
         // セッションが終わった。次のセッションは新しいランデブー ID で登録し直す。
+        // 開けたルーターのポートは、本番の外で開けたままにしないよう閉じる。
+        port_mapping_->stop();
         rendezvous_driver_->stop();
     }
     session_exists_ = activity.session_exists;
@@ -515,6 +543,13 @@ void CompositionRoot::shutdown() {
     // endpoint_ は、メンバーの破棄で先に閉じるため。
     if (peer_links_) {
         peer_links_->stop_sending();
+    }
+    // 開けたルーターのポートを閉じる。解除の依頼を送り終えてから作業用のスレッドを止める。
+    if (port_mapping_) {
+        port_mapping_->stop();
+    }
+    if (port_mapping_worker_) {
+        port_mapping_worker_->stop();
     }
     if (rendezvous_driver_) {
         rendezvous_driver_->stop();
