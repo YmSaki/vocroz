@@ -17,7 +17,8 @@ add_library(vocroz_persistence STATIC
   src/rotating_file_logger.cpp
   src/secret_file_store.cpp
   src/secret_masker.cpp
-  src/settings_codec.cpp)
+  src/settings_codec.cpp
+  src/settings_migration.cpp)
 if(WIN32)
   target_sources(vocroz_persistence PRIVATE
     src/win/dpapi_data_protector.cpp
@@ -51,6 +52,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/secret_file_store_test.cpp
     tests/secret_masker_test.cpp
     tests/settings_codec_test.cpp
+    tests/settings_migration_test.cpp
     tests/time_format_test.cpp)
   if(WIN32)
     list(APPEND persistence_test_sources tests/dpapi_data_protector_test.cpp)
@@ -61,5 +63,7 @@ if(VOCROZ_BUILD_TESTS)
   target_link_libraries(persistence_tests PRIVATE
     vocroz::persistence
     vocroz::session_fakes
-    vocroz::common_fakes)
+    vocroz::common_fakes
+    # 移行関数のテストは nlohmann/json の値を直接作る（src/settings_migration.h）。
+    nlohmann_json::nlohmann_json)
 endif()
