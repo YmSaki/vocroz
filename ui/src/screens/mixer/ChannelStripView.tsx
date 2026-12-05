@@ -5,6 +5,8 @@
 // 返送（Minus-Me）は子機 1 台に 1 本なので、同じ子機のどのストリップから切り替えても同じ返送が
 // 変わる。初期値は OFF で、オペレーターが押したときだけ送る（docs/adr/0036-return-monitor.md）。
 // 受信の実測値（ジッターとバッファの長さ）も、目標遅延を選ぶ判断材料として常に表示する。
+// 遅着と欠損の割合も並べ、音切れが目標遅延を伸ばせば直るもの（遅着）か、伸ばしても直らないもの
+// （欠損。回線を見直す）かを見分けられるようにする（docs/adr/0037-latency-target-and-link-stats.md）。
 
 import { Fader } from "../../components/fader/Fader";
 import { kMixerFaderScale } from "../../components/fader/fader-scale";
@@ -48,6 +50,16 @@ function linkValue(ms: number | null | undefined): string {
   return ms === null || ms === undefined
     ? t("mixer.link_none")
     : t("mixer.link_value", { ms: ms.toFixed(ms < 10 ? 1 : 0) });
+}
+
+/**
+ * 遅着と欠損の割合の表示。値がなければ、受信していないことを示す記号にする。
+ * ストリップの幅に収めるため、10 % 以上は小数を省く。
+ */
+function ratioValue(ratio: number | null | undefined): string {
+  if (ratio === null || ratio === undefined) return t("mixer.link_none");
+  const percent = ratio * 100;
+  return t("mixer.link_percent", { percent: percent.toFixed(percent < 10 ? 1 : 0) });
 }
 
 /** 入力チャンネルストリップ。 */
@@ -105,6 +117,10 @@ export function ChannelStripView({
         <dd>{linkValue(link?.jitter_ms)}</dd>
         <dt>{t("mixer.buffer")}</dt>
         <dd>{linkValue(link?.buffer_ms)}</dd>
+        <dt>{t("mixer.late")}</dt>
+        <dd>{ratioValue(link?.late_ratio)}</dd>
+        <dt>{t("mixer.loss")}</dt>
+        <dd>{ratioValue(link?.loss_ratio)}</dd>
       </dl>
       <MuteBadge
         active={channel.send_muted}

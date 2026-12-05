@@ -493,5 +493,38 @@ TEST(PlayoutStreamTest, BufferDelayIsEmptyUntilPlayingThenFollowsTheTarget) {
     EXPECT_FALSE(stream->buffer_delay());
 }
 
+TEST(PlayoutStreamTest, CountersFollowStatsForOtherThreads) {
+    // 画面の遅着と欠損の表示は、オーディオスレッドではないスレッドから counters() で読む。
+    // 値は直近の render() の終わりの統計と同じになる。
+    const SineSender sender;
+    auto stream = make_stream();
+    std::vector<float> out(kBlock);
+    EXPECT_EQ(stream->counters(), PlayoutCounters{});
+
+    // 10 フレームに 1 つ届かない回線。
+    std::uint64_t next = 0;
+    for (int i = 0; i < 100; ++i) {
+        while (next * kFrame < static_cast<std::uint64_t>(i + 1) * kBlock + 2 * kFrame) {
+            if (next % 10 != 5) {
+                ASSERT_TRUE(stream->enqueue(sender.frame(next, 1)));
+            }
+            ++next;
+        }
+        stream->render(out);
+    }
+    // 届かなかったフレームが再生位置を過ぎてから届いた（遅着）。
+    ASSERT_TRUE(stream->enqueue(sender.frame(5, 1)));
+    stream->render(out);
+
+    const PlayoutStats stats = stream->stats();
+    EXPECT_GT(stats.frames_concealed, 0U);
+    EXPECT_GT(stats.frames_late, 0U);
+    EXPECT_EQ(stream->counters(),
+              (PlayoutCounters{.frames_decoded = stats.frames_decoded,
+                               .frames_concealed = stats.frames_concealed,
+                               .frames_late = stats.frames_late,
+                               .frames_dropped_overflow = stats.frames_dropped_overflow}));
+}
+
 }  // namespace
 }  // namespace vocroz::transport

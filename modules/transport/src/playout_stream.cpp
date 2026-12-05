@@ -139,6 +139,12 @@ struct PlayoutStream::Impl {
     // 生産者スレッドだけが増やす。
     // stats() で読む。
     std::atomic<std::uint64_t> queue_full{0};
+    // render() の終わりの stats の累計の写し。counters() で別のスレッドから読むので、
+    // アトミック変数に置く（オーディオスレッドではロックせず、確保もせずに書くだけ）。
+    std::atomic<std::uint64_t> published_decoded{0};
+    std::atomic<std::uint64_t> published_concealed{0};
+    std::atomic<std::uint64_t> published_late{0};
+    std::atomic<std::uint64_t> published_overflow{0};
 };
 
 void PlayoutStream::Impl::apply_requested_max_delay() noexcept VOCROZ_NONBLOCKING {
@@ -347,6 +353,10 @@ void PlayoutStream::Impl::render(const Outputs& outs,
     }
     update_after_render(frames);
     published_target.store(mode == Mode::kPlaying ? target : 0, std::memory_order_relaxed);
+    published_decoded.store(stats.frames_decoded, std::memory_order_relaxed);
+    published_concealed.store(stats.frames_concealed, std::memory_order_relaxed);
+    published_late.store(stats.frames_late, std::memory_order_relaxed);
+    published_overflow.store(stats.frames_dropped_overflow, std::memory_order_relaxed);
 }
 
 void PlayoutStream::Impl::raise_target() noexcept VOCROZ_NONBLOCKING {
@@ -449,6 +459,14 @@ std::optional<std::chrono::microseconds> PlayoutStream::buffer_delay() const noe
         return std::nullopt;
     }
     return std::chrono::microseconds{static_cast<std::int64_t>(samples * 1'000'000 / kSampleRate)};
+}
+
+PlayoutCounters PlayoutStream::counters() const noexcept {
+    return PlayoutCounters{
+        .frames_decoded = impl_->published_decoded.load(std::memory_order_relaxed),
+        .frames_concealed = impl_->published_concealed.load(std::memory_order_relaxed),
+        .frames_late = impl_->published_late.load(std::memory_order_relaxed),
+        .frames_dropped_overflow = impl_->published_overflow.load(std::memory_order_relaxed)};
 }
 
 PlayoutStats PlayoutStream::stats() const noexcept {

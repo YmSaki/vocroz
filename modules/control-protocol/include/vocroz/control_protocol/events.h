@@ -170,6 +170,12 @@ struct LinkStat {
     std::optional<double> jitter_ms;
     /// ジッターバッファの今の目標の深さ（ms）。再生していなければ std::nullopt。
     std::optional<double> buffer_ms;
+    /// 直近の区間（link_stats の送信間隔）に再生したフレームのうち、遅れて届いて捨てた割合
+    /// （0〜1）。目標レイテンシーを伸ばせば減る。区間に再生していなければ std::nullopt。
+    std::optional<double> late_ratio;
+    /// 直近の区間に再生したフレームのうち、届かずに PLC で補った割合（0〜1）。
+    /// 目標レイテンシーを伸ばしても減らない。区間に再生していなければ std::nullopt。
+    std::optional<double> loss_ratio;
     friend bool operator==(const LinkStat&, const LinkStat&) = default;
 };
 

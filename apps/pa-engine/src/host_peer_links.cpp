@@ -267,8 +267,10 @@ void HostPeerLinks::set_latency_target(std::chrono::microseconds target) {
     }
 }
 
-std::vector<cp::LinkStat> HostPeerLinks::read_link_stats() const {
+std::vector<cp::LinkStat> HostPeerLinks::read_link_stats() {
     std::vector<cp::LinkStat> stats;
+    // 今回の一覧にないストリップの記録は捨てる（抜けた子機の値で次の区間を求めない）。
+    std::map<std::string, LinkCounterMark, std::less<>> marks;
     // strip_owners_ はストリップの entity_id の昇順なので、そのまま link_stats の順序になる。
     for (const auto& [strip, handle] : strip_owners_) {
         const auto peer = peers_.find(handle);
@@ -279,10 +281,22 @@ std::vector<cp::LinkStat> HostPeerLinks::read_link_stats() const {
         if (source == peer->second->attached.end()) {
             continue;
         }
+        transport::PlayoutStream& stream = source->second->stream();
+        const transport::PlayoutCounters counters = stream.counters();
+        // 前回の記録が別のストリーム（張り直しや申告の変更で作り直した）なら、
+        // 新しいストリームを作ってからの値を区間の値にする。
+        const auto mark = link_marks_.find(strip);
+        const bool same_source = mark != link_marks_.end() && mark->second.source == &stream;
+        const auto ratios = transport::playout_loss_ratios(
+            same_source ? mark->second.counters : transport::PlayoutCounters{}, counters);
+        marks.emplace(strip, LinkCounterMark{.source = &stream, .counters = counters});
         stats.push_back(cp::LinkStat{.entity_id = strip,
                                      .jitter_ms = to_ms(source->second->jitter()),
-                                     .buffer_ms = to_ms(source->second->stream().buffer_delay())});
+                                     .buffer_ms = to_ms(stream.buffer_delay()),
+                                     .late_ratio = ratios.late,
+                                     .loss_ratio = ratios.loss});
     }
+    link_marks_ = std::move(marks);
     return stats;
 }
 

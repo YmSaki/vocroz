@@ -1336,11 +1336,15 @@
     "stats": {
       "ch1": {
         "jitter_ms": 2.5,
-        "buffer_ms": 15.0
+        "buffer_ms": 15.0,
+        "late_ratio": 0.02,
+        "loss_ratio": 0.005
       },
       "ch2": {
         "jitter_ms": null,
-        "buffer_ms": null
+        "buffer_ms": null,
+        "late_ratio": null,
+        "loss_ratio": null
       }
     }
   },

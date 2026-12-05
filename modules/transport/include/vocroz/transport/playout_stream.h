@@ -21,6 +21,7 @@
 #include "vocroz/common/result.h"
 #include "vocroz/transport/constants.h"
 #include "vocroz/transport/media_frame.h"
+#include "vocroz/transport/playout_counters.h"
 
 namespace vocroz::transport {
 
@@ -131,6 +132,14 @@ public:
     /// スレッド安全性: どのスレッドからも呼び出し可能。render() が終わるたびに置く値を
     /// アトミック変数から読むだけで、ブロックしない。値は直近の render() の時点のもの。
     [[nodiscard]] std::optional<std::chrono::microseconds> buffer_delay() const noexcept;
+
+    /// 遅着と欠損の割合を求めるための累計のカウンターを返す。画面に回線の実測値として出すために、
+    /// コントロールスレッドから読む（docs/adr/0037-latency-target-and-link-stats.md）。
+    /// @return 直近の render() の終わりの時点の累計
+    /// スレッド安全性: どのスレッドからも呼び出し可能。render() が終わるたびに置く値を
+    /// アトミック変数から読むだけで、ブロックしない。項目ごとに別々に読むので、
+    /// render() と重なると項目の間で 1 回ぶんずれることがある（表示の用途では問題にならない）。
+    [[nodiscard]] PlayoutCounters counters() const noexcept;
 
     /// 統計を返す。
     /// スレッド安全性: render() と同じスレッドから呼ぶ。
