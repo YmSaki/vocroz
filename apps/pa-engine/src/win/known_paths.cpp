@@ -9,6 +9,8 @@
 #include <shlobj.h>
 #include <windows.h>
 
+#include "vocroz/common/data_folder.h"
+
 namespace vocroz::engine::win {
 namespace {
 
@@ -30,7 +32,7 @@ std::optional<std::filesystem::path> default_data_dir() {
     if (!local_app_data) {
         return std::nullopt;
     }
-    return *local_app_data / L"VOCROZ";
+    return common::default_data_dir_under(*local_app_data);
 }
 
 std::optional<std::filesystem::path> executable_directory() {

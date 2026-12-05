@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "vocroz/common/data_folder.h"
+
 namespace vocroz::updater::win {
 
 std::optional<std::filesystem::path> default_install_dir() {
@@ -39,7 +41,7 @@ std::optional<std::filesystem::path> default_data_dir() {
     }
     std::filesystem::path result{path};
     ::CoTaskMemFree(path);
-    return result / L"VOCROZ";
+    return common::default_data_dir_under(result);
 }
 
 }  // namespace vocroz::updater::win
