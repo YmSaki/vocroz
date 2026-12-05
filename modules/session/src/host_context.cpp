@@ -436,6 +436,15 @@ void HostContext::issue_invite() {
         InviteRegistration{config.host_public_key, token, rendezvous_id});
 }
 
+void HostContext::replace_invite() {
+    if (auto revoked = invites.revoke_current()) {
+        ports.rendezvous.revoke_invite(revoked->code, revoked->revoke_key);
+    }
+    // 古い URL を表示に残すと、塞いだはずの招待を共有し直してしまうので、すぐに消す。
+    session.invite_url.reset();
+    issue_invite();
+}
+
 // 招待を失効させ、すべての子機を切断し、ストリップを片付ける。
 void HostContext::teardown() {
     if (auto revoked = invites.revoke_current()) {

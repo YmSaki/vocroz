@@ -42,6 +42,11 @@ const kRecorderId = "recorder";
 const kMediaPlayerId = "media_player";
 /** 招待 URL の例。HTTPS の /join#<コード> の形（docs/adr/0006-invite-url-scheme.md）。 */
 const kInviteUrl = "https://vocroz.example/join#7KQ2-M9XD";
+/** 招待を失効させたあとに順に発行する招待 URL の例。差し替わったことが画面で分かるように変える。 */
+const kReissuedInviteUrls: readonly string[] = [
+  "https://vocroz.example/join#4HNW-P3TC",
+  "https://vocroz.example/join#9RFB-X6LE",
+];
 
 /** 状態遷移の待ち時間（ms）。画面で遷移を目で追える長さにする。 */
 const kCreateDelayMs = 400;
@@ -167,6 +172,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   private nextRecordingDiskFull = false;
   private nextIndex: number;
   private sinceLinkStatsMs = 0;
+  /** 失効のあとに発行した招待の数。次に知らせる URL を選ぶ。 */
+  private reissuedInvites = 0;
 
   constructor(options: FakeMixerEngineOptions = {}) {
     super(options);
@@ -297,6 +304,7 @@ export class FakeMixerEngine extends FakeEngineBase {
         return;
       case "create_session":
       case "end_session":
+      case "revoke_invite":
       case "set_channel_mute":
       case "set_master_mute":
       case "approve_participant":
@@ -432,6 +440,9 @@ export class FakeMixerEngine extends FakeEngineBase {
           this.updateMaster({ master_muted: true, master_mute_reason: "OPERATOR" });
           this.updateSession({ state: "IDLE", name: "" }, false);
         }, kCreateDelayMs);
+        return;
+      case "revoke_invite":
+        this.revokeInvite(command);
         return;
       case "set_channel_mute":
         this.ack(command, this.updateChannel(command.entity_id, { channel_muted: command.muted }));
@@ -864,6 +875,22 @@ export class FakeMixerEngine extends FakeEngineBase {
           },
     );
     this.ack(command, revision);
+  }
+
+  /** 招待を失効させ、少し遅れて新しい招待 URL を知らせる（pa-engine の登録待ちを模す）。 */
+  private revokeInvite(command: DiscreteCommand): void {
+    if (command.entity_id !== kSessionId) return this.reject(command, "INVALID_STATE");
+    const state = this.state.session.state;
+    if (state !== "READY" && state !== "ACTIVE") return this.reject(command, "INVALID_STATE");
+    // 古い URL は登録が済むまで表示しない（エンジンと同じ）。
+    this.ack(command, this.updateSession({ invite_url: null }));
+    const next = kReissuedInviteUrls[this.reissuedInvites % kReissuedInviteUrls.length];
+    this.reissuedInvites += 1;
+    this.later(() => {
+      // 登録の完了はエンジンの処理の進行なので revision を進めない。終了していれば捨てる。
+      const now = this.state.session.state;
+      if (now === "READY" || now === "ACTIVE") this.updateSession({ invite_url: next }, false);
+    }, kCreateDelayMs);
   }
 
   private updateSession(patch: Partial<SessionInfo>, bumpRevision = true): number {

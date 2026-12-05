@@ -223,6 +223,26 @@ describe("セッションの終了", () => {
   });
 });
 
+describe("招待の作り直し", () => {
+  it("確認ダイアログを出さずに送り、ACK のあとに古い招待を消して新しい招待を表示する", async () => {
+    const before = engine.snapshot().session.invite_url;
+    expect(before).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "招待を作り直す" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // ACK までは表示を変えない。
+    expect(screen.getByRole("button", { name: "招待をコピー" })).toBeTruthy();
+    await advance(20);
+    expect(screen.queryByRole("button", { name: "招待をコピー" })).toBeNull();
+    expect(screen.getByText("招待を発行中…")).toBeTruthy();
+    await advance(500);
+    const after = engine.snapshot().session.invite_url;
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
+    expect(screen.getByRole("button", { name: "招待をコピー" })).toBeTruthy();
+    expect(screen.queryByText("招待を発行中…")).toBeNull();
+  });
+});
+
 describe("参加の承認", () => {
   it("非モーダルのパネルで承認でき、承認した参加者のストリップはミュートで始まる", async () => {
     fireEvent.click(screen.getByRole("button", { name: /参加申請/ }));
