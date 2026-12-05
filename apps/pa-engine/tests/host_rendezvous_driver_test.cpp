@@ -70,6 +70,18 @@ protected:
     net::ReceiveRouter router_{peers_};
 };
 
+// REGISTER の候補の数と、先頭の候補のポート（network の HostRendezvous のテストと同じ位置）。
+struct FirstCandidate {
+    std::uint8_t count;
+    std::uint16_t port;
+};
+
+FirstCandidate first_candidate(const std::vector<std::uint8_t>& datagram) {
+    return {datagram.at(46), static_cast<std::uint16_t>((datagram.at(48) << 8) | datagram.at(49))};
+}
+
+const net::UdpAddress kMapped = net::UdpAddress::from_ipv4({203, 0, 113, 9}, 50000);
+
 TEST_F(HostRendezvousDriverTest, StartsRegisteringWithSessionRendezvousId) {
     auto driver = make_driver("rendezvous.example");
     driver.start(id(1));
@@ -119,6 +131,47 @@ TEST_F(HostRendezvousDriverTest, UnresolvableServerLeavesRegistrationInactive) {
     driver.start(id(1));
     EXPECT_FALSE(driver.active());
     EXPECT_TRUE(endpoint_.sent.empty());
+}
+
+TEST_F(HostRendezvousDriverTest, WithoutMappingAnnouncesInterfaceAddressOnly) {
+    auto driver = make_driver("rendezvous.example");
+    driver.start(id(1));
+    const auto first = first_candidate(endpoint_.sent.back().datagram);
+    EXPECT_EQ(first.count, 1);
+    EXPECT_EQ(first.port, 40000);
+}
+
+TEST_F(HostRendezvousDriverTest, MappedAddressSetBeforeStartIsFirstCandidate) {
+    auto driver = make_driver("rendezvous.example");
+    driver.set_mapped_address(kMapped);
+    driver.start(id(1));
+    const auto first = first_candidate(endpoint_.sent.back().datagram);
+    EXPECT_EQ(first.count, 2);
+    EXPECT_EQ(first.port, 50000);
+}
+
+TEST_F(HostRendezvousDriverTest, MappedAddressSetWhileRegisteringIsSentOnNextRegister) {
+    auto driver = make_driver("rendezvous.example");
+    driver.start(id(1));
+    driver.set_mapped_address(kMapped);
+    clock_.advance(1s);
+    driver.poll();
+    ASSERT_EQ(endpoint_.count_to(kServer), 2U);
+    const auto first = first_candidate(endpoint_.sent.back().datagram);
+    EXPECT_EQ(first.count, 2);
+    EXPECT_EQ(first.port, 50000);
+}
+
+TEST_F(HostRendezvousDriverTest, WithdrawnMappedAddressIsRemovedFromCandidates) {
+    auto driver = make_driver("rendezvous.example");
+    driver.set_mapped_address(kMapped);
+    driver.start(id(1));
+    driver.set_mapped_address(std::nullopt);
+    clock_.advance(1s);
+    driver.poll();
+    const auto first = first_candidate(endpoint_.sent.back().datagram);
+    EXPECT_EQ(first.count, 1);
+    EXPECT_EQ(first.port, 40000);
 }
 
 }  // namespace
