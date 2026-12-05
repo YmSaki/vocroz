@@ -14,10 +14,10 @@
 #include <mmreg.h>
 
 #include "vocroz/audio_core/constants.h"
+#include "vocroz/win32_support/mmcss_registration.h"
 
 #include "capture_constants.h"
 #include "win/default_render_watcher.h"
-#include "win/mmcss_registration.h"
 #include "win/process_loopback_activation.h"
 
 namespace vocroz::capture::win {
@@ -125,12 +125,13 @@ std::size_t WasapiLoopbackInput::channel_count() const noexcept {
 void WasapiLoopbackInput::run(audio_core::AudioCaptureCallback& callback,
                               audio_core::AudioDeviceListener& listener,
                               StartPromise& started) noexcept {
-    const ComApartment com;
+    const win32_support::ComApartment com;
     // オーディオのループより先に登録し、デバイスを開く処理の間も優先度を上げておく。
-    const MmcssRegistration mmcss;
+    const win32_support::MmcssRegistration mmcss;
     // デバイスの周期ごとに WASAPI が立てるイベント。1 回の待機で 1 回ぶん消費するので自動リセット。
-    const UniqueHandle audio_event(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
-    const UniqueHandle default_changed(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    const win32_support::UniqueHandle audio_event(::CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    const win32_support::UniqueHandle default_changed(
+        ::CreateEventW(nullptr, FALSE, FALSE, nullptr));
     if (!com.is_ready() || audio_event.get() == nullptr || default_changed.get() == nullptr) {
         logger_.log(common::LogLevel::kError, "capture: cannot prepare the audio thread");
         started.set_value(AudioDeviceError::kInternal);
@@ -252,7 +253,7 @@ void WasapiLoopbackInput::open_keep_alive(IMMDevice& device, Streams& streams) {
     if (SUCCEEDED(hr)) {
         hr = client->GetMixFormat(&raw_mix_format);
     }
-    const CoTaskMemPtr<WAVEFORMATEX> mix_format(raw_mix_format);
+    const win32_support::CoTaskMemPtr<WAVEFORMATEX> mix_format(raw_mix_format);
     // 書くのは常に無音（AUDCLNT_BUFFERFLAGS_SILENT）なので、変換の要らないミックスフォーマットで開く。
     if (SUCCEEDED(hr)) {
         hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, kKeepAliveBufferDuration, 0,

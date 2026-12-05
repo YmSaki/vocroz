@@ -1,7 +1,7 @@
 # device
 
 WASAPI によるオーディオデバイスの入出力と、JUCE の `MidiInput` による MIDI 入力を担うアダプターのモジュールです。audio-core の `AudioOutput`、`AudioInput`、`AudioDeviceCatalog`、`MidiInput`、`MidiDeviceCatalog` を実装します。
-レイヤーはアダプターで、`audio-core` と `common` にだけ依存します（AGENTS.md 4.2）。
+レイヤーはアダプターで、`audio-core` と `common` と、Windows では Win32 のヘルパーの `win32-support` にだけ依存します（AGENTS.md 4.2、[ADR-0047](../../docs/adr/0047-win32-support-module.md)）。
 実装手段と抜去の扱いの決定は [ADR-0023](../../docs/adr/0023-wasapi-device-io.md) に、MIDI の扱いは [ADR-0029](../../docs/adr/0029-midi-and-vsti.md) に、JUCE のモジュールの使い方は [ADR-0034](../../docs/adr/0034-single-juce-target.md) にあります。
 
 ## 責務
@@ -66,7 +66,7 @@ if (auto started = input->start(callback, listener); !started) { /* kDeviceNotFo
 | `src/win/wasapi_endpoint.{h,cpp}` | ID によるエンドポイントの解決、ミックスフォーマットの読み取り、HRESULT の分類 |
 | `src/detail/midi_input_utils.{h,cpp}` | ライブラリの時刻から `Clock` の時刻への写し方と、チャンネルメッセージだけを通す変換。Linux でもテストする |
 | `src/juce/juce_midi_input.{h,cpp}`、`src/juce/juce_midi_device_catalog.{h,cpp}` | `MidiInput`、`MidiDeviceCatalog` の実装 |
-| `src/win/com_utils.{h,cpp}`、`src/win/mmcss_registration.{h,cpp}`、`src/win/wide_string.{h,cpp}` | COM、ハンドル、MMCSS の RAII と、UTF-8 と UTF-16 の変換 |
+| `src/win/wide_string.{h,cpp}` | UTF-8 と UTF-16 の変換。COM、ハンドル、MMCSS の RAII は `win32-support` のものを使う |
 
 ## テスト
 

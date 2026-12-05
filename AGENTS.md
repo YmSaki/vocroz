@@ -52,7 +52,7 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | --- | --- | --- |
 | 共通基盤 | 横断的に使うユーティリティと、横断的関心事のポート（`Clock`、`Logger`）。Result 型 | `modules/common` |
 | ドメイン | オーディオ処理、トランスポートのプロトコル、セッション管理などのドメインロジック。OS の API を呼ばない | `modules/audio-core`、`transport`、`control-protocol`、`session`、`update`、`video` |
-| アダプター（インフラストラクチャ） | ドメインが定義したポートを、Win32、WASAPI、Winsock、JUCE などの外部ライブラリで実装する | `modules/device`、`capture`、`network`、`ipc`、`webui`、`persistence`、`plugin-host`、`media`、各アプリの `src/win/`、`video-io` |
+| アダプター（インフラストラクチャ） | ドメインが定義したポートを、Win32、WASAPI、Winsock、JUCE などの外部ライブラリで実装する | `modules/device`、`capture`、`network`、`ipc`、`webui`、`persistence`、`plugin-host`、`media`、`win32-support`、各アプリの `src/win/`、`video-io` |
 | コンポジションルート | アダプターとドメインオブジェクトを生成し、依存性を注入し、プロセスを起動する | `apps/` |
 | プレゼンテーション | 状態の描画と、ユーザー操作のコマンド化。JUCE の `WebBrowserComponent`（Windows のバックエンドは WebView2）上で動き、`control-protocol` のメッセージだけでネイティブ側と通信する | `ui/` |
 
@@ -168,6 +168,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `update` | ドメイン | セマンティックバージョン、更新マニフェストの検証（Ed25519、SHA-256）、更新の適用可否の判断（本番中のブロック）、更新トランザクションのステートマシンとロールバックの判定、現行版のポインターファイルの形式、起動するバージョンの選択。インストール先、起動確認、Authenticode、設定のバックアップのポート | ダウンロードとファイル操作の実装（`apps/updater/src/win/`）、セッションの状態（`session`） |
 | `video` | ドメイン | 映像のソース、レイヤー、シーンの値型と編集の規則、合成の幾何計算、ソースの喪失の扱い、エンジンのサンプルクロックへの写像、フレームを捨てる規則、`pa-video` の中のパイプライン（`VideoPipeline`）。録画と外部出力の音声を渡す共有メモリのリング（`AudioFeedRing`）、`pa-engine` と `pa-video` の間のメッセージ、fragmented MP4 の書き出しと復旧の切り詰め、MPEG-TS の多重化（`src/wire/`）。キャプチャ、合成、エンコード、録画ファイル、外部出力、プレビューのポート（`docs/adr/0046-video-architecture.md`） | キャプチャ、GPU、エンコーダー、ソケットの実装（`video-io`）、コマンドの適用と保存（`session`） |
 | `video-io` | アダプター | Windows Graphics Capture によるウィンドウと画面のキャプチャ、WIC による静止画の読み込みとプレビューの JPEG、Direct3D 11 による合成と NV12 への変換、Media Foundation による H.264 と AAC のエンコード、libsrt による SRT の送信、録画ファイルの書き出し（`video` のポートの実装。`docs/adr/0046-video-architecture.md`） | 映像の状態と規則、フレームを捨てる判断（`video`） |
+| `win32-support` | アダプター | 複数のアダプターが同じ知識として使う Win32 のヘルパー（COM の初期化と解除、CoTaskMem とハンドルの RAII、MMCSS への登録）。ポートは実装しない（`docs/adr/0047-win32-support-module.md`） | WASAPI の HRESULT の分類などモジュールごとに規則が違うもの（各アダプター）、ポートの実装（各アダプター） |
 
 ### 3.4 クラスとファイルの粒度
 
@@ -182,7 +183,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 - **依存は外側のレイヤーから内側のレイヤーへ向ける。** ドメインはアダプターもコンポジションルートも参照しない。
 - **外部 I/O が必要になったら、利用する側がポートを定義する。** ドメインがオーディオを出力するなら、`audio-core` が `AudioOutput` ポートを定義し、`device` がそれを実装する。実装側（`device`）が定義側（`audio-core`）に依存するので、依存は外側から内側へ向く。
 - **内側から外側へ通知するときは、内側がリスナーインターフェースを定義する（オブザーバーパターン）。** 例: `transport` がパケット到着を `session` に通知するなら、`transport` が `PacketListener` を定義し、`session` が実装して注入する。内側のモジュールが外側の型を include することはない。
-- **アダプターのモジュールに依存してよいのはコンポジションルート（`apps/`）だけ。** アダプター同士、ドメインからアダプターへの依存は作らない。
+- **アダプターのモジュールに依存してよいのはコンポジションルート（`apps/`）だけ。** アダプター同士、ドメインからアダプターへの依存は作らない。ただし、複数のアダプターが同じ知識として使う Win32 のヘルパーだけを持つ `win32-support` へは、4.2 の許可リストにあるアダプターから依存してよい（`docs/adr/0047-win32-support-module.md`）。
 
 ### 4.2 モジュール間の依存の許可リスト
 
@@ -195,7 +196,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `control-protocol` | `common` |
 | `transport` | `audio-core`、`common` |
 | `session` | `transport`、`control-protocol`、`audio-core`、`common`、`video` |
-| `device`、`capture` | `audio-core`、`common` |
+| `device`、`capture` | `audio-core`、`common`、`win32-support` |
 | `network` | `transport`、`session`、`common` |
 | `ipc`、`webui` | `control-protocol`、`common` |
 | `persistence` | `session`、`common` |
@@ -204,6 +205,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `update` | `common` |
 | `video` | `audio-core`、`common` |
 | `video-io` | `video`、`common` |
+| `win32-support` | `common` |
 | `apps/*`（`client-desktop` を含む） | すべてのモジュール |
 
 - 他のモジュールは公開ヘッダー（`include/vocroz/<module>/`）経由でだけ参照する。

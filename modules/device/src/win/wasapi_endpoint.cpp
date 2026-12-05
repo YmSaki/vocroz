@@ -8,8 +8,8 @@
 #include <string>
 
 #include "vocroz/audio_core/constants.h"
+#include "vocroz/win32_support/com_utils.h"
 
-#include "win/com_utils.h"
 #include "win/wide_string.h"
 
 namespace vocroz::device::win {
@@ -131,7 +131,7 @@ common::Result<detail::MixFormat, AudioDeviceError> read_mix_format(IMMDevice& d
     }
     WAVEFORMATEX* raw_format = nullptr;
     hr = client->GetMixFormat(&raw_format);
-    const CoTaskMemPtr<WAVEFORMATEX> format(raw_format);
+    const win32_support::CoTaskMemPtr<WAVEFORMATEX> format(raw_format);
     if (FAILED(hr)) {
         log_hresult(logger, common::LogLevel::kWarning, "get mix format", hr);
         return common::make_unexpected(to_device_error(hr));

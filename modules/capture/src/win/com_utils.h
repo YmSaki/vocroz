@@ -1,70 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// COM と Win32 のリソースの RAII ラッパーと、HRESULT の扱い。
-// RAII は AGENTS.md 6.1「リソース管理」に従う。
-// device にも同じ形のものがあるが、アダプター同士は依存できない（AGENTS.md 4.1）。
-// そのため、このモジュールで使う分だけを持つ。
+// WASAPI の HRESULT の扱い（エラーの原因への分類とログ）。
+// COM と Win32 の RAII ラッパーは win32-support
+// のものを使う（docs/adr/0047-win32-support-module.md）。 分類の規則とログの接頭辞は device
+// と違うので、このモジュールに持つ。
 #pragma once
 
-#include <memory>
 #include <string_view>
 
-#include <combaseapi.h>
 #include <windows.h>
 
 #include "vocroz/audio_core/audio_device_error.h"
 #include "vocroz/common/ports/logger.h"
 
 namespace vocroz::capture::win {
-
-/// 呼び出したスレッドで COM を初期化し、破棄時に解除する。
-/// WASAPI のオブジェクトはどのアパートメントからも使えるので MTA で初期化する。
-/// すでに STA で初期化されたスレッドでは、そのまま使えるので初期化も解除もしない。
-class ComApartment {
-public:
-    ComApartment() noexcept;
-    ~ComApartment();
-    ComApartment(const ComApartment&) = delete;
-    ComApartment& operator=(const ComApartment&) = delete;
-
-    /// COM が使える状態なら true を返す。
-    [[nodiscard]] bool is_ready() const noexcept {
-        return ready_;
-    }
-
-private:
-    bool ready_ = false;
-    bool needs_uninitialize_ = false;
-};
-
-/// CoTaskMemAlloc で確保されたメモリ（GetMixFormat の結果）を CoTaskMemFree で解放する。
-struct CoTaskMemDeleter {
-    void operator()(void* memory) const noexcept {
-        ::CoTaskMemFree(memory);
-    }
-};
-
-/// CoTaskMemAlloc で確保されたメモリの所有者。
-template <typename T>
-using CoTaskMemPtr = std::unique_ptr<T, CoTaskMemDeleter>;
-
-/// CloseHandle で閉じるハンドルの所有者。
-class UniqueHandle {
-public:
-    UniqueHandle() noexcept = default;
-    explicit UniqueHandle(HANDLE handle) noexcept : handle_(handle) {}
-    ~UniqueHandle();
-    UniqueHandle(const UniqueHandle&) = delete;
-    UniqueHandle& operator=(const UniqueHandle&) = delete;
-
-    /// 保持しているハンドルを返す（所有権は移さない）。
-    [[nodiscard]] HANDLE get() const noexcept {
-        return handle_;
-    }
-
-private:
-    HANDLE handle_ = nullptr;
-};
 
 /// WASAPI の HRESULT を、ポートが返すエラーの原因に分類する。
 /// @param hr 失敗した HRESULT

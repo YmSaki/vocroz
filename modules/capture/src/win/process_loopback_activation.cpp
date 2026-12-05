@@ -12,8 +12,9 @@
 #include <mmdeviceapi.h>
 #include <objidl.h>
 
+#include "vocroz/win32_support/com_utils.h"
+
 #include "capture_constants.h"
-#include "win/com_utils.h"
 
 namespace vocroz::capture::win {
 namespace {
@@ -75,7 +76,7 @@ private:
     ~ActivationCompletion() = default;
 
     std::atomic<ULONG> references_{1};
-    UniqueHandle done_;
+    win32_support::UniqueHandle done_;
 };
 
 }  // namespace
