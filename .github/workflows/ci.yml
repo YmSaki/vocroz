@@ -109,6 +109,47 @@ jobs:
       - name: Test
         run: ctest --test-dir build/modules/audio-core --output-on-failure
 
+  fuzz:
+    # 信頼境界のパーサー（AGENTS.md 6.3）を libFuzzer で決めた時間だけ回し、不正な入力でクラッシュや
+    # 未定義動作が起きないことを確かめる。ハーネスと種の一覧は CMake が build/fuzzers.txt に書く。
+    # 1 本 30 秒を 4 並列で回すので、ファジングそのものは 1〜2 分で終わる。
+    name: Linux (libFuzzer)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # libFuzzer と ASan の実行時ライブラリは、Ubuntu の Clang 18 では別のパッケージにある。
+      - name: Install libFuzzer
+        run: sudo apt-get update && sudo apt-get install -y libclang-rt-18-dev
+      - name: Configure
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DVOCROZ_WITH_JUCE=OFF -DVOCROZ_BUILD_TESTS=OFF -DVOCROZ_BUILD_FUZZERS=ON
+      - name: Build
+        run: cmake --build build -j --target vocroz_fuzzers
+      # 見つけた入力（crash-*、leak-*、timeout-*）は fuzz-artifacts/ に残し、失敗したときに取り出せるようにする。
+      # 種のディレクトリは変えないよう、新しい入力は作業用のディレクトリに書かせる。
+      - name: Fuzz
+        run: |
+          mkdir -p fuzz-artifacts
+          xargs -P 4 -L 1 sh -c '
+            name=$(basename "$0")
+            mkdir -p "fuzz-work/$name"
+            "$0" -max_total_time=30 -timeout=10 -rss_limit_mb=2048 -print_final_stats=1 \
+              -artifact_prefix="fuzz-artifacts/$name-" "fuzz-work/$name" "$1" > "fuzz-work/$name.log" 2>&1
+            status=$?
+            echo "::group::$name (exit $status)"; tail -n 60 "fuzz-work/$name.log"; echo "::endgroup::"
+            exit $status
+          ' < build/fuzzers.txt
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz-artifacts/
+          if-no-files-found: ignore
+
   rendezvous:
     name: Rendezvous server (Go)
     runs-on: ubuntu-24.04
@@ -123,6 +164,14 @@ jobs:
           go-version-file: infra/rendezvous/go.mod
       - name: Test
         run: go vet ./... && go test ./...
+      # 外部入力のパーサー（UDP のランデブーメッセージと招待 API の JSON）を 20 秒ずつ回す（AGENTS.md 6.3）。
+      # go test -fuzz は 1 回に 1 つの関数しか回せないので、関数ごとに実行する。
+      - name: Fuzz
+        run: |
+          go test -run='^$' -fuzz='^FuzzParseRegister$' -fuzztime=20s ./internal/udpapi
+          go test -run='^$' -fuzz='^FuzzParseRegistered$' -fuzztime=20s ./internal/udpapi
+          go test -run='^$' -fuzz='^FuzzParsePunch$' -fuzztime=20s ./internal/udpapi
+          go test -run='^$' -fuzz='^FuzzInviteRequests$' -fuzztime=20s ./internal/httpapi
 
   nat-simulation:
     # ネットワーク名前空間で NAT の種類（フルコーン、ポート制限、対称型）を模し、ランデブーサーバー越しの

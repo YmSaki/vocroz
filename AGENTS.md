@@ -328,6 +328,7 @@ i18n/、utils/  →  なし
 | UI のテストダブル | 差し替える抽象と同じディレクトリの `fake-<名前>.ts` | `Fake` プレフィックス（`FakeTimers`）。決定的に動作する |
 | ランデブーサーバーの機能 | `infra/rendezvous/internal/<機能名>/` | 5.5 の形式 |
 | 単体テスト | C++ は対象と同じモジュールの `tests/<対象>_test.cpp`。TypeScript と Go は対象と同じディレクトリ | 対象ファイル 1 つにテストファイル 1 つ |
+| ファジングのハーネス（信頼境界のパーサー） | C++ は対象のパーサーを持つモジュールの `tests/fuzz/<対象>_fuzz.cpp`、コーパスの種は `tests/fuzz/corpus/<対象>/`。Go は対象と同じパッケージのテストファイルの `Fuzz<対象>` | C++ は libFuzzer の `LLVMFuzzerTestOneInput`。`vocroz_add_fuzzer()`（`cmake/Fuzzing.cmake`）で登録し、`VOCROZ_BUILD_FUZZERS`（既定 OFF、Clang だけ）のときだけビルドする。製品のターゲットからはリンクしない |
 | 結合テスト（モジュールをまたぐもの） | `tests/integration/<場面>_test.cpp` | 仮想時刻とプロセス内のネットワーク（`tests/netsim/`）で動かし、実時間を待たない |
 | 結合テストの試験基盤 | 障害の模型とプロセス内のネットワークは `tests/netsim/`、部品の組み立てと計測は `tests/harness/` | モジュールと同じ構成（`include/vocroz/<名前>/`、`src/`、`tests/`）。製品のターゲットからはリンクしない |
 | 試験ツール（実行ファイル） | `tests/tools/<ツール名>/` | `vocroz-` で始まる名前。ツールの単体テストは同じディレクトリの `<対象>_test.cpp` |

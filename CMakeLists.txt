@@ -48,6 +48,9 @@ if(WIN32)
 endif()
 
 # すべての実行ファイルが共有するバージョン情報（ビルド時に生成）。
+# ファジングの計測（VOCROZ_BUILD_FUZZERS）は外部ライブラリより後、vocroz のターゲットより前に有効にする。
+include(cmake/Fuzzing.cmake)
+
 configure_file(cmake/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/vocroz/version.h @ONLY)
 add_library(vocroz_version INTERFACE)
 target_include_directories(vocroz_version INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -63,3 +66,4 @@ endif()
 
 # すべてのターゲットを定義し終えてから、モジュール間の依存を検査する。
 vocroz_check_module_dependencies()
+vocroz_write_fuzzer_list()

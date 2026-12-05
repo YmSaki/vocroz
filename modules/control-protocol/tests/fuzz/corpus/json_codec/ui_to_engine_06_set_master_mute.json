@@ -1,0 +1,1 @@
+{"type":"set_master_mute","request_id":"r4","entity_id":"master","expected_revision":2,"muted":true}
