@@ -52,7 +52,7 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | --- | --- | --- |
 | 共通基盤 | 横断的に使うユーティリティと、横断的関心事のポート（`Clock`、`Logger`）。Result 型 | `modules/common` |
 | ドメイン | オーディオ処理、トランスポートのプロトコル、セッション管理などのドメインロジック。OS の API を呼ばない | `modules/audio-core`、`transport`、`control-protocol`、`session`、`update` |
-| アダプター（インフラストラクチャ） | ドメインが定義したポートを、Win32、WASAPI、Winsock、JUCE などの外部ライブラリで実装する | `modules/device`、`capture`、`network`、`ipc`、`webui`、`persistence`、`plugin-host`、`media`、各アプリの `src/win/` |
+| アダプター（インフラストラクチャ） | ドメインが定義したポートを、Win32、WASAPI、Winsock、JUCE などの外部ライブラリで実装する | `modules/device`、`capture`、`network`、`ipc`、`webui`、`persistence`、`plugin-host`、`media`、`win32-support`、各アプリの `src/win/` |
 | コンポジションルート | アダプターとドメインオブジェクトを生成し、依存性を注入し、プロセスを起動する | `apps/` |
 | プレゼンテーション | 状態の描画と、ユーザー操作のコマンド化。JUCE の `WebBrowserComponent`（Windows のバックエンドは WebView2）上で動き、`control-protocol` のメッセージだけでネイティブ側と通信する | `ui/` |
 
@@ -158,6 +158,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `plugin-host` | アダプター | JUCE による VST3 のスキャン、読み込み、処理、状態の保存と復元、エディターのウィンドウ（`PluginProcessor`、`PluginLoader`、`PluginScanner`、`PluginEditorHost` の実装）。`pa-plugin-scanner` との間のメッセージのスキーマ（Beta、`docs/adr/0009-beta-module-layout.md`） | グラフへの組み込みと PDC（`audio-core`）、挿入位置と状態の保存の判断（`session`） |
 | `media` | アダプター | JUCE による音声ファイルの書き出し（WAV、FLAC）と、読み込みとデコード（`AudioFileWriter`、`AudioFileReader` の実装）（Beta、`docs/adr/0009-beta-module-layout.md`） | リングバッファとオーディオスレッドとの受け渡し（`audio-core`）、録音の状態と失敗の扱い（`session`） |
 | `update` | ドメイン | セマンティックバージョン、更新マニフェストの検証（Ed25519、SHA-256）、更新の適用可否の判断（本番中のブロック）、更新トランザクションのステートマシンとロールバックの判定、現行版のポインターファイルの形式、起動するバージョンの選択。インストール先、起動確認、Authenticode、設定のバックアップのポート | ダウンロードとファイル操作の実装（`apps/updater/src/win/`）、セッションの状態（`session`） |
+| `win32-support` | アダプター | 複数のアダプターが同じ知識として使う Win32 のヘルパー（COM の初期化と解除、CoTaskMem とハンドルの RAII、MMCSS への登録）。ポートは実装しない（`docs/adr/0047-win32-support-module.md`） | WASAPI の HRESULT の分類などモジュールごとに規則が違うもの（各アダプター）、ポートの実装（各アダプター） |
 
 ### 3.4 クラスとファイルの粒度
 
@@ -172,7 +173,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 - **依存は外側のレイヤーから内側のレイヤーへ向ける。** ドメインはアダプターもコンポジションルートも参照しない。
 - **外部 I/O が必要になったら、利用する側がポートを定義する。** ドメインがオーディオを出力するなら、`audio-core` が `AudioOutput` ポートを定義し、`device` がそれを実装する。実装側（`device`）が定義側（`audio-core`）に依存するので、依存は外側から内側へ向く。
 - **内側から外側へ通知するときは、内側がリスナーインターフェースを定義する（オブザーバーパターン）。** 例: `transport` がパケット到着を `session` に通知するなら、`transport` が `PacketListener` を定義し、`session` が実装して注入する。内側のモジュールが外側の型を include することはない。
-- **アダプターのモジュールに依存してよいのはコンポジションルート（`apps/`）だけ。** アダプター同士、ドメインからアダプターへの依存は作らない。
+- **アダプターのモジュールに依存してよいのはコンポジションルート（`apps/`）だけ。** アダプター同士、ドメインからアダプターへの依存は作らない。ただし、複数のアダプターが同じ知識として使う Win32 のヘルパーだけを持つ `win32-support` へは、4.2 の許可リストにあるアダプターから依存してよい（`docs/adr/0047-win32-support-module.md`）。
 
 ### 4.2 モジュール間の依存の許可リスト
 
@@ -185,13 +186,14 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `control-protocol` | `common` |
 | `transport` | `audio-core`、`common` |
 | `session` | `transport`、`control-protocol`、`audio-core`、`common` |
-| `device`、`capture` | `audio-core`、`common` |
+| `device`、`capture` | `audio-core`、`common`、`win32-support` |
 | `network` | `transport`、`session`、`common` |
 | `ipc`、`webui` | `control-protocol`、`common` |
 | `persistence` | `session`、`common` |
 | `plugin-host` | `session`、`audio-core`、`common` |
 | `media` | `audio-core`、`common` |
 | `update` | `common` |
+| `win32-support` | `common` |
 | `apps/*`（`client-desktop` を含む） | すべてのモジュール |
 
 - 他のモジュールは公開ヘッダー（`include/vocroz/<module>/`）経由でだけ参照する。

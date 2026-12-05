@@ -2,9 +2,9 @@
 //
 // com_utils.h の実装。
 
-#include "win/com_utils.h"
+#include "vocroz/win32_support/com_utils.h"
 
-namespace vocroz::device::win {
+namespace vocroz::win32_support {
 
 ComApartment::ComApartment() noexcept {
     const HRESULT hr = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -29,4 +29,4 @@ UniqueHandle::~UniqueHandle() {
     }
 }
 
-}  // namespace vocroz::device::win
+}  // namespace vocroz::win32_support

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // COM と Win32 のリソースを保持する RAII ラッパー（AGENTS.md 6.1「リソース管理」）。
+// 複数のアダプター（device、capture）が同じ Win32 の知識として使うので、ここに 1 つだけ置く
+// （docs/adr/0047-win32-support-module.md）。
 #pragma once
 
 #include <memory>
@@ -8,7 +10,7 @@
 #include <combaseapi.h>
 #include <windows.h>
 
-namespace vocroz::device::win {
+namespace vocroz::win32_support {
 
 /// 呼び出したスレッドで COM を初期化し、破棄時に解除する。
 /// WASAPI のオブジェクトはどのアパートメントからも使えるので MTA で初期化する。
@@ -31,7 +33,8 @@ private:
     bool needs_uninitialize_ = false;
 };
 
-/// CoTaskMemAlloc で確保されたメモリ（GetMixFormat、GetId の結果）を CoTaskMemFree で解放する。
+/// CoTaskMemAlloc で確保されたメモリ（WASAPI の GetMixFormat、GetId の結果など）を CoTaskMemFree
+/// で解放する。
 struct CoTaskMemDeleter {
     void operator()(void* memory) const noexcept {
         ::CoTaskMemFree(memory);
@@ -60,4 +63,4 @@ private:
     HANDLE handle_ = nullptr;
 };
 
-}  // namespace vocroz::device::win
+}  // namespace vocroz::win32_support

@@ -21,8 +21,8 @@
 #include "vocroz/audio_core/ports/audio_device_listener.h"
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/common/result.h"
+#include "vocroz/win32_support/com_utils.h"
 
-#include "win/com_utils.h"
 #include "win/wasapi_stream_pump.h"
 
 namespace vocroz::device::win {
@@ -83,7 +83,7 @@ private:
     const EDataFlow flow_;
     const std::size_t channels_;
     common::Logger& logger_;
-    UniqueHandle stop_event_;
+    win32_support::UniqueHandle stop_event_;
     std::thread thread_;
     std::atomic<bool> finished_{false};
 };

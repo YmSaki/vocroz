@@ -12,7 +12,8 @@
 #include <windows.h>
 #include <wrl/client.h>
 
-#include "win/com_utils.h"
+#include "vocroz/win32_support/com_utils.h"
+
 #include "win/wasapi_endpoint.h"
 #include "win/wide_string.h"
 
@@ -65,7 +66,7 @@ std::string endpoint_id_of(IMMDevice& device) {
     if (FAILED(device.GetId(&raw_id))) {
         return {};
     }
-    const CoTaskMemPtr<wchar_t> id(raw_id);
+    const win32_support::CoTaskMemPtr<wchar_t> id(raw_id);
     return to_utf8(id.get());
 }
 
@@ -96,7 +97,7 @@ std::string default_endpoint_id(IMMDeviceEnumerator& enumerator, EDataFlow flow)
 
 common::Result<std::vector<AudioDeviceInfo>, AudioDeviceError> WasapiAudioDeviceCatalog::list(
     AudioDeviceDirection direction) {
-    const ComApartment com;
+    const win32_support::ComApartment com;
     if (!com.is_ready()) {
         logger_.log(common::LogLevel::kError, "device: COM is not available");
         return common::make_unexpected(AudioDeviceError::kInternal);
