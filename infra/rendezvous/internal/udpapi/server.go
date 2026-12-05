@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/YmSaki/vocroz/infra/rendezvous/internal/ratelimit"
 	"github.com/YmSaki/vocroz/infra/rendezvous/internal/signaling"
 	"github.com/YmSaki/vocroz/infra/rendezvous/internal/stun"
 )
@@ -28,14 +29,24 @@ type Datagram struct {
 	Payload []byte
 }
 
-// Handler は受信したパケットから送信するパケットを決める。ソケットを持たないので単体テストできる。
-type Handler struct {
-	table *signaling.Table
+// Limits は送信元ごとの上限。nil の項目は制限しない。
+type Limits struct {
+	// Register はランデブーメッセージ（REGISTER）の上限。超えたパケットは捨て、REGISTERED も PUNCH も送らない。
+	Register *ratelimit.Limiter
+	// STUN は STUN Binding の上限。正規の NAT 越えにも使うので Register とは別に、緩めに数える。
+	// 送信元を偽装したパケットでサーバーに第三者へ応答を送らせる（反射攻撃）ことも抑える。
+	STUN *ratelimit.Limiter
 }
 
-// NewHandler は table を使う Handler を返す。
-func NewHandler(table *signaling.Table) *Handler {
-	return &Handler{table: table}
+// Handler は受信したパケットから送信するパケットを決める。ソケットを持たないので単体テストできる。
+type Handler struct {
+	table  *signaling.Table
+	limits Limits
+}
+
+// NewHandler は table を使い、limits で送信元ごとに制限する Handler を返す。
+func NewHandler(table *signaling.Table, limits Limits) *Handler {
+	return &Handler{table: table, limits: limits}
 }
 
 // Handle は from から届いた pkt を処理し、送信するパケットを返す。応答しない場合は空を返す。
@@ -45,13 +56,30 @@ func (h *Handler) Handle(pkt []byte, from netip.AddrPort) []Datagram {
 	from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 	switch {
 	case stun.IsMessage(pkt):
+		if !allow(h.limits.STUN, from) {
+			return nil
+		}
 		if resp, ok := stun.Respond(pkt, from); ok {
 			return []Datagram{{To: from, Payload: resp}}
 		}
 	case IsMessage(pkt):
+		// 形式を検証する前に数える。不正なパケットを大量に送る送信元も同じ上限で抑えるため。
+		if !allow(h.limits.Register, from) {
+			return nil
+		}
 		return h.handleRegister(pkt, from)
 	}
 	return nil
+}
+
+// allow は limiter が nil なら常に true、そうでなければ from の送信元で 1 回数えた結果を返す。
+// 拒むときは応答しない。UDP には 429 に当たる応答がなく、応答すると偽装した送信元への反射に使われるため。
+func allow(limiter *ratelimit.Limiter, from netip.AddrPort) bool {
+	if limiter == nil {
+		return true
+	}
+	ok, _ := limiter.Allow(from.Addr())
+	return ok
 }
 
 func (h *Handler) handleRegister(pkt []byte, from netip.AddrPort) []Datagram {

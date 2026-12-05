@@ -54,7 +54,7 @@ func startServer(t *testing.T) netip.AddrPort {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- Serve(conn, NewHandler(signaling.NewTable(time.Now))) }()
+	go func() { done <- Serve(conn, NewHandler(signaling.NewTable(time.Now), Limits{})) }()
 	t.Cleanup(func() {
 		_ = conn.Close()
 		if err := <-done; err != nil {
@@ -116,7 +116,7 @@ func TestServerAnswersStunBindingOnSamePort(t *testing.T) {
 }
 
 func TestHandlerIgnoresUnknownPackets(t *testing.T) {
-	h := NewHandler(signaling.NewTable(time.Now))
+	h := NewHandler(signaling.NewTable(time.Now), Limits{})
 	from := netip.MustParseAddrPort("192.0.2.1:1000")
 	for _, pkt := range [][]byte{nil, []byte("GET / HTTP/1.1\r\n"), []byte("VRZ\x01\x01short")} {
 		if out := h.Handle(pkt, from); len(out) != 0 {
@@ -126,7 +126,7 @@ func TestHandlerIgnoresUnknownPackets(t *testing.T) {
 }
 
 func TestHandlerReportsCapacityToRegistrant(t *testing.T) {
-	h := NewHandler(signaling.NewTable(time.Now))
+	h := NewHandler(signaling.NewTable(time.Now), Limits{})
 	from := netip.MustParseAddrPort("192.0.2.1:1000")
 	for i := range signaling.MaxClientsPerSession {
 		h.Handle(Register{RendezvousID: signaling.ID{1}, PeerID: signaling.ID{byte(i), 1}, Role: signaling.RoleClient}.Append(nil), from)
