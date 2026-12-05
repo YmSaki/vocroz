@@ -17,6 +17,14 @@ namespace vocroz::ipc {
 
 using control_protocol::MessageChannel;
 
+common::Result<std::string, PipeError> current_user_sid_utf8() {
+    const auto sid = win::current_user_sid();
+    if (!sid) {
+        return common::make_unexpected(PipeError::kSystemError);
+    }
+    return win::to_utf8(*sid);
+}
+
 common::Result<std::wstring, PipeError> engine_pipe_name(const std::filesystem::path& data_dir) {
     const auto sid = win::current_user_sid();
     if (!sid) {

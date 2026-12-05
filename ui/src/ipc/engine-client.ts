@@ -285,6 +285,7 @@ export class EngineClient {
       case "meters":
       case "link_stats":
       case "notice":
+      case "invite_received":
         return;
     }
   }

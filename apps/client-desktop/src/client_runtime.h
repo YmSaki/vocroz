@@ -129,6 +129,13 @@ public:
     /// 終了の前に、参加中なら退出を親機へ知らせる。ウィンドウを閉じるときに 1 回呼ぶ。
     void leave();
 
+    /// 2 つ目の起動から渡された招待を UI の入力欄へ送る（invite_received）。参加はしない
+    /// （docs/adr/0006-invite-url-scheme.md、docs/adr/0048-single-instance-forwarding.md）。
+    /// 画面の読み込み中に送ったメッセージは捨てられるので、最後に渡された招待を覚えておき、
+    /// 画面が読み込み後の hello を送ってきたときにも送り直す。
+    /// @param invite 招待 URL か招待コード
+    void show_invite(const std::string& invite);
+
     // --- HostLinkListener ---
     void on_link_established() override;
     void on_link_message(std::span<const std::uint8_t> message) override;
@@ -156,6 +163,8 @@ private:
     ReturnOutputDevices return_outputs_;
     HostConnection connection_;
     session::ClientSession session_;
+    // 2 つ目の起動から最後に渡された招待。hello のたびに送り直す（show_invite()）。
+    std::optional<std::string> forwarded_invite_;
     common::Clock::TimePoint next_tick_{};
     common::Clock::TimePoint next_meter_{};
     common::Clock::TimePoint next_input_scan_{};

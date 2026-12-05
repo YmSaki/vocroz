@@ -130,6 +130,12 @@ HostMode::~HostMode() {
     web_ui_.reset();
 }
 
+void HostMode::bring_to_front() {
+    if (web_ui_) {
+        web_ui_->bring_to_front();
+    }
+}
+
 void HostMode::open_window() {
     webui::WebUiHostOptions ui_options;
     ui_options.window = {.title = "VOCROZ",

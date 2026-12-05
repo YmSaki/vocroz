@@ -6,14 +6,13 @@
 
 #include <cstddef>
 
+#include "vocroz/control_protocol/constants.h"
+
 namespace vocroz::control_protocol {
 
 /// request_id、entity_id、participant_id の最大バイト数。UI とエンジンが振る短い ID なので 64
 /// で足りる。
 inline constexpr std::size_t kMaxIdentifierBytes = 64;
-
-/// 招待コードか招待 URL の最大バイト数。URL の一般的な実用上限に合わせる。
-inline constexpr std::size_t kMaxInviteBytes = 2048;
 
 /// 招待 URL（invite_url）の最大バイト数。kMaxInviteBytes と同じ値の URL を表示するため。
 inline constexpr std::size_t kMaxUrlBytes = kMaxInviteBytes;

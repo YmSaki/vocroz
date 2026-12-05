@@ -63,6 +63,10 @@ public:
     CompositionRoot(const CompositionRoot&) = delete;
     CompositionRoot& operator=(const CompositionRoot&) = delete;
 
+    // --- ClientApp ---
+    void show_invite(const std::string& invite) override;
+    void bring_to_front() override;
+
 private:
     class PollTimer;
 

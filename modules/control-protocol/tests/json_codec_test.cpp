@@ -337,6 +337,12 @@ TEST(JsonCodecTest, RejectsInvalidEngineMessages) {
                             {"code", "Join Request"},
                             {"params", nlohmann::json::object()}}),
               (DecodeError{DecodeErrorCode::kOutOfRange, "code"}));
+    // 渡された招待は空にできず、招待の上限を超えるものは読まない。
+    EXPECT_EQ(engine_error({{"type", "invite_received"}, {"invite", ""}}),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "invite"}));
+    EXPECT_EQ(engine_error(
+                  {{"type", "invite_received"}, {"invite", std::string(kMaxInviteBytes + 1, 'a')}}),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "invite"}));
     EXPECT_EQ(engine_error({{"type", "pending_updated"}, {"pending", {1}}}),
               (DecodeError{DecodeErrorCode::kNotObject, "pending"}));
     EXPECT_EQ(

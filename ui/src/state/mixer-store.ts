@@ -83,6 +83,7 @@ export class MixerStore extends Store<MixerState> {
       case "meters":
       case "link_stats":
       case "notice":
+      case "invite_received":
         return;
     }
   }

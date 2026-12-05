@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "vocroz/audio_core/gain.h"
@@ -66,8 +67,14 @@ ClientRuntime::ClientRuntime(ConstructionKey /*key*/, Ports ports, const Config&
 ClientRuntime::~ClientRuntime() = default;
 
 void ClientRuntime::start() {
-    ui_.start(
-        [this](const cp::UiToEngineMessage& message) { session_.handle_ui_message(message); });
+    ui_.start([this](const cp::UiToEngineMessage& message) {
+        session_.handle_ui_message(message);
+        // hello はスナップショットを送った後で、入力欄に入れる招待を送り直す。読み込み中に
+        // 渡された招待を取りこぼさず、起動時の --join より新しい招待を優先するため。
+        if (std::holds_alternative<cp::Hello>(message) && forwarded_invite_) {
+            ui_.publish(cp::InviteReceived{.invite = *forwarded_invite_});
+        }
+    });
     session_.start();
     refresh_input_devices();
     const auto now = ports_.clock.now();
@@ -126,6 +133,11 @@ bool ClientRuntime::in_session() const {
             return true;
     }
     return false;
+}
+
+void ClientRuntime::show_invite(const std::string& invite) {
+    forwarded_invite_ = invite;
+    ui_.publish(cp::InviteReceived{.invite = invite});
 }
 
 void ClientRuntime::leave() {

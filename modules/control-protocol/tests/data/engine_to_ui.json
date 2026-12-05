@@ -1663,5 +1663,9 @@
         "path": "bgm/opening.flac"
       }
     ]
+  },
+  {
+    "type": "invite_received",
+    "invite": "vocroz://join?code=7KQ2-M9XD"
   }
 ]
