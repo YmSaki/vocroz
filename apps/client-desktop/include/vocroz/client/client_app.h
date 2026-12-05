@@ -49,6 +49,18 @@ enum class ClientAppError {
 class ClientApp {
 public:
     virtual ~ClientApp() = default;
+
+    /// 2 つ目の起動から渡された招待を、画面の招待の入力欄に入れる。自動では参加しない
+    /// （docs/adr/0006-invite-url-scheme.md、docs/adr/0048-single-instance-forwarding.md）。
+    /// @param invite 検証済みの招待（長さと文字の種類だけを確かめたもの。形式は参加のときに
+    ///               session が確かめる）
+    /// スレッド安全性: JUCE のメッセージスレッドから呼ぶ。
+    virtual void show_invite(const std::string& invite) = 0;
+
+    /// ウィンドウを最小化から戻し、前面に出す。2
+    /// つ目の起動を既存のウィンドウに切り替えるときに使う。 スレッド安全性: JUCE
+    /// のメッセージスレッドから呼ぶ。
+    virtual void bring_to_front() = 0;
 };
 
 /// 子機モードを組み立てて画面を開く。Windows で JUCE を使うビルドにだけある。

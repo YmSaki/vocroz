@@ -37,7 +37,7 @@ std::string to_hex(std::uint64_t value) {
 
 }  // namespace
 
-std::string make_engine_pipe_name(std::string_view user_sid, std::string_view data_dir_utf8) {
+std::string make_data_dir_key(std::string_view data_dir_utf8) {
     std::string normalized;
     normalized.reserve(data_dir_utf8.size());
     for (const char c : data_dir_utf8) {
@@ -53,11 +53,14 @@ std::string make_engine_pipe_name(std::string_view user_sid, std::string_view da
         hash ^= static_cast<unsigned char>(c);
         hash *= kFnvPrime;
     }
+    return to_hex(hash);
+}
 
+std::string make_engine_pipe_name(std::string_view user_sid, std::string_view data_dir_utf8) {
     std::string name{kEnginePipePrefix};
     name.append(user_sid);
     name.push_back('-');
-    name.append(to_hex(hash));
+    name.append(make_data_dir_key(data_dir_utf8));
     return name;
 }
 

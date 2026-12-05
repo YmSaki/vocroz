@@ -206,6 +206,7 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     code: true,
     params: true,
   }),
+  invite_received: keysOf<EngineMessageOf<"invite_received">>({ type: true, invite: true }),
 };
 
 const kSessionKeys = keysOf<SessionInfo>({
@@ -713,6 +714,7 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "gain_ack":
     case "meters":
     case "notice":
+    case "invite_received":
       return;
   }
 }

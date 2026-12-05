@@ -90,6 +90,11 @@ export class FakeClientEngine extends FakeEngineBase {
     this.emit({ type: "notice", severity: "warning", code: "return_output_lost", params: {} });
   }
 
+  /** 2 つ目の起動（招待 URL を開き直したなど）から招待が渡されたことを再現する。 */
+  simulateInviteReceived(invite: string): void {
+    this.emit({ type: "invite_received", invite });
+  }
+
   /** 回線の途絶と再接続を再現する。 */
   simulateReconnect(): void {
     if (this.state.client_state !== "CONNECTED") return;

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeClientEngine } from "../../ipc/fake-engine/fake-client-engine";
 import { ClientStore } from "../../state/client-store";
+import { InviteStore } from "../../state/invite-store";
 import { MeterStore } from "../../state/meter-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
@@ -30,7 +31,11 @@ beforeEach(async () => {
   const client = new EngineClient(engine, timers);
   const store = new ClientStore();
   toasts = new ToastStore(timers, () => 0);
-  client.subscribe((m) => store.apply(m));
+  const invites = new InviteStore();
+  client.subscribe((m) => {
+    store.apply(m);
+    invites.apply(m);
+  });
   render(
     <ClientScreen
       client={client}
@@ -39,6 +44,7 @@ beforeEach(async () => {
       meters={new MeterStore(timers)}
       toasts={toasts}
       initialInvite="7KQ2-M9XD"
+      invites={invites}
     />,
   );
   client.hello();
@@ -103,6 +109,15 @@ describe("参加の流れ", () => {
     await advance(5000);
     expect(engine.snapshot().client_state).toBe("DISCONNECTED");
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("7KQ2-M9XD");
+  });
+
+  it("2 つ目の起動から渡された招待で入力欄を置き換え、自動では参加しない", async () => {
+    await act(async () => engine.simulateInviteReceived("vocroz://join?code=ABCD-EFGH"));
+    await advance(5000);
+    expect(engine.snapshot().client_state).toBe("DISCONNECTED");
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
+      "vocroz://join?code=ABCD-EFGH",
+    );
   });
 
   it("招待を入力して参加を申請すると、承認待ちを経て接続する", async () => {
