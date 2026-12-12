@@ -203,11 +203,12 @@ TEST_F(D3d11CompositorTest, ReusesTargetsAndDropsWhenAllAreHeld) {
     ASSERT_FALSE(dropped);
     EXPECT_EQ(dropped.error(), VideoIoError::kEncodeFailed);
 
-    const auto released = held.front().handle;
+    // 参照を持ち続けないよう、アドレスだけを覚えておく。
+    const video::FrameHandle* const released = held.front().handle.get();
     held.erase(held.begin());
     auto reused = compositor_->compose(kCanvas, {});
     ASSERT_TRUE(reused);
-    EXPECT_EQ(reused.value().handle, released);
+    EXPECT_EQ(reused.value().handle.get(), released);
 }
 
 TEST_F(D3d11CompositorTest, FollowsCanvasSizeChanges) {
