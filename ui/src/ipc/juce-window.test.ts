@@ -14,10 +14,12 @@ describe("JuceWindowControl", () => {
     const control = new JuceWindowControl(backend);
     control.openRouting();
     control.openMedia();
+    control.openProduction();
     control.close();
     expect(backend.emitEvent.mock.calls).toEqual([
       [kWindowEventId, "open_routing"],
       [kWindowEventId, "open_media"],
+      [kWindowEventId, "open_production"],
       [kWindowEventId, "close"],
     ]);
   });

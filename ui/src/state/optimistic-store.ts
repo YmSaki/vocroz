@@ -4,13 +4,14 @@
 // 表示はエンジンから届いた値で更新するのが原則だが、フェーダーのドラッグ中だけは
 // 手元の操作に追従させるため、エンジンの値の上に UI の値を重ねて表示する。
 // 重ねた値は、操作が終わって ACK がそろったとき、または ACK が期限内に来なかったときに外す。
+// 値の型は音量（GainDb）が既定で、映像のレイヤーの配置のドラッグにも同じ規則で使う。
 
 import type { GainDb } from "../ipc/messages";
 import { Store } from "./store";
 
 /** entity 1 つ分の楽観的な値。 */
-export interface OptimisticEntry {
-  value: GainDb;
+export interface OptimisticEntry<T = GainDb> {
+  value: T;
   /** 操作中（ドラッグ中など）か。操作中は ACK がそろっても値を外さない。 */
   active: boolean;
   /** 最後の操作以降に ACK がそろったか。操作の終了時にそろっていれば、すぐに値を外す。 */
@@ -18,10 +19,10 @@ export interface OptimisticEntry {
 }
 
 /** entity ごとの楽観的な値。 */
-export type OptimisticValues = ReadonlyMap<string, OptimisticEntry>;
+export type OptimisticValues<T = GainDb> = ReadonlyMap<string, OptimisticEntry<T>>;
 
 /** 連続値の楽観的更新を保持するストア。 */
-export class OptimisticStore extends Store<OptimisticValues> {
+export class OptimisticStore<T = GainDb> extends Store<OptimisticValues<T>> {
   constructor() {
     super(new Map());
   }
@@ -31,7 +32,7 @@ export class OptimisticStore extends Store<OptimisticValues> {
    * @param entityId 操作中の entity
    * @param value 操作者が指定した値
    */
-  begin(entityId: string, value: GainDb): void {
+  begin(entityId: string, value: T): void {
     this.update(entityId, { value, active: true, settled: false });
   }
 
@@ -65,7 +66,7 @@ export class OptimisticStore extends Store<OptimisticValues> {
     if (this.get().has(entityId)) this.update(entityId, undefined);
   }
 
-  private update(entityId: string, entry: OptimisticEntry | undefined): void {
+  private update(entityId: string, entry: OptimisticEntry<T> | undefined): void {
     const next = new Map(this.get());
     if (entry === undefined) next.delete(entityId);
     else next.set(entityId, entry);

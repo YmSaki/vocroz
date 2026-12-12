@@ -25,6 +25,7 @@ let engine: FakeMixerEngine;
 let toasts: ToastStore;
 let updates: UpdateStore;
 let openedRouting: number;
+let openedProduction: number;
 
 /** 時刻を進め、ACK を待つ Promise の解決と再描画まで済ませる。 */
 async function advance(ms: number) {
@@ -47,6 +48,7 @@ beforeEach(async () => {
   updates = new UpdateStore();
   const plugins = new PluginStore();
   openedRouting = 0;
+  openedProduction = 0;
   client.subscribe((m) => {
     store.apply(m);
     plugins.apply(m);
@@ -71,6 +73,9 @@ beforeEach(async () => {
         openedRouting += 1;
       }}
       onOpenMedia={() => {}}
+      onOpenProduction={() => {
+        openedProduction += 1;
+      }}
       writeClipboard={() => Promise.resolve()}
     />,
   );
@@ -215,8 +220,9 @@ describe("開発中のボタン（AT-A09）", () => {
     const send = vi.spyOn(engine, "send");
     const before = JSON.stringify(engine.snapshot());
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-planned]"));
-    // ツールバーの 3 機能。各ストリップの FX と「MIDI・VST 音源」はルーティング画面を開くので、開発中ではない。
-    expect(buttons.length).toBe(3);
+    // ツールバーの 2 機能。各ストリップの FX と「MIDI・VST 音源」はルーティング画面を、「映像」は
+    // 映像の画面を開くので、開発中ではない。
+    expect(buttons.length).toBe(2);
     for (const button of buttons) fireEvent.click(button);
     await advance(20);
     expect(open).not.toHaveBeenCalled();
@@ -228,6 +234,15 @@ describe("開発中のボタン（AT-A09）", () => {
     expect(history).toHaveLength(buttons.length);
     expect(history.every((t) => t.severity === "info" && t.text.includes("開発中"))).toBe(true);
     expect(toasts.get().visible.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("映像の画面", () => {
+  it("ツールバーの「映像」で映像の画面を開く（開発中のトーストは出さない）", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "映像" }));
+    await advance(20);
+    expect(openedProduction).toBe(1);
+    expect(toasts.get().history).toHaveLength(0);
   });
 });
 
