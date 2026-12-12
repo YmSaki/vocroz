@@ -14,6 +14,8 @@
 // - パイプラインからのソースの取り込みの状態と、プレビューの JPEG を pa-engine へ送る
 // - 合成の部品（GPU のデバイス）を、起動したときと、デバイスが失われたときに作り直す。作れなければ
 //   kRendererRetryInterval ごとに作り直す
+// - 合成の遅れで飛ばした周期と、エンコーダーに渡せずに捨てたフレームが増えていれば、
+//   kFrameStatsLogInterval ごとにログに出す（高負荷の試験の記録。音声への影響と並べて読むため）
 // - 録画中か外部出力中にキャンバスの大きさかフレームレートが変わったら、録画と外部出力を止める
 //   （エンコーダーは作ったときの大きさでしかエンコードできない）。ファイルはそこまでで正しく閉じる
 // 合成スレッド、エンコードスレッド、録画の書き出しスレッド、外部出力の送信スレッドは持たない
@@ -115,6 +117,7 @@ private:
     void send_stream_reports();
     void maintain_renderer();
     void send_reports();
+    void log_frame_stats();
     void send(const video::VideoToEngineMessage& message);
 
     Ports ports_;
@@ -135,6 +138,9 @@ private:
     // 合成の部品を作り直す必要がある（起動直後、作れなかった、デバイスが失われた）。
     bool needs_renderer_ = true;
     common::Clock::TimePoint next_renderer_attempt_{};
+    common::Clock::TimePoint next_frame_stats_log_{};
+    // 最後にログに出したときのパイプラインの観測値。
+    video::PipelineStats logged_stats_{};
     // 受信スレッドが預けた、まだ反映していない値（最新だけを残す）。
     std::mutex inbox_mutex_;
     std::optional<video::VideoProgramState> inbox_state_;

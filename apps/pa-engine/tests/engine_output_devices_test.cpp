@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // EngineOutputDevices の単体テスト。一覧の変換、指定したデバイスだけを開くこと、
-// 開き直す前に前の出力を止めること、開けないときに何も開かないことを確かめる。
+// 開き直す前に前の出力を止めること、開けないときに何も開かないこと、XRUN の増加をログに出すことを
+// 確かめる。
 
 #include "engine_output_devices.h"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -64,6 +66,10 @@ public:
 
     [[nodiscard]] std::size_t channel_count() const noexcept override {
         return inner_.channel_count();
+    }
+
+    [[nodiscard]] std::uint64_t xrun_count() const noexcept override {
+        return inner_.xrun_count();
     }
 
     ac::FakeAudioOutput& inner() noexcept {
@@ -160,6 +166,63 @@ TEST_F(EngineOutputDevicesTest, CloseStopsTheOutput) {
     EXPECT_FALSE(last_->is_started());
     // 開いていなくても閉じてよい。
     devices_.close_output();
+}
+
+// ログのうち、指定した水準のものだけを返す。
+std::vector<std::string> messages_at(const common::FakeLogger& logger, common::LogLevel level) {
+    std::vector<std::string> messages;
+    for (const auto& entry : logger.entries()) {
+        if (entry.level == level) {
+            messages.push_back(entry.message);
+        }
+    }
+    return messages;
+}
+
+TEST_F(EngineOutputDevicesTest, ReportsOnlyTheXrunsAddedSinceTheLastReport) {
+    ASSERT_TRUE(devices_.open_output("dev-1"));
+    devices_.report_xruns();
+    // 増えていなければ何も出さない。
+    EXPECT_TRUE(messages_at(logger_, common::LogLevel::kWarning).empty());
+
+    last_->simulate_xruns(3);
+    devices_.report_xruns();
+    devices_.report_xruns();
+    last_->simulate_xruns(2);
+    devices_.report_xruns();
+    EXPECT_EQ(messages_at(logger_, common::LogLevel::kWarning),
+              (std::vector<std::string>{
+                  "出力デバイスで XRUN（音切れ）を 3 回検出しました（開いてから 3 回）",
+                  "出力デバイスで XRUN（音切れ）を 2 回検出しました（開いてから 5 回）"}));
+}
+
+TEST_F(EngineOutputDevicesTest, LogsTheXrunTotalWhenClosing) {
+    ASSERT_TRUE(devices_.open_output("dev-1"));
+    last_->simulate_xruns(1);
+    devices_.report_xruns();
+    // 最後の報告の後に増えた分も、閉じるときに出す。
+    last_->simulate_xruns(4);
+    devices_.close_output();
+    EXPECT_EQ(messages_at(logger_, common::LogLevel::kWarning).back(),
+              "出力デバイスで XRUN（音切れ）を 4 回検出しました（開いてから 5 回）");
+    EXPECT_EQ(messages_at(logger_, common::LogLevel::kInfo).back(),
+              "出力デバイスを閉じました（開いていた間の XRUN: 5 回）");
+    // 閉じた後は何も出さない。
+    const auto count = logger_.entries().size();
+    devices_.report_xruns();
+    EXPECT_EQ(logger_.entries().size(), count);
+}
+
+TEST_F(EngineOutputDevicesTest, CountsXrunsPerOpenedDevice) {
+    ASSERT_TRUE(devices_.open_output("dev-1"));
+    last_->simulate_xruns(7);
+    devices_.report_xruns();
+    ASSERT_TRUE(devices_.open_output("dev-2"));
+    // 新しく開いた出力は 0 から数える。前の出力の累計と比べて、増えた分を見落とさない。
+    last_->simulate_xruns(2);
+    devices_.report_xruns();
+    EXPECT_EQ(messages_at(logger_, common::LogLevel::kWarning).back(),
+              "出力デバイスで XRUN（音切れ）を 2 回検出しました（開いてから 2 回）");
 }
 
 }  // namespace

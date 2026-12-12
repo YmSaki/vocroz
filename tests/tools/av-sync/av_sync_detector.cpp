@@ -65,6 +65,7 @@ AvSyncReport pair_onsets(std::span<const double> video, std::span<const double> 
             ++report.unmatched_video;
         } else {
             report.offsets_ms.push_back(*closest - t);
+            report.video_ms.push_back(t);
             remaining.erase(closest);
         }
     }

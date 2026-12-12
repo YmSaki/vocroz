@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "vocroz/audio_core/ports/audio_output.h"
@@ -27,6 +28,7 @@ public:
         audio_core::AudioDeviceListener& listener) override;
     void stop() noexcept override;
     [[nodiscard]] std::size_t channel_count() const noexcept override;
+    [[nodiscard]] std::uint64_t xrun_count() const noexcept override;
 
 private:
     WasapiRenderPump pump_;

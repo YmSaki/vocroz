@@ -47,4 +47,9 @@ inline constexpr std::chrono::milliseconds kConnectTimeout{5000};
 /// 長すぎるとプレビューと合成の戻りが遅れる。
 inline constexpr std::chrono::milliseconds kRendererRetryInterval{1000};
 
+/// 映像のフレームを捨てた数をログに出す間隔。高負荷の試験で、いつ、どれだけ捨てたかを後から
+/// 読めるようにする（docs/testing/beta6-video.md）。捨てている間ずっと出るので、1 時間で 360 行に
+/// 収まる長さにし、試験の 1 分ごとの区切りより細かくする。
+inline constexpr std::chrono::milliseconds kFrameStatsLogInterval{10000};
+
 }  // namespace vocroz::pa_video

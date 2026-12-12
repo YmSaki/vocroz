@@ -32,3 +32,13 @@ audio-core は `AudioOutput` と `AudioInput` のポートを定め、48kHz Floa
 - 抜去の検知から Master の安全ミュートまでの接続（session）は、S1（#13）と E1（#21）で行う。
 - AGENTS.md 3.3 の `device` の行にこの決定を追記し、`capture` の行の「子機のマイク入力」を「持たない責務」の列に移す。
 - WASAPI のループバック（Beta）を実装するときに、`device` のストリームの知識との重複を見て、置き場所（`capture` か `device` か）を決め直す。
+
+## 追記: 出力の XRUN の数え方（Issue #144）
+
+Beta6 の受け入れテストで「高負荷で映像のフレームが落ちても、音声の XRUN が増えないこと」を確かめるため（`docs/adr/0046-video-architecture.md`）、出力の XRUN を数える。
+
+- `audio_core::AudioOutput` に `xrun_count()`（生成してからの累計）を足す。数えられない実装は 0 を返す。
+- WASAPI の出力では、デバイスのイベントで起きたときに `GetCurrentPadding()` が 0（書いたサンプルを、オーディオエンジンがすべて使い切っていた）なら 1 回と数える。共有モードではエンジンが周期ごとに 1 周期ぶんを読んでからイベントを立てるので、間に合っていれば残りは 0 にならない。ストリームを始めてから最初に書くまでは数えない。
+  - 1 回の遅れで複数の周期を落としても 1 回と数える。試験で見たいのは「途切れたかどうか」と「どのくらいの頻度か」で、落としたサンプル数ではないため。
+  - 数えるのはオーディオスレッドでの atomic の加算だけで、ログはコントロールスレッドが 1 秒ごとに増えた分だけ出す（`pa-engine` の `EngineOutputDevices::report_xruns()`）。オーディオスレッドではログを書かない（AGENTS.md 第 9 節）。
+- 子機のマイク入力（`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`）は今は数えない。Beta6 の試験は親機の出力だけを見るため。

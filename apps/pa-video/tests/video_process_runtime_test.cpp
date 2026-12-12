@@ -3,7 +3,8 @@
 // pa-video のコントロールスレッドの仕事（VideoProcessRuntime）の単体テスト。hello と heartbeat の
 // 送り方、shutdown とパイプの切断で止まること、番組の状態とプレビューの購読をパイプラインへ反映し、
 // ソースの取り込みの状態とプレビューを送ること、合成の部品を作り直すこと、録画の求めを録画に渡し、
-// 録画の結果を送ること、外部出力の求めを外部出力に渡し、その結果を送ることを確かめる
+// 録画の結果を送ること、外部出力の求めを外部出力に渡し、その結果を送ること、捨てたフレームの数を
+// ログに出すことを確かめる
 // （docs/adr/0046-video-architecture.md）。
 
 #include "video_process_runtime.h"
@@ -14,6 +15,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -242,6 +244,47 @@ TEST_F(VideoProcessRuntimeTest, SendsPreviewWhileSubscribed) {
     runtime_.tick();
     ASSERT_EQ(sent_of<video::VideoPreviewFrame>().size(), 1U);
     EXPECT_EQ(renderers_.compositor->composed, 1U);
+}
+
+TEST_F(VideoProcessRuntimeTest, LogsSkippedCompositionPeriodsEveryInterval) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoPreviewRequest{true}));
+    runtime_.tick();
+    const auto frame_logs = [this] {
+        std::vector<std::string> out;
+        for (const auto& entry : logger_.entries()) {
+            if (entry.message.starts_with("映像のフレームを捨てました")) {
+                out.push_back(entry.message);
+            }
+        }
+        return out;
+    };
+    // 捨てていなければ出さない。
+    clock_.advance(kFrameStatsLogInterval);
+    runtime_.tick();
+    EXPECT_TRUE(frame_logs().empty());
+
+    // 合成スレッドが 0.5 秒遅れた（30 fps で 14 周期を飛ばした）。
+    sources_.source("src-a")->push(video::make_fake_frame(1, {1920, 1080}));
+    (void)pipeline_.compose_tick(0);
+    (void)pipeline_.compose_tick(kQpcFrequency / 2);
+    ASSERT_EQ(pipeline_.stats().skipped, 14U);
+    // 間隔の途中では出さず、次の間隔の時刻にまとめて出す。
+    clock_.advance(kFrameStatsLogInterval / 2);
+    runtime_.tick();
+    EXPECT_TRUE(frame_logs().empty());
+    clock_.advance(kFrameStatsLogInterval / 2);
+    runtime_.tick();
+    EXPECT_EQ(frame_logs(),
+              (std::vector<std::string>{"映像のフレームを捨てました: 合成の遅れで飛ばした周期 "
+                                        "14、エンコーダーに渡せずに捨てたフレーム 0（起動から: "
+                                        "合成 2、飛ばした周期 14、捨てたフレーム 0）"}));
+    // 増えなければ、次の間隔では出さない。
+    clock_.advance(kFrameStatsLogInterval);
+    runtime_.tick();
+    EXPECT_EQ(frame_logs().size(), 1U);
 }
 
 TEST_F(VideoProcessRuntimeTest, PassesRecordingRequestsToTheRecorderAndSendsItsReports) {

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 
 #include "vocroz/common/result.h"
 
@@ -22,6 +23,14 @@ enum class AvSyncMeasurementError {
 };
 
 /// 計測の結果（組ごとのずれと、その統計）。
+/// 統計に入れる区間。光の時刻が [from_s, to_s) の組だけを数えます。負の値は映像の最後の
+/// フレームの時刻から数えます（-60 なら最後の 1 分の始まり）。長時間の録画の最初と最後の
+/// ずれを比べるために使います。対応しなかった光と音の数は区間に関係なくファイル全体の数です。
+struct AvSyncWindow {
+    std::optional<int> from_s;
+    std::optional<int> to_s;
+};
+
 struct AvSyncMeasurement {
     AvSyncReport report;
     AvSyncStats stats;
@@ -32,5 +41,6 @@ struct AvSyncMeasurement {
 /// （渡さなければ、映像は一定のフレームレート、音声は 0 から始まるとみなします）。
 [[nodiscard]] common::Result<AvSyncMeasurement, AvSyncMeasurementError> measure_files(
     const std::filesystem::path& video_path, const std::filesystem::path& audio_path,
-    const AvSyncDetectorSettings& settings, const Mp4MediaTimes* times = nullptr);
+    const AvSyncDetectorSettings& settings, const Mp4MediaTimes* times = nullptr,
+    const AvSyncWindow& window = {});
 }  // namespace vocroz::tools

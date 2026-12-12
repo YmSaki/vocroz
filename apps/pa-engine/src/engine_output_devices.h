@@ -2,9 +2,12 @@
 //
 // session の OutputDeviceControl を、audio-core の AudioDeviceCatalog と AudioOutput で実装する。
 // 開いた出力にはミキサーを描画のコールバックとして渡し、抜去は DeviceLossRelay に知らせる。
+// 開いた出力の XRUN（デバイスのバッファが空になった回数）の増加をログに残す。高負荷の試験で、
+// 映像の処理が音声を止めていないことを後から確かめるため（docs/testing/beta6-video.md）。
 // デバイスを開く処理は差し替えられるようにし、Linux でもフェイクで単体テストする。
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -50,6 +53,12 @@ public:
         const std::string& device_id) override;
     void close_output() override;
 
+    /// 開いている出力の XRUN が前回の呼び出しから増えていれば、増えた回数と、開いてからの累計を
+    /// 警告のログに出す。増えていなければ何もしない。
+    /// ログが音切れの間に埋まらないよう、呼び出し側が間隔（1 秒ごとなど）を決める。
+    /// スレッド安全性: コントロールスレッドから呼ぶ。
+    void report_xruns();
+
 private:
     audio_core::AudioDeviceCatalog& catalog_;
     OutputFactory factory_;
@@ -57,6 +66,8 @@ private:
     audio_core::AudioDeviceListener& listener_;
     common::Logger& logger_;
     std::unique_ptr<audio_core::AudioOutput> output_;
+    // output_ の XRUN の累計のうち、ログに出し終えた回数。
+    std::uint64_t reported_xruns_ = 0;
 };
 
 }  // namespace vocroz::engine
