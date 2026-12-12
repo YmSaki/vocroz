@@ -82,6 +82,9 @@ public:
     /// プレビューを購読するか、やめる（対象は "video"）。revision は進めない。購読したら、
     /// 映像のプロセスが止まっていれば起動を依頼する。
     [[nodiscard]] CommandResult set_preview(bool enabled);
+    /// 映像のプロセスを、自動の再起動の回数を数え直して起動し直す（対象は "video"）。オペレーターが
+    /// FAILED から戻す操作。revision は進めない。
+    [[nodiscard]] CommandResult restart_process();
 
     /// レイヤーの配置のドラッグを適用し、VideoLayerGeometryAck を返す。同じ送り元の古い seq、
     /// ないレイヤー、規則に合わない配置は、何も返さずに捨てる（SetGain と同じ扱い）。

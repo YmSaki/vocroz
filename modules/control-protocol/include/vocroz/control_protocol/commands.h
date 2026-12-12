@@ -336,6 +336,16 @@ struct SetVideoPreview {
     friend bool operator==(const SetVideoPreview&, const SetVideoPreview&) = default;
 };
 
+/// 自動の再起動の上限を超えて止めた（FAILED
+/// の）映像のプロセスを、回数を数え直して起動し直す（親機）。 対象は
+/// "video"。止まっているときも起動する。動いているか起動中なら何もしない。オペレーターが
+/// 原因を確かめてから Production Editor
+/// で押す操作で、映像のプロセスの状態は保存する状態ではないので revision は進めず、Ack は今の
+/// revision を返す（docs/adr/0046-video-architecture.md）。
+struct RestartVideoProcess {
+    friend bool operator==(const RestartVideoProcess&, const RestartVideoProcess&) = default;
+};
+
 /// 更新を今すぐ確認する。対象は "update"。親機モードと子機モードの両方で使える。
 /// remote-pa が受け取り、pa-engine と子機ロジックには渡さない。確認中か適用中なら INVALID_STATE
 /// で拒否する。結果は UpdateUpdated
@@ -353,15 +363,17 @@ struct ApplyUpdate {
 };
 
 /// 離散コマンドの種類ごとの本体。
-using DiscreteCommandBody = std::variant<
-    CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant, RejectParticipant,
-    RemoveStrip, Join, Leave, SelectInput, SetSendMute, StageRouting, CommitRouting, DiscardRouting,
-    SetRouteMute, SelectOutput, SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
-    SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning, TestExternalOutput,
-    RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig, SetRecording, LoadMedia,
-    SetMediaTransport, SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource,
-    SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
-    SetProgramScene, SetVideoCanvas, SetVideoPreview, CheckUpdate, ApplyUpdate>;
+using DiscreteCommandBody =
+    std::variant<CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant,
+                 RejectParticipant, RemoveStrip, Join, Leave, SelectInput, SetSendMute,
+                 StageRouting, CommitRouting, DiscardRouting, SetRouteMute, SelectOutput,
+                 SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
+                 SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning,
+                 TestExternalOutput, RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig,
+                 SetRecording, LoadMedia, SetMediaTransport, SeekMedia, SetMediaTarget,
+                 RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
+                 RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
+                 SetVideoCanvas, SetVideoPreview, RestartVideoProcess, CheckUpdate, ApplyUpdate>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

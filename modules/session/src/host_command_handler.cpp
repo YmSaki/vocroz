@@ -37,7 +37,7 @@ constexpr bool kIsVideoCommand =
     std::is_same_v<B, cp::RemoveVideoSource> || std::is_same_v<B, cp::AddVideoScene> ||
     std::is_same_v<B, cp::SetVideoScene> || std::is_same_v<B, cp::RemoveVideoScene> ||
     std::is_same_v<B, cp::SetProgramScene> || std::is_same_v<B, cp::SetVideoCanvas> ||
-    std::is_same_v<B, cp::SetVideoPreview>;
+    std::is_same_v<B, cp::SetVideoPreview> || std::is_same_v<B, cp::RestartVideoProcess>;
 
 }  // namespace
 
@@ -742,6 +742,12 @@ HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::str
 HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
                                                                   const cp::SetVideoPreview& body) {
     return id == kVideoEntityId ? ctx_.video.set_preview(body.enabled) : invalid_state();
+}
+
+// 映像のプロセスの起動し直しも保存する状態ではないので、saved() を通さない。
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(
+    const std::string& id, const cp::RestartVideoProcess& /*body*/) {
+    return id == kVideoEntityId ? ctx_.video.restart_process() : invalid_state();
 }
 
 HostCommandHandler::CommandResult HostCommandHandler::saved(CommandResult result) {

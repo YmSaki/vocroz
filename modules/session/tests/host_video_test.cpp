@@ -320,6 +320,22 @@ TEST_F(HostVideoTest, PreviewSubscriptionStartsVideoProcessWithoutRevision) {
     EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
 }
 
+TEST_F(HostVideoTest, RestartVideoProcessAsksForRestartWithoutRevision) {
+    video_process_.set_state(cp::VideoProcessState::kFailed);
+    const auto revision = video().revision;
+    EXPECT_EQ(command("video", cp::RestartVideoProcess{}), revision);
+    EXPECT_EQ(video_process_.restarts(), 1);
+    // 自動の起動（ensure_started）ではなく、回数を数え直す起動し直しを依頼する。
+    EXPECT_EQ(video_process_.starts(), 0);
+    EXPECT_EQ(video().revision, revision);
+
+    // 映像の全体（"video"）だけが対象。
+    build_sample();
+    EXPECT_FALSE(command("src-a", cp::RestartVideoProcess{}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
+    EXPECT_EQ(video_process_.restarts(), 1);
+}
+
 TEST_F(HostVideoTest, HelloSendsVideoProcessStateAfterProduction) {
     video_process_.set_state(cp::VideoProcessState::kFailed);
     session();

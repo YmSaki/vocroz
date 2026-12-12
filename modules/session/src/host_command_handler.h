@@ -83,6 +83,8 @@ private:
     CommandResult apply_video(const std::string& id, const control_protocol::SetProgramScene& body);
     CommandResult apply_video(const std::string& id, const control_protocol::SetVideoCanvas& body);
     CommandResult apply_video(const std::string& id, const control_protocol::SetVideoPreview& body);
+    CommandResult apply_video(const std::string& id,
+                              const control_protocol::RestartVideoProcess& body);
     /// 適用できたら設定を保存し、結果をそのまま返す。
     CommandResult saved(CommandResult result);
     void handle_gain(const control_protocol::SetGain& command);

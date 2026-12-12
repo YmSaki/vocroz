@@ -527,6 +527,12 @@
     "enabled": true
   },
   {
+    "type": "restart_video_process",
+    "request_id": "pv-2",
+    "entity_id": "video",
+    "expected_revision": 7
+  },
+  {
     "type": "set_video_layer_geometry",
     "entity_id": "layer-2",
     "seq": 12,
