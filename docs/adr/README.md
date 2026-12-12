@@ -52,5 +52,10 @@
 | [0054](0054-invite-host-key-fingerprint.md) | 招待に親機の公開鍵の指紋を入れ、子機はランデブーサーバーの応答の鍵と照合する | 採用 |
 | [0055](0055-unrequested-peer-limits.md) | 申請のない接続に、申請までの期限と数の上限を設ける | 採用 |
 | [0056](0056-instrument-and-midi-routing.md) | VSTi の置き場所、MIDI の経路、MIDI 機器の選択、Panic の操作 | 採用 |
+| [0057](0057-update-manifest-expiry.md) | 更新マニフェストに有効期限を持たせる | 採用 |
+| [0059](0059-client-midi-send.md) | 子機での MIDI 機器の選択と、親機への MIDI の送信 | 採用 |
+| [0061](0061-diagnostic-report-from-ui.md) | 診断レポートを画面から作る | 採用 |
+| [0062](0062-third-party-notices-and-release.md) | 第三者のライセンス表示と、リリースのワークフローと SBOM | 採用 |
+| [0065](0065-update-signing-key-rotation.md) | 更新の署名鍵を、再インストールなしで切り替えられるようにする | 採用 |
 
 仕様書は RPC-SPEC-001（1.2-draft）。2026-11-07 にプロダクトオーナーが「UX を損なわない範囲で実装しやすい方法」を方針として承認した。
