@@ -9,6 +9,17 @@ function snapshot() {
 }
 
 describe("MixerStore", () => {
+  it("engine_lost で状態を捨て、その後の差分も次のスナップショットまで捨てる", () => {
+    const store = new MixerStore();
+    store.apply({ type: "mixer_snapshot", snapshot: snapshot() });
+    store.apply({ type: "engine_lost" });
+    expect(store.get()).toBeNull();
+    store.apply({ type: "master_updated", master: snapshot().master });
+    expect(store.get()).toBeNull();
+    store.apply({ type: "mixer_snapshot", snapshot: snapshot() });
+    expect(store.get()).not.toBeNull();
+  });
+
   it("スナップショットの前に届いた差分は捨てる", () => {
     const store = new MixerStore();
     store.apply({ type: "master_updated", master: snapshot().master });

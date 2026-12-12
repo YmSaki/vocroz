@@ -9,6 +9,7 @@ import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
 import { kFakeExternalOutputTestMs } from "../../ipc/fake-engine/fake-external-output";
 import { LinkStatsStore } from "../../state/link-stats-store";
 import { MeterStore } from "../../state/meter-store";
+import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
@@ -58,6 +59,7 @@ beforeEach(async () => {
     <MixerScreen
       client={client}
       store={store}
+      engineLink={new EngineLinkStore()}
       optimistic={new OptimisticStore()}
       meters={new MeterStore(timers)}
       linkStats={new LinkStatsStore()}

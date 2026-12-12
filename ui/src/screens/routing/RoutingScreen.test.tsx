@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
 import type { RoutingConfig } from "../../ipc/messages";
+import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { PluginStore } from "../../state/plugin-store";
@@ -66,6 +67,7 @@ beforeEach(async () => {
     <RoutingScreen
       client={client}
       store={store}
+      engineLink={new EngineLinkStore()}
       plugins={plugins}
       optimistic={new OptimisticStore()}
       toasts={toasts}

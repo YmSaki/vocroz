@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
+import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { ToastStore } from "../../state/toast-store";
 import { FakeTimers } from "../../utils/fake-timers";
@@ -40,6 +41,7 @@ beforeEach(async () => {
     <MediaScreen
       client={client}
       store={store}
+      engineLink={new EngineLinkStore()}
       toasts={toasts}
       onClose={() => (closed += 1)}
       inOwnWindow

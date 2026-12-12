@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "vocroz/persistence/crash_dump_handler.h"
+#include "vocroz/persistence/crash_dump_names.h"
 
 #include "crash_dump_retention.h"
 #include "persistence_constants.h"
@@ -119,7 +120,7 @@ void install_minidump_crash_handler(const std::filesystem::path& crash_dir,
                    "データフォルダのパスが長すぎるため、クラッシュダンプを書きません");
         return;
     }
-    const std::string file_prefix = std::string{process_name} + "-";
+    const std::string file_prefix = crash_dump_file_prefix(process_name);
     remove_stale_dumps(crash_dir, file_prefix, logger);
     std::wmemcpy(g_crash_dir.data(), dir.c_str(), dir.size() + 1);
     // プロセス名は英数字とハイフンだけなので、1 文字ずつ広げてよい。

@@ -22,6 +22,7 @@
 | `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()`、`crash_dump_directory()` |
 | `vocroz/persistence/log_options.h` | `LogOptions`（ログの出力先、ファイル名、重要度、上限） |
 | `vocroz/persistence/crash_dump_handler.h` | `install_minidump_crash_handler()`（Windows だけ）。置き場所は `factories.h` の `crash_dump_directory()` |
+| `vocroz/persistence/crash_dump_names.h` | `crash_dump_file_prefix()`、`is_crash_dump_name()`（ダンプのファイル名の規則。`pa-engine` の前回の異常終了の判定も使う。`docs/adr/0052-engine-lost-and-unclean-exit.md`） |
 | `vocroz/persistence/diagnostic_report.h` | `write_diagnostic_report()`、`DiagnosticReportInput`、`DiagnosticReportError` |
 | `vocroz/persistence/constants.h` | 設定ファイルの名前（`kHostSettingsFileName`、`kClientSettingsFileName`、`kSettingsFileNames`）。`pa-updater` が更新の前に退避する |
 
@@ -43,7 +44,7 @@
 | `src/diagnostic_report.cpp` | 診断レポート |
 | `src/detail/durable_io.h` | ディスクまで書き切る 2 つの操作。実装は `src/win/win32_durable_io.cpp` と `src/posix/posix_durable_io.cpp`（Linux の CI のテスト用） |
 | `src/win/dpapi_data_protector.{h,cpp}` | DPAPI による暗号化 |
-| `src/crash_dump_retention.{h,cpp}` | クラッシュダンプの名前の規則と、消す古いダンプの選び方 |
+| `src/crash_dump_retention.{h,cpp}` | 消す古いダンプの選び方（名前の規則は `crash_dump_names.h`） |
 | `src/win/minidump_crash_handler.cpp` | 未処理の例外でミニダンプを書くハンドラー |
 
 ## スレッド

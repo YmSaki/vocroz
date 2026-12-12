@@ -266,6 +266,7 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     type: true,
     state: true,
   }),
+  engine_lost: keysOf<EngineMessageOf<"engine_lost">>({ type: true }),
 };
 
 const kSessionKeys = keysOf<SessionInfo>({
@@ -883,6 +884,7 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "meters":
     case "notice":
     case "invite_received":
+    case "engine_lost":
       return;
   }
 }

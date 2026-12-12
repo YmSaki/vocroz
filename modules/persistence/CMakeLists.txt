@@ -7,6 +7,7 @@
 # nlohmann/json は実装の中だけで使い、公開ヘッダーには出さない。
 add_library(vocroz_persistence STATIC
   src/atomic_file.cpp
+  src/crash_dump_names.cpp
   src/crash_dump_retention.cpp
   src/detail/base64_utils.cpp
   src/detail/time_format.cpp
@@ -46,6 +47,7 @@ if(VOCROZ_BUILD_TESTS)
   set(persistence_test_sources
     tests/atomic_file_test.cpp
     tests/base64_utils_test.cpp
+    tests/crash_dump_names_test.cpp
     tests/crash_dump_retention_test.cpp
     tests/diagnostic_report_test.cpp
     tests/json_plugin_catalog_store_test.cpp

@@ -1,5 +1,8 @@
 [
   {
+    "type": "engine_lost"
+  },
+  {
     "type": "mixer_snapshot",
     "snapshot": {
       "session": {

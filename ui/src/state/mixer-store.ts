@@ -24,6 +24,12 @@ export class MixerStore extends Store<MixerState> {
       this.set(message.snapshot);
       return;
     }
+    if (message.type === "engine_lost") {
+      // エンジンが止まったので、表示している状態はもう正ではない。古い値を出し続けて操作させない
+      // よう捨て、次のスナップショットを待つ（docs/adr/0052-engine-lost-and-unclean-exit.md）。
+      this.set(null);
+      return;
+    }
     const current = this.get();
     // スナップショットより前に届いた差分は、適用先がないので捨てる（直後のスナップショットに含まれる）。
     if (current === null) return;

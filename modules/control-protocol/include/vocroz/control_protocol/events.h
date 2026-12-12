@@ -258,6 +258,14 @@ struct VideoProcessUpdated {
     friend bool operator==(const VideoProcessUpdated&, const VideoProcessUpdated&) = default;
 };
 
+/// UI ホスト（親機モードの remote-pa）が、pa-engine との経路を失ったことを UI に知らせる
+/// （engine_lost）。pa-engine は送らない。UI は表示している状態を捨て、エンジンの停止と再接続中を
+/// 表示する。再接続したら UI ホストが画面を読み込み直し、hello からやり直させる
+/// （docs/adr/0052-engine-lost-and-unclean-exit.md）。
+struct EngineLost {
+    friend bool operator==(const EngineLost&, const EngineLost&) = default;
+};
+
 /// エンジンから UI へのメッセージ。
 using EngineToUiMessage =
     std::variant<MixerSnapshotEvent, ClientSnapshotEvent, SessionUpdated, ChannelUpdated,
@@ -266,6 +274,6 @@ using EngineToUiMessage =
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, Ack, Reject, GainAck,
                  Meters, LinkStats, Notice, InviteReceived, VideoUpdated, VideoSourceUpdated,
                  VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved, VideoLayerGeometryAck,
-                 VideoProcessUpdated>;
+                 VideoProcessUpdated, EngineLost>;
 
 }  // namespace vocroz::control_protocol

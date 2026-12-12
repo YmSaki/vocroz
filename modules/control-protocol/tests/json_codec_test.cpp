@@ -712,5 +712,16 @@ TEST(JsonCodecTest, EncodesDiscreteCommandWithBodyType) {
                                        {"device_id", nullptr}}));
 }
 
+// engine_lost は UI ホストが送る種別だけのメッセージで、フィールドを持たない。
+TEST(JsonCodecTest, EncodesEngineLostAsTypeOnlyAndRejectsExtraFields) {
+    EXPECT_EQ(nlohmann::json::parse(encode_engine_to_ui(EngineLost{})),
+              (nlohmann::json{{"type", "engine_lost"}}));
+    const auto decoded = decode_engine_to_ui(R"({"type":"engine_lost"})");
+    ASSERT_TRUE(decoded);
+    EXPECT_TRUE(std::holds_alternative<EngineLost>(decoded.value()));
+    EXPECT_EQ(engine_error({{"type", "engine_lost"}, {"reason", "crash"}}),
+              (DecodeError{DecodeErrorCode::kUnknownField, "reason"}));
+}
+
 }  // namespace
 }  // namespace vocroz::control_protocol

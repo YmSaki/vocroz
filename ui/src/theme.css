@@ -100,3 +100,19 @@ button:active:not(:disabled) {
     height: 100vh;
     color: var(--color-text-dim);
 }
+
+/* エンジンが止まった後の表示。接続中より目立たせ、操作できないことが分かるようにする。 */
+.screen-loading--lost {
+    flex-direction: column;
+    gap: 4px;
+    color: var(--color-text);
+}
+
+.screen-loading--lost p {
+    margin: 0;
+}
+
+.screen-loading__title {
+    font-weight: bold;
+    color: var(--color-warning);
+}

@@ -359,6 +359,10 @@ void read_fields(ObjectReader& r, VideoProcessUpdated& event) {
     event.state = r.enumeration<VideoProcessState>("state");
 }
 
+// engine_lost は種別だけで、フィールドを持たない。
+void write_fields(nlohmann::json& /*out*/, const EngineLost& /*event*/) {}
+void read_fields(ObjectReader& /*r*/, EngineLost& /*event*/) {}
+
 }  // namespace
 
 nlohmann::json write_engine_to_ui(const EngineToUiMessage& message) {

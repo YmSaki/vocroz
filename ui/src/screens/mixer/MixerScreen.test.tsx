@@ -9,6 +9,7 @@ import { EngineClient } from "../../ipc/engine-client";
 import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
 import { LinkStatsStore } from "../../state/link-stats-store";
 import { MeterStore } from "../../state/meter-store";
+import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
@@ -34,11 +35,13 @@ beforeEach(async () => {
   engine = new FakeMixerEngine({ timers, meterIntervalMs: 0, latencyMs: 10 });
   const client = new EngineClient(engine, timers);
   const store = new MixerStore();
+  const engineLink = new EngineLinkStore();
   const optimistic = new OptimisticStore();
   toasts = new ToastStore(timers, () => 0);
   const linkStats = new LinkStatsStore();
   client.subscribe((m) => {
     store.apply(m);
+    engineLink.apply(m);
     if (m.type === "link_stats") linkStats.apply(m);
   });
   connectContinuousFeedback(client, optimistic, toasts);
@@ -46,6 +49,7 @@ beforeEach(async () => {
     <MixerScreen
       client={client}
       store={store}
+      engineLink={engineLink}
       optimistic={optimistic}
       meters={new MeterStore(timers)}
       linkStats={linkStats}
@@ -300,5 +304,29 @@ describe("目標遅延と受信の実測値", () => {
     const gt = strip("Gt 佐藤");
     expect(within(gt).getByText("遅着").nextElementSibling?.textContent).toBe("—");
     expect(within(gt).getByText("欠損").nextElementSibling?.textContent).toBe("—");
+  });
+});
+
+describe("エンジンの停止と再接続", () => {
+  it("エンジンとの経路が閉じたら古い値を消して停止を表示し、コマンドを送らない", async () => {
+    const send = vi.spyOn(engine, "send");
+    await act(async () => engine.simulateEngineCrash());
+    expect(screen.getByRole("alert").textContent).toContain("エンジンが停止しました");
+    // 古いミキサーの値（チャンネル、Master、操作のボタン）は残さない。
+    expect(screen.queryByRole("region", { name: "Vo 山田 のチャンネル" })).toBeNull();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    await advance(1000);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("再接続してスナップショットが届いたら、全ミュートの初期状態で通常の表示に戻る", async () => {
+    await act(async () => engine.simulateEngineCrash());
+    await act(async () => engine.simulateEngineRestart());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Vo 山田 のチャンネル" })).toBeNull();
+    expect(engine.snapshot().master.master_muted).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Master のミュート" }).getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 });
