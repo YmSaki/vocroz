@@ -13,6 +13,7 @@ import { MeterStore } from "../../state/meter-store";
 import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
+import { PluginStore } from "../../state/plugin-store";
 import { ToastStore } from "../../state/toast-store";
 import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
@@ -23,6 +24,7 @@ let timers: FakeTimers;
 let engine: FakeMixerEngine;
 let toasts: ToastStore;
 let updates: UpdateStore;
+let openedRouting: number;
 
 /** 時刻を進め、ACK を待つ Promise の解決と再描画まで済ませる。 */
 async function advance(ms: number) {
@@ -43,8 +45,11 @@ beforeEach(async () => {
   toasts = new ToastStore(timers, () => 0);
   const linkStats = new LinkStatsStore();
   updates = new UpdateStore();
+  const plugins = new PluginStore();
+  openedRouting = 0;
   client.subscribe((m) => {
     store.apply(m);
+    plugins.apply(m);
     engineLink.apply(m);
     updates.apply(m);
     if (m.type === "link_stats") linkStats.apply(m);
@@ -61,7 +66,10 @@ beforeEach(async () => {
       linkStats={linkStats}
       toasts={toasts}
       updates={updates}
-      onOpenRouting={() => {}}
+      plugins={plugins}
+      onOpenRouting={() => {
+        openedRouting += 1;
+      }}
       onOpenMedia={() => {}}
       writeClipboard={() => Promise.resolve()}
     />,
@@ -207,8 +215,8 @@ describe("開発中のボタン（AT-A09）", () => {
     const send = vi.spyOn(engine, "send");
     const before = JSON.stringify(engine.snapshot());
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-planned]"));
-    // ツールバーの 4 機能。各ストリップの FX はルーティング画面を開くので、開発中ではない。
-    expect(buttons.length).toBe(4);
+    // ツールバーの 3 機能。各ストリップの FX と「MIDI・VST 音源」はルーティング画面を開くので、開発中ではない。
+    expect(buttons.length).toBe(3);
     for (const button of buttons) fireEvent.click(button);
     await advance(20);
     expect(open).not.toHaveBeenCalled();
@@ -364,5 +372,24 @@ describe("エンジンの停止と再接続", () => {
     expect(
       screen.getByRole("button", { name: "Master のミュート" }).getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+});
+
+describe("MIDI と音源", () => {
+  it("「MIDI・VST 音源」はルーティング画面を開く", () => {
+    fireEvent.click(screen.getByRole("button", { name: "MIDI・VST 音源" }));
+    expect(openedRouting).toBe(1);
+  });
+
+  it("MIDI Panic は確認なしで midi_panic を plugins へ送る", async () => {
+    const send = vi.spyOn(engine, "send");
+    fireEvent.click(screen.getByRole("button", { name: "MIDI Panic" }));
+    await advance(20);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "midi_panic", entity_id: "plugins" }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // 失敗の通知は出さない。
+    expect(toasts.get().history.filter((t) => t.severity !== "info")).toHaveLength(0);
   });
 });

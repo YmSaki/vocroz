@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // フェイクエンジンのルーティング。pa-engine の session（RoutingBook と check_routing）を簡略化して、
-// ステージング、検証、承認、適用、バスとセンドのレベルを再現する。
+// ステージング、検証、承認、適用、バスと音源とセンドのレベルを再現する。
 // 規則の正本は C++ 側（modules/session/src/routing_validator.cpp、docs/adr/0026-routing-staging.md）で、
 // ここは画面の開発と手動の確認のための写しである。件数の上限など、画面で再現する必要のない規則は省く。
 
@@ -29,7 +29,7 @@ const kMaxFaderDb = 10;
 
 const kMasterId = "master";
 
-type Role = "strip" | "master" | "bus" | "output" | "delay";
+type Role = "strip" | "master" | "bus" | "output" | "delay" | "instrument";
 
 /** 検証で見つかった問題。 */
 interface Problem {
@@ -76,7 +76,9 @@ function registerIds(
     ...config.buses.map((b): [string, string, Role] => [b.entity_id, "bus-", "bus"]),
     ...config.outputs.map((o): [string, string, Role] => [o.entity_id, "out-", "output"]),
     ...config.delays.map((d): [string, string, Role] => [d.entity_id, "delay-", "delay"]),
+    ...config.instruments.map((i): [string, string, Role] => [i.entity_id, "inst-", "instrument"]),
     ...config.sends.map((s): [string, string, null] => [s.entity_id, "send-", null]),
+    ...config.midi_routes.map((r): [string, string, null] => [r.entity_id, "midi-", null]),
   ];
   for (const [id, prefix, role] of items) {
     const problem = add(id, prefix, role);
@@ -122,6 +124,36 @@ function checkDelays(config: RoutingConfig, nodes: Map<string, Role>): Problem |
   return null;
 }
 
+function checkInstruments(config: RoutingConfig, nodes: Map<string, Role>): Problem | null {
+  // 音源の流す先は Master かバスだけ。
+  for (const instrument of config.instruments) {
+    const target = nodes.get(instrument.target);
+    if (target !== "master" && target !== "bus") {
+      return { issue: "UNKNOWN_NODE", entityId: instrument.entity_id };
+    }
+  }
+  return null;
+}
+
+function checkMidiRoutes(config: RoutingConfig, nodes: Map<string, Role>): Problem | null {
+  // 送り先は音源、子機の送り元は今あるストリップ。デバイスはつながっていなくても受け付ける
+  // （つながったときに開く）。同じ送り元と音源の組は重ねない。
+  const pairs = new Set<string>();
+  for (const route of config.midi_routes) {
+    const pair = `${route.source_kind}\u0000${route.source_id}\u0000${route.instrument}`;
+    if (
+      nodes.get(route.instrument) !== "instrument" ||
+      route.source_id === "" ||
+      (route.source_kind === "STRIP" && nodes.get(route.source_id) !== "strip") ||
+      pairs.has(pair)
+    ) {
+      return { issue: "INVALID_MIDI_ROUTE", entityId: route.entity_id };
+    }
+    pairs.add(pair);
+  }
+  return null;
+}
+
 function checkSends(config: RoutingConfig, nodes: Map<string, Role>): Problem | null {
   const pairs = new Set<string>();
   for (const send of config.sends) {
@@ -132,9 +164,11 @@ function checkSends(config: RoutingConfig, nodes: Map<string, Role>): Problem | 
     }
     // 出力からは送れず、ストリップへは送れない。ストリップから Master は暗黙の結線と重なる。
     const pair = `${send.from}\u0000${send.to}`;
+    // 音源は音声の入力を持たないので、送り先にはできない。
     if (
       from === "output" ||
       to === "strip" ||
+      to === "instrument" ||
       send.from === send.to ||
       (from === "strip" && to === "master") ||
       pairs.has(pair)
@@ -142,7 +176,7 @@ function checkSends(config: RoutingConfig, nodes: Map<string, Role>): Problem | 
       return { issue: "INVALID_SEND", entityId: send.entity_id };
     }
     pairs.add(pair);
-    if (send.tap === "PRE_FADER" && from !== "strip" && from !== "bus") {
+    if (send.tap === "PRE_FADER" && from !== "strip" && from !== "bus" && from !== "instrument") {
       return { issue: "INVALID_SEND_TAP", entityId: send.entity_id };
     }
   }
@@ -199,12 +233,14 @@ function buildEdges(
     edges.set(from, [...(edges.get(from) ?? []), to]);
   };
   for (const [id, role] of nodes) if (role === "strip") connect(id, kMasterId);
+  for (const instrument of config.instruments) connect(instrument.entity_id, instrument.target);
   for (const send of config.sends) connect(send.from, send.to);
   return edges;
 }
 
 /**
- * 構成を検証する。「ID → 出力のチャンネル → 遅延 → センド → ループ」の順に確かめ、最初の問題を返す。
+ * 構成を検証する。「ID → 出力のチャンネル → 遅延 → 音源 → MIDI の経路 → センド → ループ」の順に確かめ、
+ * 最初の問題を返す。
  * @param config 構成
  * @param stripIds 今あるチャンネルストリップの entity_id
  */
@@ -214,6 +250,8 @@ export function checkRouting(config: RoutingConfig, stripIds: readonly string[])
     registerIds(config, stripIds, nodes) ??
     checkOutputs(config) ??
     checkDelays(config, nodes) ??
+    checkInstruments(config, nodes) ??
+    checkMidiRoutes(config, nodes) ??
     checkSends(config, nodes);
   if (problem !== null) {
     return {
@@ -249,9 +287,9 @@ export function checkRouting(config: RoutingConfig, stripIds: readonly string[])
   };
 }
 
-/** バスとセンドのレベル。残る entity_id は値を引き継ぎ、新しいものはミュートで 0 dB（初期ミュート）。 */
+/** バス、音源、センドのレベル。残る entity_id は値を引き継ぎ、新しいものはミュートで 0 dB（初期ミュート）。 */
 function levelsFor(config: RoutingConfig, previous: readonly RouteLevel[]): RouteLevel[] {
-  return [...config.buses, ...config.sends].map(
+  return [...config.buses, ...config.instruments, ...config.sends].map(
     ({ entity_id }) =>
       previous.find((l) => l.entity_id === entity_id) ?? {
         entity_id,
@@ -328,14 +366,14 @@ export class FakeRouting {
     return { ok: true, revision: this.state.revision };
   }
 
-  /** バスかセンドのミュートを変える。値が変わったときだけ revision を進める。 */
+  /** バス、音源、センドのミュートを変える。値が変わったときだけ revision を進める。 */
   setMute(entityId: string, muted: boolean): RouteLevel | undefined {
     return this.updateLevel(entityId, (l) =>
       l.muted === muted ? l : { ...l, muted, revision: l.revision + 1 },
     );
   }
 
-  /** バスかセンドのフェーダーを変える。連続値なので revision は進めない。 */
+  /** バス、音源、センドのフェーダーを変える。連続値なので revision は進めない。 */
   setGain(entityId: string, gainDb: GainDb): RouteLevel | undefined {
     const clamped = gainDb === null ? null : Math.min(kMaxFaderDb, gainDb);
     return this.updateLevel(entityId, (l) => ({ ...l, gain_db: clamped }));
@@ -343,7 +381,7 @@ export class FakeRouting {
 
   /**
    * ストリップの削除を反映する。適用中の構成からそのストリップを参照するセンド、手動ディレイ、
-   * 挿入を取り除く。
+   * 挿入、子機の MIDI の経路を取り除く。
    * @returns 状態が変わったら true（UI に知らせる）
    */
   forgetStrip(stripId: string, stripIds: readonly string[]): boolean {
@@ -351,12 +389,16 @@ export class FakeRouting {
     const sends = applied.sends.filter((s) => s.from !== stripId && s.to !== stripId);
     const inputDelays = applied.input_delays.filter((d) => d.strip_id !== stripId);
     const inserts = applied.inserts.filter((i) => i.target !== stripId);
+    const midiRoutes = applied.midi_routes.filter(
+      (r) => r.source_kind !== "STRIP" || r.source_id !== stripId,
+    );
     const changed =
       sends.length !== applied.sends.length ||
       inputDelays.length !== applied.input_delays.length ||
-      inserts.length !== applied.inserts.length;
+      inserts.length !== applied.inserts.length ||
+      midiRoutes.length !== applied.midi_routes.length;
     const nextApplied = changed
-      ? { ...applied, sends, input_delays: inputDelays, inserts }
+      ? { ...applied, sends, input_delays: inputDelays, inserts, midi_routes: midiRoutes }
       : applied;
     const staged =
       this.state.staged === null

@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import type { RoutingConfig, RoutingInfo } from "../../ipc/messages";
-import { addOutput, nextRoutingId, reloadInsert, removeNode } from "./routing-edit";
+import {
+  addOutput,
+  nextRoutingId,
+  reloadInsert,
+  reloadInstrument,
+  removeInstrument,
+  removeNode,
+} from "./routing-edit";
 
 function empty(): RoutingConfig {
   return {
@@ -85,5 +92,47 @@ describe("挿入の ID", () => {
       "fx-3",
       "fx-2",
     ]);
+  });
+});
+
+/** ピアノの音源を Bus 1 へ流し、キーボードとストリップ ch1 の MIDI を送る構成。 */
+function withPiano(): RoutingConfig {
+  return {
+    ...empty(),
+    buses: [{ entity_id: "bus-1", name: "A", kind: "USER" }],
+    instruments: [{ entity_id: "inst-1", name: "Piano", plugin_id: "synth", target: "bus-1" }],
+    midi_routes: [
+      { entity_id: "midi-1", source_kind: "DEVICE", source_id: "kb", instrument: "inst-1" },
+      { entity_id: "midi-2", source_kind: "STRIP", source_id: "ch1", instrument: "inst-1" },
+    ],
+    sends: [{ entity_id: "send-1", from: "inst-1", to: "bus-1", tap: "PRE_FADER" }],
+  };
+}
+
+describe("音源", () => {
+  it("取り除くと、音源へ送る MIDI の経路と音源から出るセンドも取り除く", () => {
+    const config = removeInstrument(withPiano(), "inst-1");
+    expect(config.instruments).toEqual([]);
+    expect(config.midi_routes).toEqual([]);
+    expect(config.sends).toEqual([]);
+  });
+
+  it("読み込み直すと、経路とセンドを新しい ID へ付け替える", () => {
+    const config = reloadInstrument(withPiano(), "inst-1", "inst-2");
+    expect(config.instruments.map((i) => i.entity_id)).toEqual(["inst-2"]);
+    expect(config.midi_routes.map((r) => r.instrument)).toEqual(["inst-2", "inst-2"]);
+    expect(config.sends[0]?.from).toBe("inst-2");
+  });
+
+  it("流す先のバスを消すと、音源は Master へ流し直す", () => {
+    const config = removeNode(withPiano(), "bus-1");
+    expect(config.instruments[0]?.target).toBe("master");
+    expect(config.midi_routes).toHaveLength(2);
+  });
+
+  it("新しい ID は音源と MIDI の経路の ID も避ける", () => {
+    const applied = withPiano();
+    expect(nextRoutingId("inst-", info(applied), applied)).toBe("inst-2");
+    expect(nextRoutingId("midi-", info(applied), applied)).toBe("midi-3");
   });
 });

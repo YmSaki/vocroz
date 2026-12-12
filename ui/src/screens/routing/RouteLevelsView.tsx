@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// 適用中のバスとセンドのフェーダーとミュート。ミキサー画面のストリップと同じ部品で、縦に並べる。
+// 適用中のバス、音源、センドのフェーダーとミュート。ミキサー画面のストリップと同じ部品で、縦に並べる。
 // レベルはルーティング全体とは別の entity なので、ここでの操作はステージング中の編集と衝突しない
 // （docs/adr/0026-routing-staging.md）。
 
@@ -20,7 +20,7 @@ export interface RouteLevelsViewProps {
   onToggleMute: (level: RouteLevel) => void;
 }
 
-/** 適用中のバスとセンドのレベル。 */
+/** 適用中のバス、音源、センドのレベル。 */
 export function RouteLevelsView({
   levels,
   labelOf,

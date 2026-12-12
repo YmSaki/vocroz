@@ -4,15 +4,14 @@
 // 読み込みの状態とエディターはエンジンが適用中の挿入にだけ持つので、適用前の挿入には出さない。
 
 import { useState } from "preact/hooks";
-import { t, type MessageKey } from "../../i18n/i18n";
+import { t } from "../../i18n/i18n";
 import type {
   PluginEntry,
-  PluginInsertFailure,
-  PluginInsertState,
   PluginInsertStatus,
   RoutingCheck,
   RoutingConfig,
 } from "../../ipc/messages";
+import { pluginLabel, pluginStatusText } from "./plugin-status";
 import type { NodeOption } from "./RoutingEditor";
 import {
   addInsert,
@@ -39,31 +38,6 @@ export interface InsertsSectionProps {
   disabled: boolean;
   onChange: (config: RoutingConfig) => void;
   onOpenEditor: (insertId: string) => void;
-}
-
-const kStateKey: Record<PluginInsertState, MessageKey> = {
-  LOADING: "plugin.state.LOADING",
-  READY: "plugin.state.READY",
-  FAILED: "plugin.state.FAILED",
-};
-
-const kFailureKey: Record<PluginInsertFailure, MessageKey> = {
-  NOT_FOUND: "plugin.failure.NOT_FOUND",
-  INSTANTIATE_FAILED: "plugin.failure.INSTANTIATE_FAILED",
-  UNSUPPORTED_LAYOUT: "plugin.failure.UNSUPPORTED_LAYOUT",
-  PROCESSING_FAILED: "plugin.failure.PROCESSING_FAILED",
-};
-
-/** 挿入の状態の文言。失敗したときは理由を出す。 */
-function statusText(status: PluginInsertStatus | undefined): string {
-  if (status === undefined) return t("plugin.state.STAGED");
-  if (status.state === "FAILED" && status.failure !== null) return t(kFailureKey[status.failure]);
-  return t(kStateKey[status.state]);
-}
-
-/** プラグインの表示名。一覧にないプラグインは識別子で示す。 */
-function pluginLabel(plugins: readonly PluginEntry[], pluginId: string): string {
-  return plugins.find((p) => p.plugin_id === pluginId)?.name ?? pluginId;
 }
 
 /** プラグインの挿入の編集欄。 */
@@ -154,7 +128,7 @@ export function InsertsSection({
             <span
               class={`routing-row__state${status?.state === "FAILED" ? " routing-row__state--failed" : ""}`}
             >
-              {statusText(status)}
+              {pluginStatusText(status)}
             </span>
             <button
               type="button"

@@ -13,8 +13,18 @@ import type {
   PluginEntry,
   PluginInsertStatus,
   PluginsInfo,
-  RoutingInsert,
 } from "../messages";
+
+/**
+ * プラグインを読み込む枠。挿入か音源（VSTi）で、どちらも同じ読み込みの状態を持つ
+ * （docs/adr/0056-instrument-and-midi-routing.md）。
+ */
+export interface PluginSlot {
+  entity_id: string;
+  plugin_id: string;
+  /** 音源なら true。音源には VSTi だけ、挿入には VSTi 以外だけを読み込める。 */
+  instrument: boolean;
+}
 
 /** 1 ページの件数。control-protocol の kMaxPluginCatalogPageEntries と同じ値。 */
 export const kFakePluginPageEntries = 24;
@@ -22,7 +32,7 @@ export const kFakePluginPageEntries = 24;
 /** entity "plugins" の revision。状態を変えるコマンドがないので 1 のまま変えない。 */
 const kPluginsRevision = 1;
 
-/** 開発用の一覧。VSTi は挿入にできないことを画面で確かめられるよう 1 つ混ぜる。 */
+/** 開発用の一覧。VSTi は挿入にできず、音源にだけ選べることを画面で確かめられるよう 1 つ混ぜる。 */
 function demoCatalog(): PluginEntry[] {
   return [
     {
@@ -75,9 +85,9 @@ export class FakePlugins {
 
   /**
    * スキャンと挿入の状態。
-   * @param inserts 適用中のルーティングの挿入
+   * @param inserts 適用中のルーティングの挿入と音源
    */
-  info(inserts: readonly RoutingInsert[]): PluginsInfo {
+  info(inserts: readonly PluginSlot[]): PluginsInfo {
     return {
       entity_id: this.entityId,
       revision: kPluginsRevision,
@@ -126,9 +136,9 @@ export class FakePlugins {
 
   /**
    * エディターを開けるかを確かめる。開けるなら null。
-   * @param inserts 適用中のルーティングの挿入
+   * @param inserts 適用中のルーティングの挿入と音源
    */
-  checkEditor(inserts: readonly RoutingInsert[], insertId: string): ErrorCode | null {
+  checkEditor(inserts: readonly PluginSlot[], insertId: string): ErrorCode | null {
     const insert = inserts.find((i) => i.entity_id === insertId);
     if (insert === undefined) return "NOT_FOUND";
     return this.statusOf(insert).state === "READY" ? null : "INVALID_STATE";
@@ -139,9 +149,9 @@ export class FakePlugins {
     return this.catalog.find((p) => p.plugin_id === pluginId)?.name ?? pluginId;
   }
 
-  private statusOf(insert: RoutingInsert): PluginInsertStatus {
+  private statusOf(insert: PluginSlot): PluginInsertStatus {
     const entry = this.catalog.find((p) => p.plugin_id === insert.plugin_id);
-    if (entry === undefined || entry.is_instrument) {
+    if (entry === undefined || entry.is_instrument !== insert.instrument) {
       return { entity_id: insert.entity_id, state: "FAILED", failure: "NOT_FOUND" };
     }
     if (this.failed.has(insert.entity_id)) {

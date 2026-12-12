@@ -3,6 +3,7 @@
 // 状態遷移は本物のエンジンを簡略化したもので、画面の開発と手動の確認に使う。
 
 import type {
+  MidiDevice,
   ChannelStrip,
   ConnectionState,
   DiscreteCommand,
@@ -20,7 +21,7 @@ import type {
 import { FakeEngineBase, type FakeEngineOptions } from "./fake-engine-base";
 import { FakeExternalOutput, kFakeExternalOutputTestMs } from "./fake-external-output";
 import { FakeMedia } from "./fake-media";
-import { FakePlugins } from "./fake-plugins";
+import { FakePlugins, type PluginSlot } from "./fake-plugins";
 import { FakeRouting } from "./fake-routing";
 import { FakeUpdate } from "./fake-update";
 
@@ -92,6 +93,8 @@ function channel(
 
 // 選べる出力デバイス。"broken" は開けないデバイスとして DEVICE_UNAVAILABLE を再現する。
 const kDefaultOutput: OutputDevice = { id: "usb", name: "スピーカー (USB Audio Interface)" };
+const kMidiDevices: MidiDevice[] = [{ id: "fake-midi-keyboard", name: "Demo MIDI Keyboard" }];
+
 const kOutputDevices: OutputDevice[] = [
   kDefaultOutput,
   { id: "onboard", name: "スピーカー (Realtek)" },
@@ -125,7 +128,8 @@ function initialSnapshot(scenario: MixerScenario): OwnState {
     output_device_id: kDefaultOutput.id,
     output_devices: kOutputDevices,
     latency_target_ms: 20,
-    midi_devices: [],
+    // 親機につないだ MIDI キーボード。音源へ送る MIDI の経路の送り元として選べる。
+    midi_devices: kMidiDevices,
   };
   if (scenario === "empty") return { session, channels: [], master, pending: [] };
   return {
@@ -372,6 +376,7 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "test_external_output":
       case "rescan_plugins":
       case "open_plugin_editor":
+      case "midi_panic":
       case "set_recorder_config":
       case "set_recording":
       case "load_media":
@@ -615,6 +620,11 @@ export class FakeMixerEngine extends FakeEngineBase {
           this.emitPlugins();
           this.emitPluginCatalog();
         }, kFakeScanMs);
+        return;
+      case "midi_panic":
+        // 鳴らす音を持たないので、受け付けたことだけを返す（pa-engine は全 MIDI 入力に Panic を求める）。
+        if (command.entity_id !== kPluginsId) return this.reject(command, "INVALID_STATE");
+        this.ack(command, this.plugins.revision());
         return;
       case "open_plugin_editor": {
         if (command.entity_id !== kPluginsId) return this.reject(command, "INVALID_STATE");
@@ -899,8 +909,17 @@ export class FakeMixerEngine extends FakeEngineBase {
     this.emit({ type: "routing_updated", routing: this.routing.info() });
   }
 
-  private appliedInserts() {
-    return this.routing.info().applied.inserts;
+  /** 適用中の挿入と音源。どちらもプラグインを読み込む枠として同じ状態を持つ。 */
+  private appliedInserts(): PluginSlot[] {
+    const { applied } = this.routing.info();
+    return [
+      ...applied.inserts.map((i) => ({ ...i, instrument: false })),
+      ...applied.instruments.map((i) => ({
+        entity_id: i.entity_id,
+        plugin_id: i.plugin_id,
+        instrument: true,
+      })),
+    ];
   }
 
   private emitPlugins(): void {
