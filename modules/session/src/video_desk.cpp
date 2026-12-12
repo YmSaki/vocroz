@@ -255,6 +255,12 @@ VideoDesk::CommandResult VideoDesk::set_preview(bool enabled) {
     return revision_;
 }
 
+VideoDesk::CommandResult VideoDesk::restart_process() {
+    // 状態の変化（STARTING、RUNNING）は pa-engine が video_process_updated で知らせる。
+    process_.restart();
+    return revision_;
+}
+
 void VideoDesk::set_layer_geometry(const cp::SetVideoLayerGeometry& command) {
     const video::VideoScene* scene = production_.find_layer_scene(command.entity_id);
     if (scene == nullptr) {
