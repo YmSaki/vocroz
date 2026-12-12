@@ -96,6 +96,24 @@ template <>
 inline constexpr std::string_view kMessageType<RefreshMediaLibrary> = "refresh_media_library";
 template <>
 inline constexpr std::string_view kMessageType<RevokeInvite> = "revoke_invite";
+template <>
+inline constexpr std::string_view kMessageType<AddVideoSource> = "add_video_source";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoSource> = "set_video_source";
+template <>
+inline constexpr std::string_view kMessageType<RemoveVideoSource> = "remove_video_source";
+template <>
+inline constexpr std::string_view kMessageType<AddVideoScene> = "add_video_scene";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoScene> = "set_video_scene";
+template <>
+inline constexpr std::string_view kMessageType<RemoveVideoScene> = "remove_video_scene";
+template <>
+inline constexpr std::string_view kMessageType<SetProgramScene> = "set_program_scene";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoCanvas> = "set_video_canvas";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoLayerGeometry> = "set_video_layer_geometry";
 // エンジンから UI へ。
 template <>
 inline constexpr std::string_view kMessageType<MixerSnapshotEvent> = "mixer_snapshot";
@@ -143,6 +161,18 @@ template <>
 inline constexpr std::string_view kMessageType<Notice> = "notice";
 template <>
 inline constexpr std::string_view kMessageType<InviteReceived> = "invite_received";
+template <>
+inline constexpr std::string_view kMessageType<VideoUpdated> = "video_updated";
+template <>
+inline constexpr std::string_view kMessageType<VideoSourceUpdated> = "video_source_updated";
+template <>
+inline constexpr std::string_view kMessageType<VideoSourceRemoved> = "video_source_removed";
+template <>
+inline constexpr std::string_view kMessageType<VideoSceneUpdated> = "video_scene_updated";
+template <>
+inline constexpr std::string_view kMessageType<VideoSceneRemoved> = "video_scene_removed";
+template <>
+inline constexpr std::string_view kMessageType<VideoLayerGeometryAck> = "video_layer_geometry_ack";
 
 /// 値の型の種別の名前を返す。
 template <typename T>

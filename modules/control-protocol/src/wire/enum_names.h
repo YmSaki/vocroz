@@ -266,6 +266,25 @@ struct EnumNames<MediaResult> {
     }};
 };
 
+template <>
+struct EnumNames<VideoSourceKind> {
+    static constexpr std::array<EnumName<VideoSourceKind>, 3> kTable{{
+        {VideoSourceKind::kStillImage, "STILL_IMAGE"},
+        {VideoSourceKind::kWindow, "WINDOW"},
+        {VideoSourceKind::kDisplay, "DISPLAY"},
+    }};
+};
+
+template <>
+struct EnumNames<VideoSourceStatus> {
+    static constexpr std::array<EnumName<VideoSourceStatus>, 4> kTable{{
+        {VideoSourceStatus::kPending, "PENDING"},
+        {VideoSourceStatus::kActive, "ACTIVE"},
+        {VideoSourceStatus::kLost, "LOST"},
+        {VideoSourceStatus::kUnsupported, "UNSUPPORTED"},
+    }};
+};
+
 /// 対応表が列挙子の宣言順（0, 1, 2, ...）に並んでいるかを確かめる。
 /// 列挙子を追加したのに表を更新し忘れると、途中の抜けはここで、末尾の抜けは往復のテストで見つかる。
 template <typename E>
@@ -303,6 +322,8 @@ static_assert(is_in_declaration_order<RecorderState>());
 static_assert(is_in_declaration_order<RecorderResult>());
 static_assert(is_in_declaration_order<MediaTransport>());
 static_assert(is_in_declaration_order<MediaResult>());
+static_assert(is_in_declaration_order<VideoSourceKind>());
+static_assert(is_in_declaration_order<VideoSourceStatus>());
 
 /// 列挙子の JSON での名前を返す。
 template <typename E>

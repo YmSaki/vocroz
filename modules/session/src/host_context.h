@@ -27,6 +27,7 @@
 #include "state/connection_state_machine.h"
 #include "state/output_device_state_machine.h"
 #include "state/session_state_machine.h"
+#include "video_desk.h"
 #include "wire/peer_messages.h"
 
 namespace vocroz::session {
@@ -241,6 +242,8 @@ struct HostContext {
     PluginStatusBook plugin_status;
     ExternalOutputBook external_output;
     MediaDesk media;
+    /// 映像の番組（docs/adr/0046-video-architecture.md）。
+    VideoDesk video;
 };
 
 }  // namespace vocroz::session

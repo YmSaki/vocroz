@@ -1671,5 +1671,166 @@
   {
     "type": "invite_received",
     "invite": "vocroz://join?code=7KQ2-M9XD"
+  },
+  {
+    "type": "video_updated",
+    "video": {
+      "entity_id": "video",
+      "revision": 5,
+      "canvas": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 30
+      },
+      "program_scene_id": "scene-main",
+      "source_ids": [
+        "src-display",
+        "src-slide",
+        "src-logo"
+      ],
+      "scene_ids": [
+        "scene-main"
+      ]
+    }
+  },
+  {
+    "type": "video_updated",
+    "video": {
+      "entity_id": "video",
+      "revision": 1,
+      "canvas": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 30
+      },
+      "program_scene_id": null,
+      "source_ids": [],
+      "scene_ids": []
+    }
+  },
+  {
+    "type": "video_source_updated",
+    "source": {
+      "entity_id": "src-display",
+      "revision": 2,
+      "config": {
+        "name": "メイン画面",
+        "kind": "DISPLAY",
+        "path": "",
+        "window_executable": "",
+        "window_title": "",
+        "display_device": "\\\\.\\DISPLAY1",
+        "capture_cursor": true
+      },
+      "status": "ACTIVE"
+    }
+  },
+  {
+    "type": "video_source_updated",
+    "source": {
+      "entity_id": "src-slide",
+      "revision": 1,
+      "config": {
+        "name": "スライド",
+        "kind": "WINDOW",
+        "path": "",
+        "window_executable": "POWERPNT.EXE",
+        "window_title": "スライド ショー",
+        "display_device": "",
+        "capture_cursor": false
+      },
+      "status": "LOST"
+    }
+  },
+  {
+    "type": "video_source_updated",
+    "source": {
+      "entity_id": "src-logo",
+      "revision": 1,
+      "config": {
+        "name": "ロゴ",
+        "kind": "STILL_IMAGE",
+        "path": "images/logo.png",
+        "window_executable": "",
+        "window_title": "",
+        "display_device": "",
+        "capture_cursor": false
+      },
+      "status": "PENDING"
+    }
+  },
+  {
+    "type": "video_source_updated",
+    "source": {
+      "entity_id": "src-old",
+      "revision": 3,
+      "config": {
+        "name": "メイン画面",
+        "kind": "DISPLAY",
+        "path": "",
+        "window_executable": "",
+        "window_title": "",
+        "display_device": "\\\\.\\DISPLAY1",
+        "capture_cursor": true
+      },
+      "status": "UNSUPPORTED"
+    }
+  },
+  {
+    "type": "video_source_removed",
+    "entity_id": "src-old"
+  },
+  {
+    "type": "video_scene_updated",
+    "scene": {
+      "entity_id": "scene-main",
+      "revision": 2,
+      "config": {
+        "name": "スライドと画面",
+        "layers": [
+          {
+            "layer_id": "layer-1",
+            "source_id": "src-display",
+            "geometry": {
+              "x": 0.0,
+              "y": 0.0,
+              "width": 1.0,
+              "height": 1.0,
+              "crop_left": 0.0,
+              "crop_top": 0.0,
+              "crop_right": 0.0,
+              "crop_bottom": 0.0,
+              "opacity": 1.0
+            }
+          },
+          {
+            "layer_id": "layer-2",
+            "source_id": "src-slide",
+            "geometry": {
+              "x": 0.5,
+              "y": 0.0,
+              "width": 0.5,
+              "height": 0.5,
+              "crop_left": 0.1,
+              "crop_top": 0.0,
+              "crop_right": 0.1,
+              "crop_bottom": 0.25,
+              "opacity": 0.75
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "video_scene_removed",
+    "entity_id": "scene-old"
+  },
+  {
+    "type": "video_layer_geometry_ack",
+    "entity_id": "layer-2",
+    "seq": 12,
+    "applied_revision": 2,
+    "origin": "pv-5b1c9e02"
   }
 ]

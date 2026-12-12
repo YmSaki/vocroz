@@ -68,6 +68,21 @@ private:
     [[nodiscard]] MediaDesk::SourceLabel recording_label() const;
     /// メディアプレイヤーの流す先を確かめる関数。
     [[nodiscard]] MediaDesk::TargetCheck media_target() const;
+    // 映像の番組（docs/adr/0046-video-architecture.md）。
+    [[nodiscard]] bool is_video_source(const std::string& id) const;
+    [[nodiscard]] bool is_video_scene(const std::string& id) const;
+    CommandResult apply_video(const std::string& id, const control_protocol::AddVideoSource& body);
+    CommandResult apply_video(const std::string& id, const control_protocol::SetVideoSource& body);
+    CommandResult apply_video(const std::string& id,
+                              const control_protocol::RemoveVideoSource& body);
+    CommandResult apply_video(const std::string& id, const control_protocol::AddVideoScene& body);
+    CommandResult apply_video(const std::string& id, const control_protocol::SetVideoScene& body);
+    CommandResult apply_video(const std::string& id,
+                              const control_protocol::RemoveVideoScene& body);
+    CommandResult apply_video(const std::string& id, const control_protocol::SetProgramScene& body);
+    CommandResult apply_video(const std::string& id, const control_protocol::SetVideoCanvas& body);
+    /// 適用できたら設定を保存し、結果をそのまま返す。
+    CommandResult saved(CommandResult result);
     void handle_gain(const control_protocol::SetGain& command);
     void handle_route_gain(control_protocol::RouteLevel& level,
                            const control_protocol::SetGain& command);

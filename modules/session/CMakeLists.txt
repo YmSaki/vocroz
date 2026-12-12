@@ -30,6 +30,7 @@ add_library(vocroz_session STATIC
   src/state/connection_state_machine.cpp
   src/state/output_device_state_machine.cpp
   src/state/session_state_machine.cpp
+  src/video_desk.cpp
   src/wire/midi_message_codec.cpp
   src/wire/peer_message_codec.cpp)
 add_library(vocroz::session ALIAS vocroz_session)
@@ -37,7 +38,7 @@ target_include_directories(vocroz_session
   PUBLIC include
   PRIVATE src)
 target_link_libraries(vocroz_session
-  PUBLIC vocroz::audio_core vocroz::common vocroz::control_protocol vocroz::transport)
+  PUBLIC vocroz::audio_core vocroz::common vocroz::control_protocol vocroz::transport vocroz::video)
 vocroz_set_warnings(vocroz_session)
 
 if(VOCROZ_BUILD_TESTS)
@@ -56,6 +57,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/host_external_output_test.cpp
     tests/host_media_test.cpp
     tests/host_session_test.cpp
+    tests/host_video_test.cpp
     tests/invite_book_test.cpp
     tests/invite_code_test.cpp
     tests/gain_sequence_gate_test.cpp

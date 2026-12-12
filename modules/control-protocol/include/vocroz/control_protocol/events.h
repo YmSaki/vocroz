@@ -15,6 +15,7 @@
 
 #include "vocroz/control_protocol/entities.h"
 #include "vocroz/control_protocol/states.h"
+#include "vocroz/control_protocol/video_entities.h"
 
 namespace vocroz::control_protocol {
 
@@ -120,6 +121,37 @@ struct MediaLibraryUpdated {
     friend bool operator==(const MediaLibraryUpdated&, const MediaLibraryUpdated&) = default;
 };
 
+/// 映像全体（キャンバス、番組のシーン、ソースとシーンの一覧）が変わった（video_updated）。
+/// スナップショットの直後にも、ソースとシーンに先立って送る。
+struct VideoUpdated {
+    VideoInfo video;
+    friend bool operator==(const VideoUpdated&, const VideoUpdated&) = default;
+};
+
+/// 映像のソースが追加されたか、設定か取り込みの状態が変わった（video_source_updated）。
+struct VideoSourceUpdated {
+    VideoSource source;
+    friend bool operator==(const VideoSourceUpdated&, const VideoSourceUpdated&) = default;
+};
+
+/// 映像のソースが削除された（video_source_removed）。
+struct VideoSourceRemoved {
+    std::string entity_id;
+    friend bool operator==(const VideoSourceRemoved&, const VideoSourceRemoved&) = default;
+};
+
+/// シーンが追加されたか、名前、レイヤー、配置が変わった（video_scene_updated）。
+struct VideoSceneUpdated {
+    VideoScene scene;
+    friend bool operator==(const VideoSceneUpdated&, const VideoSceneUpdated&) = default;
+};
+
+/// シーンが削除された（video_scene_removed）。
+struct VideoSceneRemoved {
+    std::string entity_id;
+    friend bool operator==(const VideoSceneRemoved&, const VideoSceneRemoved&) = default;
+};
+
 /// 離散コマンドを適用した（ack）。
 struct Ack {
     std::string request_id;
@@ -145,6 +177,19 @@ struct GainAck {
     /// 窓はこれで自分の送った値への応答だけを受け取る。
     std::string origin;
     friend bool operator==(const GainAck&, const GainAck&) = default;
+};
+
+/// レイヤーの配置のドラッグを適用した（video_layer_geometry_ack）。同じ送り元の seq 以下の
+/// SetVideoLayerGeometry はすべて適用済み。
+struct VideoLayerGeometryAck {
+    /// レイヤーの ID。
+    std::string entity_id;
+    Sequence seq = 0;
+    /// 適用時点の、レイヤーを含むシーンの revision（ドラッグでは進まない）。
+    Revision applied_revision = 0;
+    /// 適用した SetVideoLayerGeometry の送り元。
+    std::string origin;
+    friend bool operator==(const VideoLayerGeometryAck&, const VideoLayerGeometryAck&) = default;
 };
 
 /// 1 つの entity のメーターの値。
@@ -211,6 +256,7 @@ using EngineToUiMessage =
                  ChannelRemoved, MasterUpdated, PendingUpdated, ClientUpdated, RoutingUpdated,
                  RouteLevelUpdated, ExternalOutputUpdated, PluginsUpdated, PluginCatalogPage,
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, Ack, Reject, GainAck,
-                 Meters, LinkStats, Notice, InviteReceived>;
+                 Meters, LinkStats, Notice, InviteReceived, VideoUpdated, VideoSourceUpdated,
+                 VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved, VideoLayerGeometryAck>;
 
 }  // namespace vocroz::control_protocol

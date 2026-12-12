@@ -30,6 +30,14 @@ using cp::ErrorCode;
 using cp::SessionState;
 using state::SessionEvent;
 
+// 映像の番組のコマンド（docs/adr/0046-video-architecture.md）。
+template <typename B>
+constexpr bool kIsVideoCommand =
+    std::is_same_v<B, cp::AddVideoSource> || std::is_same_v<B, cp::SetVideoSource> ||
+    std::is_same_v<B, cp::RemoveVideoSource> || std::is_same_v<B, cp::AddVideoScene> ||
+    std::is_same_v<B, cp::SetVideoScene> || std::is_same_v<B, cp::RemoveVideoScene> ||
+    std::is_same_v<B, cp::SetProgramScene> || std::is_same_v<B, cp::SetVideoCanvas>;
+
 }  // namespace
 
 HostCommandHandler::HostCommandHandler(HostContext& context) : ctx_(context) {}
@@ -45,8 +53,12 @@ void HostCommandHandler::handle_ui_message(const cp::UiToEngineMessage& message)
                 // プラグインの状態と一覧はスナップショットに入りきらないので、続けて送る。
                 ctx_.publish_plugins();
                 ctx_.publish_plugin_catalog();
+                // 映像のソースとシーンも 1 つずつのイベントにしないと入りきらないので、続けて送る。
+                ctx_.video.publish_all();
             } else if constexpr (std::is_same_v<M, cp::DiscreteCommand>) {
                 handle_discrete(m);
+            } else if constexpr (std::is_same_v<M, cp::SetVideoLayerGeometry>) {
+                ctx_.video.set_layer_geometry(m);
             } else {
                 static_assert(std::is_same_v<M, cp::SetGain>);
                 handle_gain(m);
@@ -101,7 +113,7 @@ std::optional<cp::Revision> HostCommandHandler::revision_of(const std::string& e
     if (const auto* level = ctx_.routing.find_level(entity_id)) {
         return level->revision;
     }
-    return std::nullopt;
+    return ctx_.video.revision_of(entity_id);
 }
 
 HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCommand& command) {
@@ -187,6 +199,8 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                            : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::RefreshMediaLibrary>) {
                 return id == kMediaPlayerEntityId ? ctx_.media.refresh_library() : invalid_state();
+            } else if constexpr (kIsVideoCommand<B>) {
+                return apply_video(id, body);
             } else {
                 static_assert(
                     std::is_same_v<B, cp::Join> || std::is_same_v<B, cp::Leave> ||
@@ -647,6 +661,72 @@ MediaDesk::SourceLabel HostCommandHandler::recording_label() const {
 
 MediaDesk::TargetCheck HostCommandHandler::media_target() const {
     return [this](const std::string& id) { return ctx_.is_master_or_bus(id); };
+}
+
+}  // namespace vocroz::session
+
+// --- 映像の番組（docs/adr/0046-video-architecture.md） ---
+// 番組全体への操作は "video" だけを、ソースとシーンへの操作はその種類の entity だけを対象にでき、
+// ほかの entity を指したら INVALID_STATE で拒む。
+
+namespace vocroz::session {
+
+bool HostCommandHandler::is_video_source(const std::string& id) const {
+    return ctx_.video.production().find_source(id) != nullptr;
+}
+
+bool HostCommandHandler::is_video_scene(const std::string& id) const {
+    return ctx_.video.production().find_scene(id) != nullptr;
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::AddVideoSource& body) {
+    return id == kVideoEntityId ? saved(ctx_.video.add_source(body.source_id, body.config))
+                                : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::SetVideoSource& body) {
+    return is_video_source(id) ? saved(ctx_.video.set_source(id, body.config)) : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(
+    const std::string& id, const cp::RemoveVideoSource& /*body*/) {
+    return is_video_source(id) ? saved(ctx_.video.remove_source(id)) : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::AddVideoScene& body) {
+    return id == kVideoEntityId ? saved(ctx_.video.add_scene(body.scene_id, body.config))
+                                : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::SetVideoScene& body) {
+    return is_video_scene(id) ? saved(ctx_.video.set_scene(id, body.config)) : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(
+    const std::string& id, const cp::RemoveVideoScene& /*body*/) {
+    return is_video_scene(id) ? saved(ctx_.video.remove_scene(id)) : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::SetProgramScene& body) {
+    return id == kVideoEntityId ? saved(ctx_.video.set_program_scene(body.scene_id))
+                                : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::SetVideoCanvas& body) {
+    return id == kVideoEntityId ? saved(ctx_.video.set_canvas(body.canvas)) : invalid_state();
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::saved(CommandResult result) {
+    if (result) {
+        ctx_.save_settings();
+    }
+    return result;
 }
 
 }  // namespace vocroz::session

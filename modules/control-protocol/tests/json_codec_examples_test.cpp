@@ -178,6 +178,9 @@ TEST(JsonCodecExamplesTest, EngineToUiExamplesRoundTripAndCoverEveryTypeAndName)
                     coverage.see(event.error_code);
                 } else if constexpr (std::is_same_v<T, Notice>) {
                     coverage.see(event.severity);
+                } else if constexpr (std::is_same_v<T, VideoSourceUpdated>) {
+                    coverage.see(event.source.config.kind);
+                    coverage.see(event.source.status);
                 }
             },
             decoded.value());
@@ -203,6 +206,8 @@ TEST(JsonCodecExamplesTest, EngineToUiExamplesRoundTripAndCoverEveryTypeAndName)
     EXPECT_TRUE(coverage.covers_all_up_to(BlockedPluginReason::kInvalidOutput));
     EXPECT_TRUE(coverage.covers_all_up_to(PluginInsertState::kFailed));
     EXPECT_TRUE(coverage.covers_all_up_to(PluginInsertFailure::kProcessingFailed));
+    EXPECT_TRUE(coverage.covers_all_up_to(VideoSourceKind::kDisplay));
+    EXPECT_TRUE(coverage.covers_all_up_to(VideoSourceStatus::kUnsupported));
 }
 
 }  // namespace

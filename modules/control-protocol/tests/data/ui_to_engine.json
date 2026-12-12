@@ -349,5 +349,157 @@
     "seq": 7,
     "gain_db": -6.0,
     "origin": "rt-77e2b410"
+  },
+  {
+    "type": "add_video_source",
+    "request_id": "r-60",
+    "entity_id": "video",
+    "expected_revision": 1,
+    "source_id": "src-slide",
+    "config": {
+      "name": "スライド",
+      "kind": "WINDOW",
+      "path": "",
+      "window_executable": "POWERPNT.EXE",
+      "window_title": "スライド ショー",
+      "display_device": "",
+      "capture_cursor": false
+    }
+  },
+  {
+    "type": "set_video_source",
+    "request_id": "r-61",
+    "entity_id": "src-display",
+    "expected_revision": 2,
+    "config": {
+      "name": "メイン画面",
+      "kind": "DISPLAY",
+      "path": "",
+      "window_executable": "",
+      "window_title": "",
+      "display_device": "\\\\.\\DISPLAY1",
+      "capture_cursor": true
+    }
+  },
+  {
+    "type": "set_video_source",
+    "request_id": "r-69",
+    "entity_id": "src-logo",
+    "expected_revision": 1,
+    "config": {
+      "name": "ロゴ",
+      "kind": "STILL_IMAGE",
+      "path": "images/logo.png",
+      "window_executable": "",
+      "window_title": "",
+      "display_device": "",
+      "capture_cursor": false
+    }
+  },
+  {
+    "type": "remove_video_source",
+    "request_id": "r-62",
+    "entity_id": "src-logo",
+    "expected_revision": 1
+  },
+  {
+    "type": "add_video_scene",
+    "request_id": "r-63",
+    "entity_id": "video",
+    "expected_revision": 3,
+    "scene_id": "scene-main",
+    "config": {
+      "name": "スライドと画面",
+      "layers": [
+        {
+          "layer_id": "layer-1",
+          "source_id": "src-display",
+          "geometry": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "crop_left": 0.0,
+            "crop_top": 0.0,
+            "crop_right": 0.0,
+            "crop_bottom": 0.0,
+            "opacity": 1.0
+          }
+        },
+        {
+          "layer_id": "layer-2",
+          "source_id": "src-slide",
+          "geometry": {
+            "x": 0.5,
+            "y": 0.0,
+            "width": 0.5,
+            "height": 0.5,
+            "crop_left": 0.1,
+            "crop_top": 0.0,
+            "crop_right": 0.1,
+            "crop_bottom": 0.25,
+            "opacity": 0.75
+          }
+        }
+      ]
+    }
+  },
+  {
+    "type": "set_video_scene",
+    "request_id": "r-64",
+    "entity_id": "scene-main",
+    "expected_revision": 1,
+    "config": {
+      "name": "空",
+      "layers": []
+    }
+  },
+  {
+    "type": "remove_video_scene",
+    "request_id": "r-65",
+    "entity_id": "scene-old",
+    "expected_revision": 4
+  },
+  {
+    "type": "set_program_scene",
+    "request_id": "r-66",
+    "entity_id": "video",
+    "expected_revision": 4,
+    "scene_id": "scene-main"
+  },
+  {
+    "type": "set_program_scene",
+    "request_id": "r-67",
+    "entity_id": "video",
+    "expected_revision": 5,
+    "scene_id": null
+  },
+  {
+    "type": "set_video_canvas",
+    "request_id": "r-68",
+    "entity_id": "video",
+    "expected_revision": 6,
+    "canvas": {
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+    }
+  },
+  {
+    "type": "set_video_layer_geometry",
+    "entity_id": "layer-2",
+    "seq": 12,
+    "geometry": {
+      "x": 0.5,
+      "y": 0.0,
+      "width": 0.5,
+      "height": 0.5,
+      "crop_left": 0.1,
+      "crop_top": 0.0,
+      "crop_right": 0.1,
+      "crop_bottom": 0.25,
+      "opacity": 0.75
+    },
+    "origin": "pv-5b1c9e02"
   }
 ]

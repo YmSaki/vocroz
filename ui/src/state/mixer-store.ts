@@ -84,6 +84,13 @@ export class MixerStore extends Store<MixerState> {
       case "link_stats":
       case "notice":
       case "invite_received":
+      // 映像の状態は映像の画面ができるまで保持しない（docs/adr/0046-video-architecture.md）。
+      case "video_updated":
+      case "video_source_updated":
+      case "video_source_removed":
+      case "video_scene_updated":
+      case "video_scene_removed":
+      case "video_layer_geometry_ack":
         return;
     }
   }

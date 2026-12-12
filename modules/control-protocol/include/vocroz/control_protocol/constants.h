@@ -101,6 +101,11 @@ inline constexpr std::size_t kMaxMediaPathBytes = 240;
 /// kMaxMessageBytes に収まる数にする（docs/adr/0043-recording-and-media-player.md）。
 inline constexpr std::size_t kMaxMediaFiles = 128;
 
+/// 映像のレイヤーの位置と大きさ（キャンバスの相対値）として読む値の範囲。メッセージとして読める
+/// 有限の値かだけを確かめる粗い範囲で、レイヤーの配置の規則（どこまではみ出せるか、どこまで
+/// 拡大できるか）は video のドメインが判断する（docs/adr/0046-video-architecture.md）。
+inline constexpr double kMaxVideoLayerCoordinate = 16.0;
+
 /// revision とシーケンス番号の最大値。UI（JavaScript）の数値で正確に表せる最大の整数（2^53 - 1）。
 inline constexpr std::uint64_t kMaxCounter = (std::uint64_t{1} << 53) - 1;
 

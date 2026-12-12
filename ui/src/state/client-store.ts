@@ -40,6 +40,12 @@ export class ClientStore extends Store<ClientViewState> {
       case "link_stats":
       case "notice":
       case "invite_received":
+      case "video_updated":
+      case "video_source_updated":
+      case "video_source_removed":
+      case "video_scene_updated":
+      case "video_scene_removed":
+      case "video_layer_geometry_ack":
         return;
     }
   }

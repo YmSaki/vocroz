@@ -15,6 +15,7 @@
 #include <variant>
 
 #include "vocroz/control_protocol/entities.h"
+#include "vocroz/control_protocol/video_entities.h"
 
 namespace vocroz::control_protocol {
 
@@ -258,6 +259,66 @@ struct RefreshMediaLibrary {
     friend bool operator==(const RefreshMediaLibrary&, const RefreshMediaLibrary&) = default;
 };
 
+/// 映像のソースを足す（親機）。対象は "video"。ソースは PENDING から始まり、映像のプロセスが
+/// 対象を探す（docs/adr/0046-video-architecture.md）。ID が使われている、規則に合わない、上限を
+/// 超える、のどれかなら INVALID_STATE で拒否する。
+struct AddVideoSource {
+    /// UI が振る ID（"src-" で始まる）。
+    std::string source_id;
+    VideoSourceConfig config;
+    friend bool operator==(const AddVideoSource&, const AddVideoSource&) = default;
+};
+
+/// 映像のソースの名前と対象を置き換える（親機）。対象はソース。対象を選び直したら PENDING に戻り、
+/// LOST から抜けられる。規則に合わなければ INVALID_STATE で拒否する。
+struct SetVideoSource {
+    VideoSourceConfig config;
+    friend bool operator==(const SetVideoSource&, const SetVideoSource&) = default;
+};
+
+/// 映像のソースを削除する（親機）。対象はソース。そのソースを描くレイヤーはすべてのシーンから
+/// 取り除く。
+struct RemoveVideoSource {
+    friend bool operator==(const RemoveVideoSource&, const RemoveVideoSource&) = default;
+};
+
+/// シーンを足す（親機）。対象は "video"。足しただけでは番組に出ない。
+struct AddVideoScene {
+    /// UI が振る ID（"scene-" で始まる）。
+    std::string scene_id;
+    VideoSceneConfig config;
+    friend bool operator==(const AddVideoScene&, const AddVideoScene&) = default;
+};
+
+/// シーンの名前とレイヤー（追加、削除、Z-order、配置）を丸ごと置き換える（親機）。対象はシーン。
+/// 番組に出ていないシーンの編集がステージングにあたり、番組に出ているシーンの編集はそのまま番組に
+/// 出る。規則に合わなければ INVALID_STATE で拒否する。
+struct SetVideoScene {
+    VideoSceneConfig config;
+    friend bool operator==(const SetVideoScene&, const SetVideoScene&) = default;
+};
+
+/// シーンを削除する（親機）。対象はシーン。番組に出ているシーンは INVALID_STATE で拒否する
+/// （先に別のシーンへ切り替える）。
+struct RemoveVideoScene {
+    friend bool operator==(const RemoveVideoScene&, const RemoveVideoScene&) = default;
+};
+
+/// 番組に出すシーンを切り替える（親機）。対象は "video"。ルーティングの適用にあたる操作で、
+/// 編集の済んだシーンを一度に番組へ出す。シーンがなければ NOT_FOUND で拒否する。
+struct SetProgramScene {
+    /// シーンの ID。null は黒い画面。
+    std::optional<std::string> scene_id;
+    friend bool operator==(const SetProgramScene&, const SetProgramScene&) = default;
+};
+
+/// 合成の大きさとフレームレートを変える（親機）。対象は "video"。選べない組み合わせは
+/// INVALID_STATE で拒否する。
+struct SetVideoCanvas {
+    VideoCanvas canvas;
+    friend bool operator==(const SetVideoCanvas&, const SetVideoCanvas&) = default;
+};
+
 /// 離散コマンドの種類ごとの本体。
 using DiscreteCommandBody = std::variant<
     CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant, RejectParticipant,
@@ -265,7 +326,9 @@ using DiscreteCommandBody = std::variant<
     SetRouteMute, SelectOutput, SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
     SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning, TestExternalOutput,
     RescanPlugins, OpenPluginEditor, SetRecorderConfig, SetRecording, LoadMedia, SetMediaTransport,
-    SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite>;
+    SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
+    RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
+    SetVideoCanvas>;
 
 /// 離散コマンド。
 struct DiscreteCommand {
@@ -297,12 +360,28 @@ struct SetGain {
     friend bool operator==(const SetGain&, const SetGain&) = default;
 };
 
+/// レイヤーの配置のドラッグ（親機）。SetGain と同じく、送り元の UI と entity ごとのシーケンス番号で
+/// 後勝ちにし、revision を進めない（ドラッグ中にシーンの離散の編集を REVISION_CONFLICT で弾かない
+/// ため。docs/adr/0046-video-architecture.md）。エンジンは VideoLayerGeometryAck を返す。
+/// レイヤーがないか、配置が規則に合わなければ何も返さずに捨てる。
+struct SetVideoLayerGeometry {
+    /// レイヤーの ID（"layer-" で始まる）。
+    std::string entity_id;
+    /// 送り元の UI の entity ごとのシーケンス番号。
+    Sequence seq = 0;
+    VideoLayerGeometry geometry;
+    /// 送り元の UI のインスタンスの ID（SetGain の origin と同じ）。
+    std::string origin;
+
+    friend bool operator==(const SetVideoLayerGeometry&, const SetVideoLayerGeometry&) = default;
+};
+
 /// UI が接続したことを知らせる。エンジンはそのモードのスナップショットを返す。
 struct Hello {
     friend bool operator==(const Hello&, const Hello&) = default;
 };
 
 /// UI からエンジンへのメッセージ。
-using UiToEngineMessage = std::variant<Hello, DiscreteCommand, SetGain>;
+using UiToEngineMessage = std::variant<Hello, DiscreteCommand, SetGain, SetVideoLayerGeometry>;
 
 }  // namespace vocroz::control_protocol
