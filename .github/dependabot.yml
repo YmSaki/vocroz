@@ -23,3 +23,7 @@ updates:
     schedule:
       interval: monthly
     labels: ["type: build", "area: ui"]
+    ignore:
+      # Preact 11 は型と動作の破壊的変更があり、移行を #226 で別に進める。移行が終わったら外す。
+      - dependency-name: preact
+        update-types: ["version-update:semver-major"]

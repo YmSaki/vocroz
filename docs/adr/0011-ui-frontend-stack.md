@@ -51,3 +51,12 @@
 - CI に UI のジョブ（`npm ci`、型検査、テスト、ビルド）を追加する。
 - AGENTS.md の 4.2（外部ライブラリの使用範囲）、4.5（UI 内の依存）、5.1（配置表）に、UI の共通部分とフェイクエンジンの置き場所を追記する。
 - `modules/webui` は、イベント ID `vocroz.to_engine`（UI からネイティブ側）と `vocroz.from_engine`（ネイティブ側から UI）で JSON の文字列を中継し、初期化データで `mode`、`lang`、`join` を渡す。
+
+## 追記: Vite 8 と Vitest 5 への更新（Issue #225、2026-12-12）
+
+ビルドを Vite 8、単体テストを Vitest 5 と jsdom 31 に上げた。Preact は 10 系のままにし、11 系への移行は Issue #226 で扱う。
+
+- Vite 8 は変換を esbuild から Oxc に替え、`esbuild` の設定を非推奨にした。JSX を Preact に変換する設定は `oxc.jsx`（`runtime: "automatic"`、`importSource: "preact"`）に移した。Babel のプラグインに依存しない方針は変わらない。
+- Vitest は Vite の設定の型を拡張するので、Vite と Vitest のメジャーは同時に上げる（Vite だけを上げると `test` の設定が型検査で通らない）。
+- jsdom 31 と Vitest 5 は Node.js 22.22.2 以上（22 系）を要る。CI は 22 系の最新を使う。
+- バンドラーが Rolldown に替わり、JavaScript の成果物の中身は変わる。index.html はファイル名のハッシュを除いて Vite 7 のときと同じで、CSP の meta も同じ位置に入る。成果物は外部ファイルの読み込みだけで動き、インラインのスクリプトとスタイル、eval を含まない。
