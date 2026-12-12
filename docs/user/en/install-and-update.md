@@ -12,12 +12,12 @@ Use the same installer on the host PC and on each performer's PC.
 
 ## Installing
 
-The installer screens are currently in Japanese. The labels below show the Japanese text with a translation.
+The installer shows its screens and Start menu names in Japanese when the Windows display language is Japanese, and in English otherwise. The labels below are the English ones.
 
 1. Get the installer `VOCROZ-Setup-<version>.exe` (it will be distributed from GitHub Releases once it is ready).
-2. Open the installer and press "インストール(I)" (Install).
-   - To change the install folder, first press "オプション(O)" (Options) and choose "インストール先:" (Install location).
-3. When "インストールが完了しました" (Installation complete) appears, you are done. "起動(L)" (Launch) starts the host.
+2. Open the installer and press "Install".
+   - To change the install folder, first press "Options" and choose "Install location:".
+3. When "Installation Successfully Completed" appears, you are done. "Launch" starts the host.
 
 VOCROZ installs for the current user only and does not need administrator rights.
 If the WebView2 Runtime is missing, the installer installs it automatically.
@@ -26,8 +26,8 @@ The installer adds two entries to the Start menu.
 
 | Start menu | Starts |
 | --- | --- |
-| VOCROZ（親機） | The host screen (mixer) for the operator |
-| VOCROZ（子機） | The client screen for performers |
+| VOCROZ (host) | The host screen (mixer) for the operator |
+| VOCROZ (performer) | The client screen for performers |
 
 Performers can also start the client by opening the invite URL from the host ([Joining as a performer](performer.md)).
 
@@ -52,9 +52,19 @@ When a new version is found, the notification "Version {version} is available. I
 
 In Windows Settings, open Apps > Installed apps, choose VOCROZ, and uninstall it.
 
-- By default, settings and logs are kept. If you install again, the same settings are used.
-- To remove everything, check "すべてのアプリデータ（設定、ログ、キャッシュ）も削除する(D)" (Also delete all app data: settings, logs, cache) and press "削除する(U)" (Remove). Deleted data cannot be restored.
-- In both cases, a recording folder you chose yourself and the WebView2 Runtime shared with other apps are not deleted.
+1. On the "Modify Setup" screen, press "Uninstall".
+2. Choose what to keep and press "Next".
+   - By default, settings and logs are kept. If you install again, the same settings are used.
+   - To remove everything, check "Also delete all app data (settings, logs and cache)". Deleted data cannot be restored.
+3. On the "Confirm Uninstall" screen, check what will be removed and press "Uninstall". To change your choice, press "Back".
+
+In both cases, a recording folder you chose yourself and the WebView2 Runtime shared with other apps are not deleted.
+
+If a host session is active when you uninstall, you are asked to confirm with "A VOCROZ session is active."
+
+- "OK" closes VOCROZ and then removes it. Audio input, output and connections with participants stop.
+- "Cancel" stops without removing anything (pressing Enter chooses Cancel). The installer shows "Uninstall Failed", but VOCROZ keeps running.
+- An uninstall without screens (`/quiet`, `/passive`) cannot ask, so it does not remove VOCROZ while a session is active. End the session first.
 
 ## Where data is stored
 
