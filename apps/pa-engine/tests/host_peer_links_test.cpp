@@ -98,6 +98,9 @@ public:
 // session への通知を記録する。
 class RecordingEvents final : public PeerEventSink {
 public:
+    void on_peer_connected(session::PeerHandle peer) override {
+        connected.push_back(peer);
+    }
     void on_peer_message(session::PeerHandle peer, std::span<const std::uint8_t> message) override {
         messages.push_back({peer, {message.begin(), message.end()}});
     }
@@ -129,6 +132,7 @@ public:
         cp::SignalState state;
     };
     std::vector<std::string> log;
+    std::vector<session::PeerHandle> connected;
     std::vector<Message> messages;
     std::vector<Signal> signals;
 };
@@ -610,6 +614,17 @@ TEST_F(HostPeerLinksTest, NewHandshakeFromSameAddressClosesUnadmittedConnection)
     connect(*second);
     EXPECT_EQ(events_.log, (std::vector<std::string>{"closed:" + std::to_string(first_peer)}));
     EXPECT_EQ(links_.peer_count(), 1U);
+}
+
+// session が申請までの期限と未申請の接続の数を数えられるよう、新しい接続ごとに 1 回だけ知らせる。
+// 送り直された同じ 1 つ目のメッセージは新しい接続ではないので知らせない。
+TEST_F(HostPeerLinksTest, ReportsEachNewConnectionOnce) {
+    auto first = make_client();
+    const auto first_peer = connect(*first, port_of(0));
+    deliver(port_of(0), first->initiation);
+    auto second = make_client();
+    const auto second_peer = connect(*second, port_of(1));
+    EXPECT_EQ(events_.connected, (std::vector<session::PeerHandle>{first_peer, second_peer}));
 }
 
 TEST_F(HostPeerLinksTest, RejectsNewHandshakeWhenConnectionsAreFull) {

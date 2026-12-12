@@ -26,6 +26,7 @@ add_library(vocroz_session STATIC
   src/routing_book.cpp
   src/routing_delay.cpp
   src/routing_validator.cpp
+  src/unrequested_peer_book.cpp
   src/state/client_state_machine.cpp
   src/state/connection_state_machine.cpp
   src/state/output_device_state_machine.cpp
@@ -73,7 +74,8 @@ if(VOCROZ_BUILD_TESTS)
     tests/routing_book_test.cpp
     tests/routing_validator_test.cpp
     tests/session_state_machine_test.cpp
-    tests/text_utils_test.cpp)
+    tests/text_utils_test.cpp
+    tests/unrequested_peer_book_test.cpp)
   # 単体テストは src/ の内部の型（状態機械、制御メッセージの形式）も直接確かめる。
   target_include_directories(session_tests PRIVATE src)
   target_link_libraries(session_tests PRIVATE

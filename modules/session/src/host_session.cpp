@@ -200,6 +200,7 @@ public:
             }
         }
         ctx.media.tick();
+        peers.tick();
     }
 
     HostContext ctx;
@@ -234,6 +235,10 @@ void HostSession::on_invite_registered(
     const InviteToken& token,
     const common::Result<RegisteredInvite, control_protocol::ErrorCode>& result) {
     impl_->on_invite_registered(token, result);
+}
+
+void HostSession::on_peer_connected(PeerHandle peer) {
+    impl_->peers.on_peer_connected(peer);
 }
 
 void HostSession::on_peer_message(PeerHandle peer, std::span<const std::uint8_t> message) {

@@ -32,6 +32,10 @@ namespace cp = control_protocol;
 // 招待と再接続の猶予の判定の遅れを小さくする。
 constexpr std::chrono::milliseconds kSessionTickInterval{100};
 
+// 同時に保つ接続の上限。pa-engine の kMaxPeerConnections と同じ値にして、申請をしない接続で
+// 枠を埋める攻撃を製品と同じ条件で再現する。
+constexpr std::size_t kMaxPeerConnections = 64;
+
 transport::StaticKeyPair generate_keys() {
     auto keys = transport::StaticKeyPair::generate();
     if (!keys) {
@@ -370,6 +374,12 @@ void SimulatedHost::accept_handshake(const netsim::NodeAddress& from,
         network_.send(address_, from, existing->response);
         return;
     }
+    // pa-engine と同じく、上限で断るのは置き換える承認前の接続がないときだけにする。
+    const bool replaces_unadmitted = existing != nullptr && existing->routes.empty();
+    if (peer_count() >= kMaxPeerConnections && !replaces_unadmitted) {
+        ++refused_handshakes_;
+        return;
+    }
     auto responder = transport::NoiseIkHandshake::create_responder(keys_);
     if (!responder) {
         return;
@@ -404,6 +414,7 @@ void SimulatedHost::accept_handshake(const netsim::NodeAddress& from,
     peers_.emplace(handle, std::make_unique<Peer>(*this, handle, from, std::move(secure).value(),
                                                   datagram, response));
     network_.send(address_, from, response);
+    defer([this, handle] { session_->on_peer_connected(handle); });
 }
 
 SimulatedHost::Peer* SimulatedHost::find(session::PeerHandle handle) {

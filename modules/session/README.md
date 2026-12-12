@@ -69,7 +69,7 @@
 
 `HostSession` と `ClientSession` のメンバー関数は、すべてコントロールスレッドから呼びます。オーディオスレッドからは呼びません。
 ネットワーク受信スレッド、デバイス、ランデブーサーバーとの通信の結果は、コンポジションルートがコントロールスレッドへ移してから渡します。
-`tick()` は 100 ms〜1 s の間隔で呼び、招待の期限と再接続の猶予（120 秒）を進めます。
+`tick()` は 100 ms〜1 s の間隔で呼び、招待の期限、再接続の猶予（120 秒）、申請までの期限（10 秒）を進めます。
 `PeerMidiInbox` だけは例外で、打鍵の遅れを増やさないよう、`on_midi_message()` を MIDI レーンを取り出したスレッドから session の通知を待たずに直接呼びます（内部はミューテックスで守り、オーディオスレッドへはキューで渡す）。`pa-engine` では信頼制御層がコントロールスレッドにあるので、コントロールスレッドから呼びます（`docs/adr/0028-engine-assembly.md`）。
 
 ## 組み立ての例（親機）
@@ -79,6 +79,10 @@
 if (auto message = control_protocol::decode_ui_to_engine(text)) {
     host_session_.handle_ui_message(message.value());
 }
+// 鍵交換が成り立った新しい接続は、すぐに知らせる。申請のないまま期限が過ぎた接続と、
+// 申請のない接続の上限（16）を超えた古い接続は、session が PeerLink::close() で閉じる
+// （docs/adr/0055-unrequested-peer-limits.md）。
+host_session_.on_peer_connected(peer);
 // 子機の制御メッセージは、信頼制御層から取り出した本文をそのまま渡す（検証は session が行う）。
 host_session_.on_peer_message(peer, body);
 ```

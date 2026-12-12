@@ -29,6 +29,26 @@ using state::ConnectionEvent;
 
 HostPeerHandler::HostPeerHandler(HostContext& context) : ctx_(context) {}
 
+void HostPeerHandler::on_peer_connected(PeerHandle peer) {
+    // 申請のない接続が枠を占め続けないよう、期限と数の上限を掛ける
+    // （docs/adr/0055-unrequested-peer-limits.md）。
+    if (const auto evicted = unrequested_.on_connected(peer, ctx_.ports.clock.now())) {
+        ctx_.log(common::LogLevel::kWarning,
+                 "申請のない接続が上限を超えたため、いちばん古い接続を閉じました");
+        ctx_.ports.peers.close(*evicted);
+    }
+}
+
+void HostPeerHandler::tick() {
+    const auto expired = unrequested_.take_expired(ctx_.ports.clock.now());
+    for (const PeerHandle peer : expired) {
+        ctx_.ports.peers.close(peer);
+    }
+    if (!expired.empty()) {
+        ctx_.log(common::LogLevel::kWarning, "期限までに申請のなかった接続を閉じました");
+    }
+}
+
 void HostPeerHandler::on_peer_message(PeerHandle peer, std::span<const std::uint8_t> bytes) {
     auto decoded = wire::decode_client_to_host(bytes);
     if (!decoded) {
@@ -40,8 +60,11 @@ void HostPeerHandler::on_peer_message(PeerHandle peer, std::span<const std::uint
         [this, peer](const auto& m) {
             using M = std::decay_t<decltype(m)>;
             if constexpr (std::is_same_v<M, wire::JoinRequest>) {
+                // 申請の後は、承認待ちの上限と承認の判断（または拒否による切断）に任せる。
+                unrequested_.forget(peer);
                 handle_join_request(peer, m);
             } else if constexpr (std::is_same_v<M, wire::ReconnectRequest>) {
+                unrequested_.forget(peer);
                 handle_reconnect(peer, m.reconnect_token);
             } else if constexpr (std::is_same_v<M, wire::SendMuteReport>) {
                 handle_send_mute(peer, m);
@@ -72,6 +95,7 @@ void HostPeerHandler::on_peer_path_failed(PeerHandle peer) {
 }
 
 void HostPeerHandler::on_peer_timeout(PeerHandle peer) {
+    unrequested_.forget(peer);
     if (const auto* pending = ctx_.registry.find_pending_by_peer(peer)) {
         // 承認待ちのまま回線が切れた。ストリップはまだないので、申請ごと取り下げる。
         ctx_.registry.remove_pending(pending->entry.entity_id);
@@ -98,6 +122,7 @@ void HostPeerHandler::on_peer_resumed(PeerHandle peer) {
 }
 
 void HostPeerHandler::on_peer_closed(PeerHandle peer) {
+    unrequested_.forget(peer);
     if (const auto* pending = ctx_.registry.find_pending_by_peer(peer)) {
         ctx_.registry.remove_pending(pending->entry.entity_id);
         ctx_.publish_pending();

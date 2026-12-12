@@ -107,6 +107,7 @@ EnsembleSimulation::EnsembleSimulation(EnsembleConfig config)
 EnsembleSimulation::~EnsembleSimulation() {
     // 子機を親機より先に壊す（どちらもネットワークから外れるだけなので順序の制約はないが、
     // 生成の逆順にそろえる）。
+    idle_peers_.clear();
     clients_.clear();
     host_.reset();
 }
@@ -138,6 +139,9 @@ void EnsembleSimulation::run(std::uint64_t samples, const Source& source, const 
         host_->step();
         for (auto& client : clients_) {
             client->step();
+        }
+        for (auto& peer : idle_peers_) {
+            peer->step();
         }
         serve_rendezvous();
         if (t % config_.block == 0) {
@@ -173,6 +177,14 @@ common::Result<cp::Revision, cp::ErrorCode> EnsembleSimulation::client_command(
         cp::DiscreteCommand{request_id, snapshot.entity_id, snapshot.revision, std::move(body)});
     serve_rendezvous();
     return find_reply(client.ui(), request_id);
+}
+
+IdlePeer& EnsembleSimulation::add_idle_peer(const netsim::NodeAddress& address) {
+    network_.set_fault_profile(address, kHostAddress, config_.link);
+    network_.set_fault_profile(kHostAddress, address, config_.link);
+    idle_peers_.push_back(
+        std::make_unique<IdlePeer>(clock_, network_, address, kHostAddress, host_->public_key()));
+    return *idle_peers_.back();
 }
 
 void EnsembleSimulation::disconnect(std::size_t index) {

@@ -128,6 +128,13 @@ public:
         const InviteToken& token,
         const common::Result<RegisteredInvite, control_protocol::ErrorCode>& result);
 
+    /// 子機との鍵交換が成り立ち、新しい接続ができた。参加の申請も再接続の申請も届かないまま
+    /// 期限（10 秒）が過ぎた接続は tick() で閉じる。申請の届いていない接続が上限（16）を超えたら、
+    /// いちばん古いものをすぐに閉じる。どちらも PeerLink::close() で閉じ、承認待ちと参加者には
+    /// 影響しない（docs/adr/0055-unrequested-peer-limits.md）。
+    /// @param peer 新しい接続
+    void on_peer_connected(PeerHandle peer);
+
     /// 子機から制御メッセージが届いた。形式が不正か、子機から親機への種別でなければ捨てる。
     /// 子機は自分の状態の通知しか送れず、Master や他のチャンネルを操作する手段はない。
     /// @param peer    届いた接続
@@ -221,7 +228,7 @@ public:
     /// READY と ACTIVE のときだけ効く。
     void revoke_invite();
 
-    /// 時刻で決まる処理（招待の期限、再接続の猶予）を進め、処理中に失敗したプラグインを拾う。
+    /// 時刻で決まる処理（招待の期限、再接続の猶予、申請までの期限）を進め、処理中に失敗したプラグインを拾う。
     /// 100 ms〜1 s の間隔で呼ぶ。
     void tick();
 

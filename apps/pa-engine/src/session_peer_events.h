@@ -20,6 +20,7 @@ public:
         session_ = session;
     }
 
+    void on_peer_connected(session::PeerHandle peer) override;
     void on_peer_message(session::PeerHandle peer, std::span<const std::uint8_t> message) override;
     void on_peer_established(session::PeerHandle peer) override;
     void on_peer_path_failed(session::PeerHandle peer) override;
