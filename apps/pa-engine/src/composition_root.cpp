@@ -24,12 +24,12 @@
 #include "vocroz/plugin_host/factories.h"
 #endif
 #include "vocroz/session/entity_ids.h"
+#include "vocroz/session/static_key_loader.h"
 #include "vocroz/update/session_lock.h"
 #include "vocroz/video/audio_feed_writer.h"
 
 #include "engine_config.h"
 #include "engine_constants.h"
-#include "host_key_loader.h"
 #include "stderr_logger.h"
 #include "utf8_path.h"
 #include "video_recording_files.h"
@@ -250,7 +250,7 @@ std::optional<int> CompositionRoot::start() {
     }
     settings_ = persistence::make_json_settings_store(data_dir_, *logger_);
     secrets_ = persistence::make_dpapi_secret_store(data_dir_);
-    auto keys = load_host_keys(*secrets_, *logger_);
+    auto keys = session::load_static_keys(*secrets_, session::StaticKeyOwner::kHost, *logger_);
     if (!keys) {
         logger_->log(common::LogLevel::kError, "親機の鍵を用意できません");
         return kExitFatal;

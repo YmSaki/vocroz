@@ -10,6 +10,7 @@
 - 承認と拒否、再接続トークンによる同じストリップへの復帰、全員 `LOST` での `READY` への復帰
 - 子機の入力（ストリーム）の申告と、入力ごとのストリップの対応（1 台の子機は最大 4 本のストリップになる。`docs/adr/0035-client-input-expansion.md`）
 - 参加者とチャンネルストリップの状態、コマンドの適用（revision の競合の拒否、重複した `request_id` の無視）と認可
+- 親機と子機の Noise の静的鍵: 保存した鍵の読み込み、ない・壊れているときの作り直しと保存、読み込みの I/O の失敗ではこの起動だけの鍵（`load_static_keys()`）
 - 初期ミュート、出力デバイスの抜去時の Master の `SAFETY` ミュート、子機の「入力なし」の検知
 - 子機と親機の間の制御メッセージのエンコードとデコード（信頼境界、`src/wire/`）
 - ルーティングのステージング、検証（参照、組み合わせ、値の範囲、ループ）、ループの承認、適用と、バスとセンドのミュートとフェーダー（`src/routing_book`、`src/routing_validator`）
@@ -50,6 +51,7 @@
 | `vocroz/session/ports/host_link.h` | `HostLink`、`HostEndpoint`（子機から親機への接続の操作。返送のミュートの受信側への反映と、MIDI レーンでの MIDI の送信を含む） |
 | `vocroz/session/ports/capture_control.h` | `CaptureControl`（子機のキャプチャと送信への反映） |
 | `vocroz/session/ports/rendezvous_client.h` | `RendezvousClient`（招待の登録、解決、失効） |
+| `vocroz/session/static_key_loader.h` | `load_static_keys()`、`StaticKeyOwner`（親機と子機の Noise の静的鍵の読み込みと、ない・壊れているときの作り直しと保存。`docs/adr/0027-persistence.md`） |
 | `vocroz/session/ports/secret_store.h` | `SecretStore`、`SecretSlot`、`SecretError`（親機と子機の静的秘密鍵と、SRTP 外部出力の鍵の保存。`persistence` が DPAPI で実装する） |
 | `vocroz/session/ports/settings_store.h` | `SettingsStore`（設定の読み込みと保存） |
 | `vocroz/session/ports/secure_random.h` | `SecureRandom`（トークンの生成） |

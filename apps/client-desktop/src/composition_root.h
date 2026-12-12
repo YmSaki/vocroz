@@ -28,6 +28,7 @@
 #include "vocroz/network/ports/udp_endpoint.h"
 #include "vocroz/network/receive_router.h"
 #include "vocroz/session/ports/rendezvous_client.h"
+#include "vocroz/session/ports/secret_store.h"
 #include "vocroz/session/ports/settings_store.h"
 #include "vocroz/transport/crypto_random_source.h"
 #include "vocroz/transport/playout_stream.h"
@@ -85,6 +86,7 @@ private:
     common::SteadyClock clock_;
     transport::CryptoRandomSource random_;
     std::unique_ptr<session::SettingsStore> settings_;
+    std::unique_ptr<session::SecretStore> secrets_;
     std::unique_ptr<audio_core::AudioDeviceCatalog> devices_;
     std::unique_ptr<audio_core::MidiDeviceCatalog> midi_devices_;
     win::WasapiInputDeviceOpener inputs_;

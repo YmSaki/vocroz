@@ -25,7 +25,6 @@ add_library(pa_engine_core STATIC
   src/external_output_driver.cpp
   src/external_stream_worker.cpp
   src/filesystem_media_library.cpp
-  src/host_key_loader.cpp
   src/host_peer_links.cpp
   src/host_port_mapping.cpp
   src/host_rendezvous_driver.cpp
@@ -113,7 +112,6 @@ if(VOCROZ_BUILD_TESTS)
     tests/engine_recorder_test.cpp
     tests/external_output_driver_test.cpp
     tests/filesystem_media_library_test.cpp
-    tests/host_key_loader_test.cpp
     tests/host_peer_links_test.cpp
     tests/host_port_mapping_test.cpp
     tests/host_rendezvous_driver_test.cpp

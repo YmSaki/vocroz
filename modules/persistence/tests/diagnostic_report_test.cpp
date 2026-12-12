@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // write_diagnostic_report() のテスト。表示名とセッション名を値ごと伏せ、ログの秘密情報を伏せ、
-// 壊れた設定やログがなくてもレポートを書けることを確かめる。
+// 保存した静的鍵を入れず、壊れた設定やログがなくてもレポートを書けることを確かめる。
 
 #include "vocroz/persistence/diagnostic_report.h"
 
+#include <array>
 #include <chrono>
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <string_view>
 
 #include <gtest/gtest.h>
 
+#include "fakes/fake_data_protector.h"
 #include "fakes/fake_logger.h"
 #include "json_settings_store.h"
+#include "persistence_constants.h"
+#include "secret_file_store.h"
 #include "support/temp_directory.h"
 
 namespace vocroz::persistence {
@@ -103,6 +110,38 @@ TEST_F(DiagnosticReportTest, IncludesMaskedLogsOldestFirst) {
     EXPECT_FALSE(contains(report, "198.51.100.4"));
     EXPECT_FALSE(contains(report, "ABCDE-12345"));
     EXPECT_FALSE(contains(report, "not a log"));
+}
+
+TEST_F(DiagnosticReportTest, ExcludesSavedStaticKeys) {
+    // 印字できる値にして、生のバイト列のままでもレポートに入ったら見つけられるようにする。
+    std::array<std::uint8_t, 32> key{};
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        key[i] = static_cast<std::uint8_t>('A' + i);
+    }
+    SecretFileStore secrets{dir_.path() / kSecretsDirectoryName,
+                            std::make_unique<FakeDataProtector>()};
+    ASSERT_TRUE(secrets.save(session::SecretSlot::kClientStaticKey, key));
+    ASSERT_TRUE(secrets.save(session::SecretSlot::kHostStaticKey, key));
+    std::string hex;
+    for (const auto byte : key) {
+        constexpr std::string_view kDigits = "0123456789abcdef";
+        hex.push_back(kDigits[byte >> 4]);
+        hex.push_back(kDigits[byte & 0x0F]);
+    }
+    // 書く側の規則を破って鍵がログに出てしまっても、レポートでは伏せる（多層防御）。
+    std::filesystem::create_directories(dir_.path() / "logs");
+    write_text(dir_.path() / "logs" / "remote-pa.log", "client key " + hex + "\n");
+
+    const auto report = write_report();
+    EXPECT_FALSE(contains(report, hex));
+    EXPECT_FALSE(contains(report, std::string(key.begin(), key.end())));
+    // 暗号化して保存したファイルの中身も入れない。
+    std::string sealed;
+    for (const auto byte : key) {
+        sealed.push_back(static_cast<char>(~byte));
+    }
+    EXPECT_FALSE(contains(report, sealed));
+    EXPECT_FALSE(contains(report, "static-key"));
 }
 
 TEST_F(DiagnosticReportTest, WritesReportWithoutLogs) {

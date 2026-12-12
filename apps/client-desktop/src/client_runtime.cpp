@@ -11,13 +11,15 @@
 
 #include "vocroz/audio_core/gain.h"
 #include "vocroz/control_protocol/events.h"
+#include "vocroz/session/static_key_loader.h"
 
 namespace vocroz::client {
 namespace cp = control_protocol;
 
 common::Result<std::unique_ptr<ClientRuntime>, ClientStartError> ClientRuntime::create(
     Ports ports, const Config& config) {
-    auto keys = transport::StaticKeyPair::generate();
+    auto keys =
+        session::load_static_keys(ports.secrets, session::StaticKeyOwner::kClient, ports.logger);
     if (!keys) {
         return common::make_unexpected(ClientStartError::kKeyGenerationFailed);
     }
