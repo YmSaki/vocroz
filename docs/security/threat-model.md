@@ -169,7 +169,7 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 
 | 分類 | 攻撃経路 | 今ある対策 | 欠けている対策 |
 | --- | --- | --- | --- |
-| T | A9 が依存ライブラリに悪意のあるコードを混ぜる、既知の脆弱性を持つ版を使い続ける | C++ のライブラリは URL とハッシュかコミットで固定する（`cmake/<ライブラリ名>.cmake`、ADR-0010）。Dependabot が GitHub Actions、Go（`infra/rendezvous`、`tools/release`）、npm（`ui/`）を毎月確かめる（`.github/dependabot.yml`） | C++ のライブラリの既知の脆弱性の確認（#190） |
+| T | A9 が依存ライブラリに悪意のあるコードを混ぜる、既知の脆弱性を持つ版を使い続ける | C++ のライブラリは URL とハッシュかコミットで固定する（`cmake/<ライブラリ名>.cmake`、ADR-0010）。Dependabot が GitHub Actions、Go（`infra/rendezvous`、`tools/release`）、npm（`ui/`）を毎月確かめる（`.github/dependabot.yml`）。C++ のライブラリは、`cmake/*.cmake` で固定したコミットを毎月 OSV の記録と照らし、該当があれば Issue を作る（`.github/workflows/cpp-deps-audit.yml`、`.github/scripts/cpp_deps_osv.py`） | |
 | T、E | A9 が GitHub Actions のタグを付け替える | すべてのアクションをコミットの SHA で固定し、タグ名をコメントに残す。Dependabot が SHA とコメントをそろえて更新する（`.github/workflows/*.yml`、`.github/dependabot.yml`）。CI の `GITHUB_TOKEN` は `contents: read`（`ci.yml`）。`claude.yml` の `GITHUB_TOKEN` は書き込みの権限を持たず（書き込みは Claude GitHub App のトークンで行う）、権限ごとに理由を書く。各ジョブに `timeout-minutes` を付ける | |
 | E | 第三者が `@claude` で CI の費用や権限を使う | オーナーと共同作業者のコメントだけに反応する（`.github/workflows/claude.yml`） | |
 
@@ -179,6 +179,5 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 | --- | --- | --- |
 | #186 | 更新の署名鍵の切り替え | 3.8 |
 | #189 | 残りの信頼境界のパーサーのファジング | 3.5、3.8、3.9、3.11 |
-| #190 | C++ の外部ライブラリの既知の脆弱性の確認 | 3.13 |
 | #192 | RC1 の前の外部のセキュリティレビュー | 全体 |
 | #193 | コード署名の証明書と、更新時の署名者の確認 | 3.8 |
