@@ -32,6 +32,7 @@
 #include "fakes/fake_secret_store.h"
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "fakes/fake_video_process_control.h"
 #include "persistence_constants.h"
 #include "settings_codec.h"
 #include "support/temp_directory.h"
@@ -273,10 +274,11 @@ TEST_F(SettingsCorruptionStartupTest, HostStartsWithMasterMutedFromBackup) {
     session::FakeSecretStore secrets;
     session::FakePluginRack plugins;
     session::FakePluginScanControl plugin_scan;
-    session::HostSession host{
-        {},
-        {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_, logger_, playout,
-         external_output, secrets, plugins, plugin_scan, recorder, media_player, media_library}};
+    session::FakeVideoProcessControl video_process;
+    session::HostSession host{{},
+                              {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_,
+                               logger_, playout, external_output, secrets, plugins, plugin_scan,
+                               recorder, media_player, media_library, video_process}};
     host.start();
 
     EXPECT_TRUE(mixer.master_muted());
@@ -300,10 +302,11 @@ TEST_F(SettingsCorruptionStartupTest, HostStartsWithMasterMutedAndDefaultsWhenNo
     session::FakeSecretStore secrets;
     session::FakePluginRack plugins;
     session::FakePluginScanControl plugin_scan;
-    session::HostSession host{
-        {},
-        {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_, logger_, playout,
-         external_output, secrets, plugins, plugin_scan, recorder, media_player, media_library}};
+    session::FakeVideoProcessControl video_process;
+    session::HostSession host{{},
+                              {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_,
+                               logger_, playout, external_output, secrets, plugins, plugin_scan,
+                               recorder, media_player, media_library, video_process}};
     host.start();
 
     EXPECT_TRUE(mixer.master_muted());

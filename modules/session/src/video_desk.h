@@ -10,6 +10,9 @@
 // - レイヤーの配置のドラッグは seq の後勝ちにして進めない（ドラッグ中のシーンの編集を
 //   REVISION_CONFLICT で弾かないため）
 // - ソースの取り込みの状態（LOST など）は観測値なので進めない
+//
+// 番組にシーンを出したら、映像のプロセス（pa-video）の起動を依頼する。映像を使わない本番で
+// GPU とメモリを使わないよう、映像のプロセスを必要とする最初のコマンドまで起動しないため。
 #pragma once
 
 #include <map>
@@ -22,6 +25,7 @@
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/control_protocol/video_entities.h"
 #include "vocroz/session/ports/ui_event_sink.h"
+#include "vocroz/session/ports/video_process_control.h"
 #include "vocroz/session/settings.h"
 #include "vocroz/video/source_status.h"
 #include "vocroz/video/video_production.h"
@@ -37,8 +41,9 @@ public:
     /// コマンドの結果。適用した後の revision か、拒否の理由。
     using CommandResult = common::Result<control_protocol::Revision, control_protocol::ErrorCode>;
 
-    /// @param ui 通知の送り先。このオブジェクトより長く生存させる
-    explicit VideoDesk(UiEventSink& ui);
+    /// @param ui      通知の送り先。このオブジェクトより長く生存させる
+    /// @param process 映像のプロセスの起動の依頼先。このオブジェクトより長く生存させる
+    VideoDesk(UiEventSink& ui, VideoProcessControl& process);
 
     /// entity（"video"、ソース、シーン）の今の revision。映像の entity でなければ std::nullopt。
     [[nodiscard]] std::optional<control_protocol::Revision> revision_of(
@@ -70,6 +75,7 @@ public:
     /// @return 削除したシーンの最後の revision
     [[nodiscard]] CommandResult remove_scene(const std::string& scene_id);
     /// 番組に出すシーンを切り替える（対象は "video"）。std::nullopt は黒い画面。
+    /// シーンを出したら、映像のプロセスが止まっていれば起動を依頼する。
     [[nodiscard]] CommandResult set_program_scene(const std::optional<std::string>& scene_id);
     /// キャンバスを変える（対象は "video"）。
     [[nodiscard]] CommandResult set_canvas(const control_protocol::VideoCanvas& canvas);
@@ -87,7 +93,8 @@ public:
     /// 映像のプロセスが起動し直した。すべてのソースを PENDING に戻して探し直させる。
     void on_process_restarted();
 
-    /// 映像の全体、ソース、シーンを順に送る。UI の接続時に、スナップショットの後で送る。
+    /// 映像の全体、ソース、シーン、映像のプロセスの状態を順に送る。UI の接続時に、
+    /// スナップショットの後で送る。
     void publish_all() const;
 
     /// 保存した値から戻す。規則に合わないソースとシーンは捨てる。revision はすべて 1 から始める。
@@ -107,6 +114,7 @@ private:
     [[nodiscard]] control_protocol::Revision entity_revision(const std::string& id) const;
 
     UiEventSink& ui_;
+    VideoProcessControl& process_;
     video::VideoProduction production_;
     control_protocol::Revision revision_ = 1;
     /// ソースとシーンの revision（ID ごと）。

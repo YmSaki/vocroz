@@ -95,7 +95,7 @@ public:
     void stop();
 
     /// 今の状態。
-    [[nodiscard]] control_protocol::VideoProcessState state() const noexcept {
+    [[nodiscard]] control_protocol::VideoProcessState state() const noexcept override {
         return state_;
     }
 

@@ -31,6 +31,7 @@
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_settings_store.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "fakes/fake_video_process_control.h"
 
 namespace vocroz::session {
 namespace {
@@ -69,7 +70,8 @@ protected:
                 HostSession::Config{},
                 HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
                                    clock_, logger_, playout_, external_output_, secrets_, plugins_,
-                                   plugin_scan_, recorder_, media_player_, media_library_});
+                                   plugin_scan_, recorder_, media_player_, media_library_,
+                                   video_process_});
             session_->start();
             session_->handle_ui_message(cp::Hello{});
         }
@@ -175,6 +177,7 @@ protected:
     FakeRecorderControl recorder_;
     FakeMediaPlayerControl media_player_;
     FakeMediaLibrary media_library_;
+    FakeVideoProcessControl video_process_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
     std::optional<HostSession> session_;
@@ -260,6 +263,31 @@ TEST_F(HostVideoTest, EditingSceneOffProgramIsStagingUntilSwitch) {
     EXPECT_TRUE(
         last<cp::VideoSceneRemoved>([](const auto& m) { return m.entity_id == "scene-2"; }));
     EXPECT_EQ(video().scene_ids, std::vector<std::string>{"scene-1"});
+}
+
+TEST_F(HostVideoTest, ProgramSceneStartsVideoProcessButBlackDoesNot) {
+    // 編集だけでは映像のプロセスを起動しない（映像を使わない本番で GPU とメモリを使わない）。
+    build_sample();
+    ASSERT_TRUE(command("video", cp::SetProgramScene{std::nullopt}));
+    EXPECT_EQ(video_process_.starts(), 0);
+
+    // 番組にシーンを出したら起動を依頼する。動いているかの判断は依頼先がする。
+    ASSERT_TRUE(command("video", cp::SetProgramScene{std::string{"scene-1"}}));
+    EXPECT_EQ(video_process_.starts(), 1);
+
+    // 拒否したコマンドでは依頼しない。
+    EXPECT_FALSE(command("video", cp::SetProgramScene{std::string{"scene-x"}}));
+    EXPECT_EQ(video_process_.starts(), 1);
+}
+
+TEST_F(HostVideoTest, HelloSendsVideoProcessStateAfterProduction) {
+    video_process_.set_state(cp::VideoProcessState::kFailed);
+    session();
+    const auto& messages = ui_.messages();
+    ASSERT_FALSE(messages.empty());
+    const auto* updated = std::get_if<cp::VideoProcessUpdated>(&messages.back());
+    ASSERT_NE(updated, nullptr);
+    EXPECT_EQ(updated->state, cp::VideoProcessState::kFailed);
 }
 
 TEST_F(HostVideoTest, RemovingSourceRemovesItsLayersAndAdvancesSceneRevision) {

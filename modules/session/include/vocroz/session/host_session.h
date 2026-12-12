@@ -47,6 +47,7 @@
 #include "vocroz/session/ports/secure_random.h"
 #include "vocroz/session/ports/settings_store.h"
 #include "vocroz/session/ports/ui_event_sink.h"
+#include "vocroz/session/ports/video_process_control.h"
 #include "vocroz/session/settings.h"
 #include "vocroz/video/source_status.h"
 
@@ -95,6 +96,8 @@ public:
         MediaPlayerControl& media_player;
         /// メディアフォルダの一覧。
         MediaLibrary& media_library;
+        /// 映像のプロセスの起動の依頼（docs/adr/0046-video-architecture.md）。
+        VideoProcessControl& video_process;
     };
 
     /// @param config 固定の設定

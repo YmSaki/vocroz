@@ -144,7 +144,7 @@ ErrorCode to_error(VideoEditError error) noexcept {
 
 }  // namespace
 
-VideoDesk::VideoDesk(UiEventSink& ui) : ui_(ui) {}
+VideoDesk::VideoDesk(UiEventSink& ui, VideoProcessControl& process) : ui_(ui), process_(process) {}
 
 std::optional<cp::Revision> VideoDesk::revision_of(const std::string& entity_id) const {
     if (entity_id == kVideoEntityId) {
@@ -228,6 +228,11 @@ VideoDesk::CommandResult VideoDesk::set_program_scene(const std::optional<std::s
         return common::make_unexpected(to_error(change.error()));
     }
     publish_change(change.value(), true);
+    // 番組に出すシーンを描くのは映像のプロセスなので、ここで初めて起動する。黒い画面に戻すだけ
+    // なら起動しない（映像を使わない本番で GPU とメモリを使わないため）。
+    if (scene_id) {
+        process_.ensure_started();
+    }
     return revision_;
 }
 
@@ -358,6 +363,8 @@ void VideoDesk::publish_all() const {
     for (const auto& scene : production_.scenes()) {
         publish_scene(scene.id);
     }
+    // 状態の変化は pa-engine が知らせるので、接続した UI には今の状態だけをここで送る。
+    ui_.publish(cp::VideoProcessUpdated{process_.state()});
 }
 
 bool VideoDesk::restore(const SavedVideo& saved) {

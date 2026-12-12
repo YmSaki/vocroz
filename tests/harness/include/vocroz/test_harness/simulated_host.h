@@ -41,6 +41,7 @@
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_settings_store.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "fakes/fake_video_process_control.h"
 
 namespace vocroz::test_harness {
 
@@ -161,6 +162,7 @@ private:
     session::FakeRecorderControl recorder_;
     session::FakeMediaPlayerControl media_player_;
     session::FakeMediaLibrary media_library_;
+    session::FakeVideoProcessControl video_process_;
     session::FakeSecureRandom random_;
     common::FakeLogger logger_;
     std::unique_ptr<session::HostSession> session_;
