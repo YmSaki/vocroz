@@ -255,6 +255,39 @@ TEST_F(DiagnosticReportTest, KeepsLanAddressOfExternalOutput) {
     EXPECT_TRUE(contains(write_report(), "192.168.10.5"));
 }
 
+// 映像の外部出力の宛先のホスト名と stream ID（配信の鍵が入りうる）、子機の MIDI 入力ポートの ID
+// （デバイスのパスや機器の名前が入る）を伏せ、ポートと LAN の宛先は調査のために残す。
+TEST_F(DiagnosticReportTest, MasksVideoOutputDestinationAndClientMidiInput) {
+    JsonSettingsStore store{dir_.path(), logger_};
+    session::HostSettings host;
+    host.video_output.host = "yamada-stream.example.net";
+    host.video_output.port = 9123;
+    host.video_output.stream_id = "live/yamada-STREAM-KEY-0042";
+    ASSERT_TRUE(store.save_host(host));
+    session::ClientSettings client;
+    client.midi_input_id =
+        R"(\\?\usb#vid_0582&pid_0000#SERIAL-0042#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\yamada-keys)";
+    ASSERT_TRUE(store.save_client(client));
+
+    const auto report = write_report();
+    for (const std::string_view leaked : {"yamada", "STREAM-KEY", "SERIAL-0042", "vid_0582"}) {
+        EXPECT_FALSE(contains(report, leaked)) << leaked;
+    }
+    EXPECT_TRUE(contains(report, "9123"));
+}
+
+TEST_F(DiagnosticReportTest, KeepsLanAddressOfVideoOutputAndUnselectedMidiInput) {
+    JsonSettingsStore store{dir_.path(), logger_};
+    session::HostSettings host;
+    host.video_output.host = "192.168.10.6";
+    ASSERT_TRUE(store.save_host(host));
+    ASSERT_TRUE(store.save_client(session::ClientSettings{}));
+
+    const auto report = write_report();
+    EXPECT_TRUE(contains(report, "192.168.10.6"));
+    EXPECT_TRUE(contains(report, R"("midi_input_id": null)"));
+}
+
 TEST_F(DiagnosticReportTest, CreatesReportNamedByCreationTime) {
     using namespace std::chrono;
     auto in = input();

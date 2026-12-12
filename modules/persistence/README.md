@@ -8,7 +8,7 @@
 - `session::SettingsStore` の実装。親機と子機の設定を `--data-dir` の JSON ファイルにアトミックに保存し、1 世代のバックアップを残す。本体が壊れていればバックアップから読む。親機の挿入のプラグインの状態は、同じ手順で `<data-dir>/plugin-states.json` に分けて保存する（`docs/adr/0042-plugin-insert.md`）
 - `session::PluginCatalogStore` の実装。プラグインのスキャンの記録を `<data-dir>/plugin-catalog.json` にアトミックに保存する。スキャンし直せば作り直せるので、バックアップは取らない
 - `common::Logger` の実装。`<data-dir>/logs` のファイルに 1 件 1 行で書き、大きさでローテーションする（既定 10MB × 5）
-- ログと診断レポートの秘密情報（鍵、トークン、招待コード）と個人情報（グローバルな IP アドレス、ユーザー名、セッション名、バスと出力の名前）の伏せ字
+- ログと診断レポートの秘密情報（鍵、トークン、招待コード）と個人情報（グローバルな IP アドレス、ユーザー名、セッション名、バスと出力の名前）の伏せ字。診断レポートでは、外部出力と映像の外部出力の宛先のホスト名、映像の外部出力の stream ID、子機の MIDI 入力ポートの ID も伏せる
 - マスキング済みの診断レポートの書き出し。`<data-dir>/diagnostics` に作成の日時の名前で書き、最新の 5 件だけを残す。クラッシュダンプは名前と大きさの一覧だけを入れ、中身は入れない（`docs/adr/0061-diagnostic-report-from-ui.md`）
 - `session::SecretStore` の実装。秘密情報（静的秘密鍵、SRTP 外部出力の鍵、映像の外部出力の SRT の passphrase）を DPAPI で暗号化して `<data-dir>/secrets` に保存する（Windows だけ）。映像の外部出力の宛先などの設定は親機の設定の `video_output` の欄に置き、passphrase は設定ファイルに書かない
 - クラッシュダンプ。未処理の例外で `<data-dir>/crash/<プロセス名>-YYYYMMDD-HHMMSS-<pid>.dmp` に最小限のミニダンプ（`MiniDumpWithDataSegs`）を書き、プロセス名ごとに最新の 5 件だけを残す（Windows だけ。`docs/adr/0008-runtime-behavior.md`）。`pa-engine` と `remote-pa`（親機モードと子機モード）が同じ規則で使う

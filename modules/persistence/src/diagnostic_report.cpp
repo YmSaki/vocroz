@@ -245,11 +245,26 @@ common::Result<void, DiagnosticReportError> write_diagnostic_report(
             if (!is_ipv4_literal(s.external_output.host)) {
                 mask_free_text(s.external_output.host);
             }
+            // 映像の外部出力の宛先も同じ規則で伏せる。ポートは宛先がわからなければ誰の所か
+            // わからず、取り違えの調査に要るので残す。stream ID は配信サービスの鍵を入れる受信側が
+            // あるので値ごと伏せる。passphrase は SecretStore にあり、設定には入らない。
+            if (!is_ipv4_literal(s.video_output.host)) {
+                mask_free_text(s.video_output.host);
+            }
+            mask_free_text(s.video_output.stream_id);
         });
     report += "== 子機の設定 ==\n";
     report += describe_settings<session::ClientSettings>(
         input.data_dir / kClientSettingsFileName, decode_client_settings, encode_client_settings,
-        [](session::ClientSettings& s) { mask_free_text(s.display_name); });
+        [](session::ClientSettings& s) {
+            mask_free_text(s.display_name);
+            // MIDI 入力ポートの ID は JUCE の識別子で、Windows ではデバイスのパス（USB の
+            // シリアル番号を含みうる）や、利用者が付けた機器の名前が入るので伏せる。選んで
+            // いるかどうかは調査に役立つので、未選択（null）はそのまま残す。
+            if (s.midi_input_id) {
+                mask_free_text(*s.midi_input_id);
+            }
+        });
     if (!input.crash_dir.empty()) {
         report += describe_crash_dumps(input.crash_dir);
     }
