@@ -6,6 +6,7 @@
 #   pa-updater : セッションがないときだけ動く短命の更新プロセス
 #   vocroz     : 現行版の remote-pa を起動する起動スタブ（Windows だけ）
 #   pa-plugin-scanner : pa-engine が起動する VST3 のスキャン用ヘルパー（JUCE があるときだけ）
+#   pa-video   : pa-engine が起動して監視する映像の処理（docs/adr/0046-video-architecture.md）
 
 # 実行ファイルを作り、--version のスモークテストを登録する。
 #   vocroz_add_app(<target> <output_name> <source>...)
@@ -23,6 +24,7 @@ endfunction()
 
 add_subdirectory(client-desktop)
 add_subdirectory(pa-desktop)
+add_subdirectory(pa-video)
 add_subdirectory(pa-engine)
 add_subdirectory(updater)
 add_subdirectory(launcher)

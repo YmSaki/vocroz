@@ -3,6 +3,7 @@
 映像のドメインのモジュール（`docs/adr/0046-video-architecture.md`）。
 ソース、レイヤー、シーン、キャンバスの値と編集の規則、合成の配置、ソースを見失ったときの扱い、
 音声のサンプル時刻と QPC の対応づけ、映像のフレームを落とす規則を、OS に依存せずに持つ。
+あわせて、`pa-engine` と `pa-video`（映像の処理のプロセス）の間のメッセージと共有メモリの形式を持つ。
 OS の API と JUCE は呼ばず、捕まえる、合成する、エンコードする、書く、送る処理はポートの先（映像のプロセス）に置く。
 
 ## 責務
@@ -17,28 +18,46 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - A/V 同期: `SampleClockMapper`。直近 2 秒の (QPC, サンプル時刻) の組から最小二乗で直線を当て、フレームの QPC を音声のサンプル時刻に写す
 - フレームを落とす規則: `FrameDropPolicy`、`CompositionClock`。合成が遅れたら最新のティックだけを合成する、
   エンコーダーのキューは 2 フレームまで、録音の書き出しが 4 秒止まったら失敗とみなす、配信が詰まったら次の IDR まで落とす
+- 録画と外部出力の音声を `pa-engine` から `pa-video` へ渡す共有メモリのリング（`AudioFeedRing`）。オーディオスレッドが書き、`pa-video` のエンコードスレッドが読むロックフリーの SPSC。満杯なら書き手は待たずに捨てて数える。ブロックの先頭のサンプル位置と、サンプル位置と QPC の組（seqlock）を添える
+- `pa-engine` と `pa-video` の間の制御のパイプのメッセージ（`hello`、`heartbeat`、`shutdown`）と、その JSON の検証（`src/wire/link_message_codec`）
 
-持たない責務: コマンドの適用と UI への通知（`session`）、メッセージの形式（`control-protocol`）、
-画面の取り込み、合成、エンコード、ファイル、配信の実装（映像のプロセスのアダプター）。
+持たない責務: コマンドの適用と UI への通知（`session`）、UI とのメッセージの形式（`control-protocol`）、
+画面の取り込み、合成、エンコード、ファイル、配信の実装（`video-io`）。
 
 ## 公開 API
 
-| ヘッダー | 内容 |
-| --- | --- |
-| `vocroz/video/video_source.h`、`video_layer.h`、`video_scene.h`、`video_canvas.h`、`geometry.h` | 値の型 |
-| `vocroz/video/source_status.h` | `VideoSourceStatus`、`SourceStatusEvent`、`next_source_status()` |
-| `vocroz/video/video_production.h` | `VideoProduction`、`VideoEditError`、`ProductionChange`、`ProductionSnapshot` |
-| `vocroz/video/composition_plan.h` | `plan_composition()`、`LayerPlacement` |
-| `vocroz/video/sample_clock_mapper.h` | `SampleClockMapper`、`fit_clock_map()` |
-| `vocroz/video/frame_drop_policy.h` | `FrameDropPolicy`、`CompositionClock` |
-| `vocroz/video/frame_ref.h`、`video_io_error.h`、`constants.h` | フレームの参照、ポートのエラー、上限と単位 |
-| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`StreamPublisher` |
+| ヘッダー | 内容 | オーディオスレッド |
+| --- | --- | --- |
+| `vocroz/video/video_source.h`、`video_layer.h`、`video_scene.h`、`video_canvas.h`、`geometry.h` | 値の型 | 対象外 |
+| `vocroz/video/source_status.h` | `VideoSourceStatus`、`SourceStatusEvent`、`next_source_status()` | 対象外 |
+| `vocroz/video/video_production.h` | `VideoProduction`、`VideoEditError`、`ProductionChange`、`ProductionSnapshot` | 対象外 |
+| `vocroz/video/composition_plan.h` | `plan_composition()`、`LayerPlacement` | 対象外 |
+| `vocroz/video/sample_clock_mapper.h` | `SampleClockMapper`、`fit_clock_map()` | 対象外 |
+| `vocroz/video/frame_drop_policy.h` | `FrameDropPolicy`、`CompositionClock` | 対象外 |
+| `vocroz/video/frame_ref.h`、`video_io_error.h`、`constants.h` | フレームの参照、ポートのエラー、上限と単位 | 対象外 |
+| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`StreamPublisher` | 対象外 |
+| `vocroz/video/audio_feed_ring.h` | `AudioFeedRing`（共有メモリの上のリングの作成と検証。`required_bytes()`、`create()`、`attach()`、`dropped_blocks()`）、`AudioFeedError`、リングの大きさの定数 | 対象外（コントロールスレッドで作る） |
+| `vocroz/video/audio_feed_writer.h` | `AudioFeedWriter`（`audio_core::TimedAudioStreamSink` の実装。`pa-engine` のストリームタップの渡し先） | `push_stereo()` だけ呼び出し可能 |
+| `vocroz/video/audio_feed_reader.h` | `AudioFeedReader`、`AudioFeedBlock`（`pa-video` の読み手。`read()`、`read_anchor()`、`dropped_blocks()`） | 対象外 |
+| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoShutdown`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion` | 対象外 |
+| `vocroz/video/link_codec.h` | `encode_video_to_engine()`、`decode_video_to_engine()`、`encode_engine_to_video()`、`decode_engine_to_video()`、`LinkDecodeError` | 対象外 |
+
+### 共有メモリのリング
+
+- 大きさは 128 フレームのスロットを 750 個（48 kHz で 2 秒分）。`pa-video` が 2 秒読まなければ、それ以降のブロックは捨てて数える。
+- 書き手は書き込みの位置を自分で持ち、共有メモリの値を信用しない。`pa-video` が壊れた値を書いても、オーディオスレッドが範囲の外を書くことはない。
+- 書き手は読み手の位置から容量より先には書かないので、読み手が読んでいるスロットが上書きされることはない。読み手は、書き込みの位置が容量より先にある（値が壊れている）ときは中身を信用せず、書き込みの位置まで飛ばす。
 
 ## 依存してよいモジュール
 
-`audio-core`、`common`（AGENTS.md 4.2）。今は `common` だけを使う。外部ライブラリは使わない。
+`audio-core`、`common`（AGENTS.md 4.2）。外部ライブラリは nlohmann/json（`pa-engine` と `pa-video` の間のメッセージだけ）を使う。
 
 ## テスト
 
 `tests/` の単体テストは Linux の CI で動く。ポートのフェイクは `tests/fakes/`（`vocroz_video_fakes`）に置き、
 `fakes_test.cpp` でフェイク自体の振る舞いを確かめる。
+
+- `tests/audio_feed_ring_test.cpp`: 作成と検証、書き込みと読み込み、満杯のときの捨て方、Mixer のグラフからの書き込み
+- `tests/audio_feed_concurrency_test.cpp`: 読み手が止まっても書き手が待たないこと、並行して読んでもブロックが欠けたり混ざったりしないこと
+- `tests/link_message_codec_test.cpp`: メッセージの往復と、不正な JSON の拒否
+- `tests/fuzz/link_codec_fuzz.cpp`: メッセージのデコードのファジング

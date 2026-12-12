@@ -363,6 +363,11 @@ TEST(JsonCodecTest, RejectsInvalidEngineMessages) {
     EXPECT_EQ(engine_error(
                   {{"type", "invite_received"}, {"invite", std::string(kMaxInviteBytes + 1, 'a')}}),
               (DecodeError{DecodeErrorCode::kOutOfRange, "invite"}));
+    // 映像のプロセスの状態は定義した 4 つだけ。
+    EXPECT_EQ(engine_error({{"type", "video_process_updated"}, {"state", "CRASHED"}}),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "state"}));
+    EXPECT_EQ(engine_error({{"type", "video_process_updated"}}),
+              (DecodeError{DecodeErrorCode::kMissingField, "state"}));
     EXPECT_EQ(engine_error({{"type", "pending_updated"}, {"pending", {1}}}),
               (DecodeError{DecodeErrorCode::kNotObject, "pending"}));
     EXPECT_EQ(

@@ -230,4 +230,15 @@ enum class VideoSourceStatus {
     kUnsupported,  ///< UNSUPPORTED: この PC では取り込めない
 };
 
+/// 映像のプロセス（pa-video）の状態（docs/adr/0046-video-architecture.md）。
+/// 起動時は STOPPED。映像のプロセスを必要とする最初のコマンドで起動する。
+enum class VideoProcessState {
+    kStopped,   ///< STOPPED: 起動していない
+    kStarting,  ///< STARTING:
+                ///< 起動して、接続を待っている（異常終了やハングの後の自動の再起動を含む）
+    kRunning,   ///< RUNNING: 動いている
+    /// FAILED: 自動の再起動の上限を超えたので止めた。オペレーターの操作でだけ起動し直す
+    kFailed,
+};
+
 }  // namespace vocroz::control_protocol

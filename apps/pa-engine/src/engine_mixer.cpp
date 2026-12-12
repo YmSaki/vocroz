@@ -263,6 +263,33 @@ void EngineMixer::detach_external_stream() {
     }
 }
 
+bool EngineMixer::attach_video_feed(std::string source_id,
+                                    std::shared_ptr<ac::TimedAudioStreamSink> sink) {
+    if (!sink || source_id.empty()) {
+        return false;
+    }
+    const auto previous = assignments_.video_feed;
+    assignments_.video_feed = VideoFeedAssignment{std::move(source_id), std::move(sink)};
+    if (!rebuild(assignments_, routing_, feedback_approved_, plugins_)) {
+        assignments_.video_feed = previous;
+        logger_.log(common::LogLevel::kError,
+                    "映像のプロセスへの音声をつないだグラフを適用できませんでした");
+        return false;
+    }
+    return true;
+}
+
+void EngineMixer::detach_video_feed() {
+    if (!assignments_.video_feed) {
+        return;
+    }
+    assignments_.video_feed.reset();
+    if (!rebuild(assignments_, routing_, feedback_approved_, plugins_)) {
+        logger_.log(common::LogLevel::kError,
+                    "映像のプロセスへの音声を外したグラフを適用できませんでした");
+    }
+}
+
 bool EngineMixer::attach_record_taps(std::vector<RecordTapAssignment> taps) {
     if (taps.empty() || std::ranges::any_of(taps, [](const RecordTapAssignment& tap) {
             return !tap.track || tap.source_id.empty();

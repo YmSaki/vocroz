@@ -131,6 +131,7 @@
   "notice.input_missing": "マイクが見つかりません。接続を確かめるか、別の入力を選んでください。",
   "notice.return_output_lost": "返送モニターの出力デバイスが見つかりません。つなぎ直すか、別のデバイスを選んでください。",
   "notice.plugin_editor_failed": "{name} のエディターを開けませんでした。",
+  "notice.video_process_failed": "映像の処理が繰り返し停止したため、映像を止めました。音声は続いています。映像の画面から起動し直せます。",
   "client.title": "VOCROZ（子機）",
   "client.connection": "接続",
   "client.invite_label": "招待コードまたは招待 URL",

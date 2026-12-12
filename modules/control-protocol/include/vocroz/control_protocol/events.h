@@ -250,6 +250,14 @@ struct InviteReceived {
     friend bool operator==(const InviteReceived&, const InviteReceived&) = default;
 };
 
+/// 映像のプロセスの状態が変わった（video_process_updated）。観測値なので revision を持たない。
+/// 自動の再起動の上限を超えて FAILED になったときは、notice（code は video_process_failed）も送る
+/// （docs/adr/0046-video-architecture.md）。
+struct VideoProcessUpdated {
+    VideoProcessState state = VideoProcessState::kStopped;
+    friend bool operator==(const VideoProcessUpdated&, const VideoProcessUpdated&) = default;
+};
+
 /// エンジンから UI へのメッセージ。
 using EngineToUiMessage =
     std::variant<MixerSnapshotEvent, ClientSnapshotEvent, SessionUpdated, ChannelUpdated,
@@ -257,6 +265,7 @@ using EngineToUiMessage =
                  RouteLevelUpdated, ExternalOutputUpdated, PluginsUpdated, PluginCatalogPage,
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, Ack, Reject, GainAck,
                  Meters, LinkStats, Notice, InviteReceived, VideoUpdated, VideoSourceUpdated,
-                 VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved, VideoLayerGeometryAck>;
+                 VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved, VideoLayerGeometryAck,
+                 VideoProcessUpdated>;
 
 }  // namespace vocroz::control_protocol

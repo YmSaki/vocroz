@@ -43,11 +43,13 @@ add_library(pa_engine_core STATIC
   src/stderr_logger.cpp
   src/thread_peer_send_scheduler.cpp
   src/ui_event_publisher.cpp
-  src/ui_message_receiver.cpp)
+  src/ui_message_receiver.cpp
+  src/video_process_supervisor.cpp)
 target_include_directories(pa_engine_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(pa_engine_core PUBLIC
   vocroz::network
   vocroz::session
+  vocroz::video
   vocroz::transport
   vocroz::audio_core
   vocroz::control_protocol
@@ -62,7 +64,10 @@ if(WIN32)
     src/win/console_stop_signal.cpp
     src/win/execution_state_sleep_inhibitor.cpp
     src/win/known_paths.cpp
+    src/win/qpc_performance_counter.cpp
     src/win/win32_named_mutex.cpp
+    src/win/win32_shared_memory.cpp
+    src/win/win32_video_process_launcher.cpp
     src/pa-engine.manifest)
   target_compile_definitions(pa_engine PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
   target_link_libraries(pa_engine PRIVATE
@@ -72,6 +77,8 @@ if(WIN32)
     vocroz::update
     shell32
     ole32)
+  # 映像のプロセスは pa-engine.exe と同じフォルダから起動する（docs/adr/0046-video-architecture.md）。
+  add_dependencies(pa_engine pa_video)
   if(VOCROZ_WITH_JUCE)
     # MIDI デバイスの入力と挿入のプラグインのため、JUCE のメッセージスレッドを 1 本持つ
     # （docs/adr/0039-pa-engine-juce-message-thread.md、docs/adr/0042-plugin-insert.md）。
@@ -114,7 +121,9 @@ if(VOCROZ_BUILD_TESTS)
     tests/rendezvous_id_tap_test.cpp
     tests/thread_peer_send_scheduler_test.cpp
     tests/ui_event_publisher_test.cpp
-    tests/ui_message_receiver_test.cpp)
+    tests/ui_message_receiver_test.cpp
+    tests/video_process_failure_test.cpp
+    tests/video_process_supervisor_test.cpp)
   target_link_libraries(pa_engine_tests PRIVATE
     pa_engine_core
     vocroz::audio_core_fakes
@@ -136,5 +145,22 @@ if(VOCROZ_BUILD_TESTS)
       vocroz::common_fakes)
     # テストはテストの実行ファイルと同じディレクトリの pa-engine.exe を起動する。
     add_dependencies(pa_engine_smoke_tests pa_engine)
+
+    # 映像のプロセスの結合テスト。本物の pa-video.exe を起動し、落としても固めても音声が
+    # 止まらないことを確かめる（docs/adr/0046-video-architecture.md）。
+    vocroz_add_unit_test(pa_engine_video_process_tests
+      tests/video_process_test.cpp
+      src/win/qpc_performance_counter.cpp
+      src/win/win32_shared_memory.cpp
+      src/win/win32_video_process_launcher.cpp)
+    target_compile_definitions(pa_engine_video_process_tests PRIVATE
+      WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
+      VOCROZ_PA_VIDEO_EXE=L"$<TARGET_FILE:pa_video>")
+    target_link_libraries(pa_engine_video_process_tests PRIVATE
+      pa_engine_core
+      vocroz::ipc
+      vocroz::audio_core_fakes
+      vocroz::common_fakes)
+    add_dependencies(pa_engine_video_process_tests pa_video)
   endif()
 endif()

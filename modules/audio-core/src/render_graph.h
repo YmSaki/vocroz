@@ -15,6 +15,7 @@
 
 #include "vocroz/audio_core/graph_description.h"
 #include "vocroz/audio_core/realtime.h"
+#include "vocroz/audio_core/sample_clock.h"
 #include "vocroz/common/result.h"
 
 #include "audio_core_constants.h"
@@ -57,12 +58,15 @@ public:
     /// @param frames 処理するサンプル数（kBlockSize 以下）
     /// @param faders フェーダーの状態
     /// @param meters メーターの状態
+    /// @param anchor コールバックの先頭のサンプル位置とカウンターの組（ストリームタップが
+    ///               TimedAudioStreamSink に渡す）。カウンターのない構成では std::nullopt
     /// @param midi_clock このブロックのサンプル位置と時刻の対応（MIDI
     /// のタイムスタンプの変換に使う）
     /// @return 出力ノードごとの処理結果（出力ノードがなければ空）。次の process() まで有効
     [[nodiscard]] std::span<const OutputBlock> process(
         std::size_t frames, FaderBank& faders, MeterBank& meters,
-        const MidiBlockClock& midi_clock = {}) noexcept VOCROZ_NONBLOCKING;
+        const MidiBlockClock& midi_clock = {},
+        const std::optional<SampleClockAnchor>& anchor = std::nullopt) noexcept VOCROZ_NONBLOCKING;
 
     /// 差し替え前のグラフから、MIDI の発音中のノートを引き継ぐ（MidiRouter::adopt()）。
     /// グラフを取り込んだ直後、最初の process() の前に呼ぶ。
@@ -113,6 +117,7 @@ private:
         std::shared_ptr<PlaybackTrack> playback;       // kPlayer のときだけ使う
         std::shared_ptr<AudioSink> sink;               // kReturnTap のときだけ使う
         std::shared_ptr<AudioStreamSink> stream_sink;  // kStreamTap のときだけ使う
+        std::shared_ptr<TimedAudioStreamSink> timed_stream_sink;  // kStreamTap のときだけ使う
         // kPlugin の失敗の印（任意）。失敗したら plugin_failed と一緒に立てる。
         std::shared_ptr<PluginFault> plugin_fault;
         // プラグインの処理が失敗したら立て、このグラフを破棄するまで出力を無音にする。
@@ -148,6 +153,9 @@ private:
     // HistoryKey を持つノードの索引（キーの昇順）。同じキーのノードが複数あれば載せない。
     std::vector<KeyedNode> keyed_nodes_;
     MidiRouter midi_;
+    // 処理中のブロックの時刻。process() の先頭で決め、ストリームタップが渡す。
+    // オーディオスレッドだけが読み書きする。
+    StreamBlockTiming block_timing_;
     std::array<float*, kStereoChannels> scratch_{};  // センドレベルを掛けた信号の作業領域
 };
 

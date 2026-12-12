@@ -10,11 +10,13 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 #include "vocroz/audio_core/graph_description.h"
 #include "vocroz/audio_core/meter_reading.h"
 #include "vocroz/audio_core/ports/audio_render_callback.h"
+#include "vocroz/audio_core/ports/performance_counter.h"
 #include "vocroz/audio_core/realtime.h"
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/common/result.h"
@@ -55,6 +57,15 @@ public:
     /// @param config 構成
     /// @param midi_clock MIDI のタイムスタンプと同じ基準の時計。Mixer より長く生存させる
     Mixer(const MixerConfig& config, const common::Clock& midi_clock);
+    /// MIDI のタイムスタンプに加えて、エンジンのサンプルクロックと高分解能カウンターの組を使う
+    /// 構成。コールバックの先頭でカウンターを読み、その時点のサンプル位置との組を、サンプル位置
+    /// 付きのストリームタップ（TimedAudioStreamSink）に渡す。映像のプロセスが映像のフレームの
+    /// 時刻を音声の時間軸に写すのに使う（docs/adr/0046-video-architecture.md）。
+    /// @param config 構成
+    /// @param midi_clock MIDI のタイムスタンプと同じ基準の時計。Mixer より長く生存させる
+    /// @param counter 高分解能カウンター。Mixer より長く生存させる
+    Mixer(const MixerConfig& config, const common::Clock& midi_clock,
+          const PerformanceCounter& counter);
     Mixer(const Mixer&) = delete;
     Mixer& operator=(const Mixer&) = delete;
     Mixer(Mixer&&) = delete;
@@ -129,6 +140,13 @@ public:
     /// を返す。 グラフから外した AudioSource の後始末は、これが true になってから始める。
     /// スレッド安全性: コントロールスレッドから呼ぶ。
     [[nodiscard]] bool is_graph_settled() noexcept;
+
+    /// エンジンのサンプルクロック（起動から出力した累計フレーム数）を返す。
+    /// 直近に終わったコールバックの末尾の位置で、次のコールバックはこの位置から出す。
+    /// 映像と音声の共通の時間軸に使う（docs/adr/0046-video-architecture.md）。
+    /// @return 出力した累計フレーム数（48 kHz）
+    /// スレッド安全性: どのスレッドからも呼び出し可能。ロックを取らず、ブロックしない。
+    [[nodiscard]] std::uint64_t sample_clock() const noexcept;
 
     /// 出力するサンプルを生成する。コールバック長が kBlockSize と違っても、kBlockSize
     /// 以下に分けて処理する。出力ノードごとに、NodeSpec::device_channel から始まるチャンネルの組へ

@@ -104,6 +104,24 @@ public:
     /// オーディオスレッド外で外れる。
     void detach_external_stream();
 
+    /// 映像のプロセスへ録画と外部出力の音声を渡すストリームタップをつなぐ。送り出すバスの
+    /// ポストフェーダーの音が、安全リミッターを通ってサンプル位置付きで sink へ流れる
+    /// （docs/adr/0046-video-architecture.md）。つないでいれば置き換える。
+    /// @param source_id 送り出すバスの entity_id（Master か、適用中のルーティングのバス）
+    /// @param sink      送り出す音の渡し先（null にしない）
+    /// @return 引数が正しく、グラフを差し替えられたら true。失敗したら前の状態のまま
+    [[nodiscard]] bool attach_video_feed(std::string source_id,
+                                         std::shared_ptr<audio_core::TimedAudioStreamSink> sink);
+
+    /// 映像のプロセスへのストリームタップを外す。渡し先の最後の参照は、古いグラフの破棄
+    /// （collect()）でオーディオスレッド外で外れる。
+    void detach_video_feed();
+
+    /// 映像のプロセスへのストリームタップをつないでいれば true を返す。
+    [[nodiscard]] bool has_video_feed() const noexcept {
+        return assignments_.video_feed.has_value();
+    }
+
     /// 録音タップをつなぐ。すべてのトラックのタップを 1 つのグラフで足すので、どのトラックも同じ
     /// ブロックから録り始める（docs/adr/0043-recording-and-media-player.md）。つないでいれば
     /// 置き換える。

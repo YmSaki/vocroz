@@ -1832,5 +1832,21 @@
     "seq": 12,
     "applied_revision": 2,
     "origin": "pv-5b1c9e02"
+  },
+  {
+    "type": "video_process_updated",
+    "state": "STOPPED"
+  },
+  {
+    "type": "video_process_updated",
+    "state": "STARTING"
+  },
+  {
+    "type": "video_process_updated",
+    "state": "RUNNING"
+  },
+  {
+    "type": "video_process_updated",
+    "state": "FAILED"
   }
 ]

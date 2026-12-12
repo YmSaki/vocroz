@@ -352,6 +352,13 @@ void read_fields(ObjectReader& r, VideoLayerGeometryAck& event) {
     event.origin = r.text("origin", kIdentifierRule);
 }
 
+void write_fields(nlohmann::json& out, const VideoProcessUpdated& event) {
+    out["state"] = name_of(event.state);
+}
+void read_fields(ObjectReader& r, VideoProcessUpdated& event) {
+    event.state = r.enumeration<VideoProcessState>("state");
+}
+
 }  // namespace
 
 nlohmann::json write_engine_to_ui(const EngineToUiMessage& message) {

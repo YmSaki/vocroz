@@ -8,6 +8,7 @@
   %LOCALAPPDATA%\Programs\VOCROZ\
     vocroz.exe            起動スタブ（ショートカットと vocroz:// はこれを指す）
     app-<バージョン>\     このインストーラーが入れた版。pa-updater は別の app-*\ を追加する
+                          （remote-pa.exe、pa-engine.exe、pa-video.exe などの cmake install の app\ の中身）
   スタートメニュー        「VOCROZ（親機）」と「VOCROZ（子機）」
   HKCU\Software\Classes\vocroz   URL スキーム（docs/adr/0006-invite-url-scheme.md）
 

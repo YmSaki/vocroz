@@ -25,6 +25,7 @@
 #include "fakes/fake_audio_stream_sink.h"
 #include "fakes/fake_midi_source.h"
 #include "fakes/fake_plugin_processor.h"
+#include "fakes/fake_timed_audio_stream_sink.h"
 
 namespace vocroz::engine {
 namespace {
@@ -361,6 +362,41 @@ TEST(MixerGraphBuilderTest, ExternalStreamIsNotTappedFromMissingBusesOrStrips) {
         auto a = two_strips();
         a.external_stream =
             ExternalStreamAssignment{source, std::make_shared<ac::FakeAudioStreamSink>()};
+        const auto built = build_mixer_graph(a, kMaster, cp::RoutingConfig{}, false, {});
+        EXPECT_EQ(count_kind(built.graph, ac::NodeKind::kStreamTap), 0U) << source;
+    }
+}
+
+TEST(MixerGraphBuilderTest, VideoFeedTapsTheMasterThroughALimiterWithSamplePositions) {
+    auto a = two_strips();
+    const auto sink = std::make_shared<ac::FakeTimedAudioStreamSink>();
+    a.video_feed = VideoFeedAssignment{kMaster, sink};
+    const auto built = build_mixer_graph(a, kMaster, cp::RoutingConfig{}, false, {});
+    const auto path = stream_tap_path(built.graph);
+    ASSERT_NE(path.tap, nullptr);
+    EXPECT_EQ(path.tap->timed_stream_sink, sink);
+    EXPECT_EQ(path.tap->stream_sink, nullptr);
+    const auto* master = node_with_fader(built.graph, ac::FaderId{0});
+    ASSERT_NE(master, nullptr);
+    EXPECT_EQ(path.sources, std::vector<ac::NodeId>{master->id});
+    EXPECT_TRUE(is_valid(built.graph));
+}
+
+TEST(MixerGraphBuilderTest, VideoFeedAndExternalStreamGetTheirOwnTaps) {
+    auto a = two_strips();
+    a.external_stream =
+        ExternalStreamAssignment{kMaster, std::make_shared<ac::FakeAudioStreamSink>()};
+    a.video_feed = VideoFeedAssignment{kMaster, std::make_shared<ac::FakeTimedAudioStreamSink>()};
+    const auto built = build_mixer_graph(a, kMaster, cp::RoutingConfig{}, false, {});
+    EXPECT_EQ(count_kind(built.graph, ac::NodeKind::kStreamTap), 2U);
+    EXPECT_TRUE(is_valid(built.graph));
+}
+
+TEST(MixerGraphBuilderTest, VideoFeedIsNotTappedFromMissingBusesOrStrips) {
+    for (const char* source : {"bus-missing", "ch-1"}) {
+        auto a = two_strips();
+        a.video_feed =
+            VideoFeedAssignment{source, std::make_shared<ac::FakeTimedAudioStreamSink>()};
         const auto built = build_mixer_graph(a, kMaster, cp::RoutingConfig{}, false, {});
         EXPECT_EQ(count_kind(built.graph, ac::NodeKind::kStreamTap), 0U) << source;
     }

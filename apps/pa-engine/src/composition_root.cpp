@@ -23,7 +23,9 @@
 #include "vocroz/plugin_host/constants.h"
 #include "vocroz/plugin_host/factories.h"
 #endif
+#include "vocroz/session/entity_ids.h"
 #include "vocroz/update/session_lock.h"
+#include "vocroz/video/audio_feed_writer.h"
 
 #include "engine_config.h"
 #include "engine_constants.h"
@@ -94,6 +96,21 @@ namespace ac = audio_core;
     };
 }
 
+// pa-video に渡す --log-level の値（pa-engine と同じ段階にする）。
+[[nodiscard]] std::string_view log_level_argument(common::LogLevel level) {
+    switch (level) {
+        case common::LogLevel::kError:
+            return "error";
+        case common::LogLevel::kWarning:
+            return "warn";
+        case common::LogLevel::kInfo:
+            return "info";
+        case common::LogLevel::kDebug:
+            return "debug";
+    }
+    return "info";
+}
+
 // --data-dir（なければ %LOCALAPPDATA%\VOCROZ）を絶対パスにそろえて作る。
 // パイプとミューテックスの名前はパスから作るので、remote-pa と表記が違っても同じ名前になるように。
 // 決められないか作れなければ空を返す。
@@ -134,7 +151,9 @@ CompositionRoot::CompositionRoot(const LaunchOptions& options)
       offline_rendezvous_(loop_),
       // MIDI のタイムスタンプをブロック内の位置に写すため、ミキサーに時計を渡す
       // （docs/adr/0029-midi-and-vsti.md）。
-      mixer_(mixer_config(), clock_),
+      // 映像と音声の時間軸を合わせるため、サンプルクロックと QPC の組も作らせる
+      // （docs/adr/0046-video-architecture.md）。
+      mixer_(mixer_config(), clock_, performance_counter_),
       engine_mixer_(mixer_, *logger_),
       midi_inbox_(clock_),
       device_midi_relay_(loop_, engine_mixer_),
@@ -248,6 +267,7 @@ std::optional<int> CompositionRoot::start() {
     disk_io_.start();
 
     ui_publisher_ = std::make_unique<UiEventPublisher>(*ui_channel_, *logger_);
+    create_video_process();
     // 保存した挿入のプラグインは session が start() で読み込みを頼むので、メッセージスレッドを
     // 先に動かしておく。
     start_juce();
@@ -296,6 +316,70 @@ std::optional<int> CompositionRoot::start() {
     next_session_tick_ = clock_.now();
     next_midi_scan_ = clock_.now();
     return std::nullopt;
+}
+
+void CompositionRoot::create_video_process() {
+    const auto pipe_name = ipc::video_pipe_name(data_dir_);
+    if (!pipe_name) {
+        logger_->log(common::LogLevel::kWarning, "映像のプロセスのパイプの名前を決められません");
+        return;
+    }
+    auto link = ipc::make_pipe_server(pipe_name.value(), *logger_);
+    if (!link) {
+        logger_->log(common::LogLevel::kWarning, "映像のプロセスとのパイプを作れません");
+        return;
+    }
+    // 共有メモリはここで作ってページを確定させ（AudioFeedRing::create()）、オーディオスレッドが
+    // 書き始めてからページフォールトの処理を待たないようにする。
+    auto memory = win::Win32SharedMemory::create(video::AudioFeedRing::required_bytes());
+    if (!memory) {
+        logger_->log(common::LogLevel::kWarning,
+                     "映像のプロセスへ音声を渡す共有メモリを作れません");
+        return;
+    }
+    auto ring = video::AudioFeedRing::create(memory->memory());
+    if (!ring) {
+        logger_->log(common::LogLevel::kWarning, "映像のプロセスへ音声を渡すリングを作れません");
+        return;
+    }
+    video_link_ = std::move(link).value();
+    video_feed_memory_ = std::move(memory);
+    video_feed_ring_ = ring.value();
+    // pa-video は pa-engine と同じバージョンのフォルダから起動する（ADR-0013 の side-by-side）。
+    const auto executable =
+        win::executable_directory().value_or(std::filesystem::path{}) / L"pa-video.exe";
+    video_launcher_ = std::make_unique<win::Win32VideoProcessLauncher>(
+        executable, data_dir_, log_level_argument(options_.log_level), video_feed_memory_->handle(),
+        *logger_);
+    video_supervisor_ = std::make_unique<VideoProcessSupervisor>(
+        VideoProcessSupervisor::Ports{*video_launcher_, *video_link_, clock_, *logger_},
+        VideoProcessSupervisor::Listener{
+            [this](control_protocol::VideoProcessState state) { on_video_process_state(state); },
+            [this] {
+                ui_publisher_->publish(control_protocol::Notice{
+                    control_protocol::NoticeSeverity::kWarning, "video_process_failed", {}});
+            }});
+    video_link_receiver_ = std::make_unique<VideoLinkReceiver>(
+        loop_, [this](std::string_view message) { video_supervisor_->on_link_message(message); },
+        *logger_);
+    video_link_->set_listener(video_link_receiver_.get());
+}
+
+void CompositionRoot::on_video_process_state(control_protocol::VideoProcessState state) {
+    using control_protocol::VideoProcessState;
+    if (state == VideoProcessState::kStarting && !engine_mixer_.has_video_feed()) {
+        // pa-video が読み始める前にタップをつなぐ。読み手が来るまではリングが満ちて捨てるだけで、
+        // オーディオスレッドは待たない。
+        auto writer =
+            std::make_shared<video::AudioFeedWriter>(*video_feed_ring_, video_feed_memory_);
+        if (!engine_mixer_.attach_video_feed(session::kMasterEntityId, std::move(writer))) {
+            logger_->log(common::LogLevel::kWarning,
+                         "映像のプロセスへ音声を渡すストリームタップをつなげません");
+        }
+    } else if (state == VideoProcessState::kStopped || state == VideoProcessState::kFailed) {
+        engine_mixer_.detach_video_feed();
+    }
+    ui_publisher_->publish(control_protocol::VideoProcessUpdated{state});
 }
 
 void CompositionRoot::create_rendezvous_client() {
@@ -374,6 +458,9 @@ void CompositionRoot::create_port_mapping() {
 void CompositionRoot::on_tick() {
     engine_mixer_.collect();
     recorder_->collect();
+    if (video_supervisor_) {
+        video_supervisor_->tick();
+    }
     rendezvous_driver_->poll();
     port_mapping_->poll();
     peer_links_->poll();
@@ -521,6 +608,13 @@ void CompositionRoot::shutdown() {
     // UI の受信を先に止め、ループに積まれた処理が session を呼ばないようにする。
     if (ui_channel_) {
         ui_channel_->set_listener(nullptr);
+    }
+    // pa-video に終了を求める（終わらなければ強制的に終わらせる）。受信を先に止める。
+    if (video_link_) {
+        video_link_->set_listener(nullptr);
+    }
+    if (video_supervisor_) {
+        video_supervisor_->stop();
     }
     // スキャンの途中なら、ファイル 1 つのスキャンが済むまで待つ（ヘルパーの制限時間が上限）。
     if (plugin_scan_) {

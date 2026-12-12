@@ -88,6 +88,7 @@ common::Result<std::unique_ptr<RenderGraph>, GraphError> RenderGraph::build(
         node.playback = spec.playback;
         node.sink = spec.sink;
         node.stream_sink = spec.stream_sink;
+        node.timed_stream_sink = spec.timed_stream_sink;
         assign_buffers(node.channels, node.buffer_channel_count, next_buffer);
         if (plan.has_pre_fader_send[spec_index]) {
             assign_buffers(node.pre_fader, node.channel_count, next_buffer);
@@ -298,18 +299,26 @@ void RenderGraph::process_node(std::size_t position, std::size_t frames, FaderBa
             break;
         case NodeKind::kStreamTap:
             mix_inputs(node, frames, faders);
-            node.stream_sink->push_stereo(std::span<const float>(node.channels[0], frames),
-                                          std::span<const float>(node.channels[1], frames));
+            if (node.timed_stream_sink) {
+                node.timed_stream_sink->push_stereo(
+                    block_timing_, std::span<const float>(node.channels[0], frames),
+                    std::span<const float>(node.channels[1], frames));
+            } else {
+                node.stream_sink->push_stereo(std::span<const float>(node.channels[0], frames),
+                                              std::span<const float>(node.channels[1], frames));
+            }
             break;
     }
 }
 
 std::span<const OutputBlock> RenderGraph::process(
-    std::size_t frames, FaderBank& faders, MeterBank& meters,
-    const MidiBlockClock& midi_clock) noexcept VOCROZ_NONBLOCKING {
+    std::size_t frames, FaderBank& faders, MeterBank& meters, const MidiBlockClock& midi_clock,
+    const std::optional<SampleClockAnchor>& anchor) noexcept VOCROZ_NONBLOCKING {
     frames = std::min(frames, kBlockSize);
     faders.begin_block();
     midi_.pull_sources(midi_clock, frames);
+    block_timing_.first_sample = midi_clock.first_sample;
+    block_timing_.anchor = anchor;
     for (std::size_t position = 0; position < nodes_.size(); ++position) {
         process_node(position, frames, faders, meters);
     }

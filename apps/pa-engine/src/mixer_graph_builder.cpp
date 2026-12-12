@@ -408,18 +408,32 @@ BuiltMixerGraph build_mixer_graph(const MixerAssignments& assignments,
                              : to_graph_tap(send.tap);
         writer.connect(*from, *to, tap, level->second);
     }
+    // 送り出せるのは Master かバスだけ（session が検証する）。ストリップや遅延ノードは
+    // 外部へ送る音の単位ではないので、万一指していてもタップを置かない。
+    const auto is_bus = [&](const std::string& id) {
+        return id == master_entity_id ||
+               std::ranges::any_of(config.buses,
+                                   [&](const cp::RoutingBus& bus) { return bus.entity_id == id; });
+    };
     if (const auto& external = assignments.external_stream; external && external->sink) {
-        // 送り出せるのは Master かバスだけ（session が検証する）。ストリップや遅延ノードは
-        // 外部へ送る音の単位ではないので、万一指していてもタップを置かない。
-        const auto is_bus = external->source_id == master_entity_id ||
-                            std::ranges::any_of(config.buses, [&](const cp::RoutingBus& bus) {
-                                return bus.entity_id == external->source_id;
-                            });
-        if (const auto source = find(sources_of_sends, external->source_id); source && is_bus) {
+        if (const auto source = find(sources_of_sends, external->source_id);
+            source && is_bus(external->source_id)) {
             // 外部の放送機器へも過大な音を送らないよう、メインの出力と同じく安全リミッターを通す。
             const auto limiter = writer.add(ac::NodeSpec::make_limiter(ac::NodeId{}));
             const auto tap =
                 writer.add(ac::NodeSpec::make_stream_tap(ac::NodeId{}, external->sink));
+            writer.connect(*source, limiter);
+            writer.connect(limiter, tap);
+        }
+    }
+    if (const auto& feed = assignments.video_feed; feed && feed->sink) {
+        if (const auto source = find(sources_of_sends, feed->source_id);
+            source && is_bus(feed->source_id)) {
+            // 録画と映像の外部出力も外へ出す音なので、Master と同じ安全リミッターを通す
+            // （docs/adr/0046-video-architecture.md）。
+            const auto limiter = writer.add(ac::NodeSpec::make_limiter(ac::NodeId{}));
+            const auto tap =
+                writer.add(ac::NodeSpec::make_timed_stream_tap(ac::NodeId{}, feed->sink));
             writer.connect(*source, limiter);
             writer.connect(limiter, tap);
         }

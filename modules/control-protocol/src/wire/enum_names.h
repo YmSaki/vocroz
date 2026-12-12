@@ -228,6 +228,16 @@ struct EnumNames<RecorderState> {
 };
 
 template <>
+struct EnumNames<VideoProcessState> {
+    static constexpr std::array<EnumName<VideoProcessState>, 4> kTable{{
+        {VideoProcessState::kStopped, "STOPPED"},
+        {VideoProcessState::kStarting, "STARTING"},
+        {VideoProcessState::kRunning, "RUNNING"},
+        {VideoProcessState::kFailed, "FAILED"},
+    }};
+};
+
+template <>
 struct EnumNames<PluginInsertFailure> {
     static constexpr std::array<EnumName<PluginInsertFailure>, 4> kTable{{
         {PluginInsertFailure::kNotFound, "NOT_FOUND"},
@@ -324,6 +334,7 @@ static_assert(is_in_declaration_order<MediaTransport>());
 static_assert(is_in_declaration_order<MediaResult>());
 static_assert(is_in_declaration_order<VideoSourceKind>());
 static_assert(is_in_declaration_order<VideoSourceStatus>());
+static_assert(is_in_declaration_order<VideoProcessState>());
 
 /// 列挙子の JSON での名前を返す。
 template <typename E>

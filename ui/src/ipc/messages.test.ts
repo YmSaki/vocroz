@@ -38,6 +38,7 @@ import type {
   PluginsInfo,
   InputSourceKind,
   MediaFile,
+  VideoProcessState,
   MediaPlayer,
   MediaResult,
   MediaTransport,
@@ -261,6 +262,10 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     params: true,
   }),
   invite_received: keysOf<EngineMessageOf<"invite_received">>({ type: true, invite: true }),
+  video_process_updated: keysOf<EngineMessageOf<"video_process_updated">>({
+    type: true,
+    state: true,
+  }),
 };
 
 const kSessionKeys = keysOf<SessionInfo>({
@@ -619,6 +624,12 @@ const kVideoSourceStatuses: Record<VideoSourceStatus, true> = {
   LOST: true,
   UNSUPPORTED: true,
 };
+const kVideoProcessStates: Record<VideoProcessState, true> = {
+  STOPPED: true,
+  STARTING: true,
+  RUNNING: true,
+  FAILED: true,
+};
 
 /** JSON の例に現れた状態の値を集める。 */
 class Seen {
@@ -860,6 +871,9 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
       expectKeys(message.scene, kVideoSceneKeys);
       checkVideoSceneConfig(message.scene.config);
       return;
+    case "video_process_updated":
+      seen.add(kVideoProcessStates, message.state);
+      return;
     case "channel_removed":
     case "video_source_removed":
     case "video_scene_removed":
@@ -926,6 +940,7 @@ describe("messages", () => {
       kMediaResults,
       kVideoSourceKinds,
       kVideoSourceStatuses,
+      kVideoProcessStates,
     ]) {
       expect(seen.coversAll(table)).toBe(true);
     }

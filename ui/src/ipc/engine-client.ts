@@ -293,6 +293,7 @@ export class EngineClient {
       case "video_scene_removed":
       // レイヤーのドラッグはまだこのクライアントから送らないので、応答も待っていない。
       case "video_layer_geometry_ack":
+      case "video_process_updated":
         return;
     }
   }

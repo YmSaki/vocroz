@@ -97,7 +97,8 @@ std::optional<GraphError> validate_node(const NodeSpec& spec, std::size_t fader_
             }
             break;
         case NodeKind::kStreamTap:
-            if (!spec.stream_sink) {
+            // 渡し先はちょうど 1 つ。両方あると、どちらに渡すかがグラフの実装の都合で決まるため。
+            if (static_cast<bool>(spec.stream_sink) == static_cast<bool>(spec.timed_stream_sink)) {
                 return GraphError::kMissingSink;
             }
             break;

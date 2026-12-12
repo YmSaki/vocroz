@@ -116,6 +116,12 @@ export type RecorderState = "STOPPED" | "RECORDING";
 /** 録音の開始か、録音中の書き出しの結果。 */
 export type RecorderResult = "OK" | "DISK_FULL" | "IO_ERROR" | "FOLDER_UNAVAILABLE";
 
+/**
+ * 映像のプロセス（pa-video）の状態（docs/adr/0046-video-architecture.md）。起動時は STOPPED。
+ * FAILED は自動の再起動の上限を超えて止めた状態で、オペレーターの操作でだけ起動し直す。
+ */
+export type VideoProcessState = "STOPPED" | "STARTING" | "RUNNING" | "FAILED";
+
 /** メディアプレイヤーの再生の状態。起動時とファイルを読み込んだ直後は STOPPED。 */
 export type MediaTransport = "STOPPED" | "PLAYING" | "PAUSED";
 
@@ -773,6 +779,15 @@ export interface InviteReceivedMessage {
   invite: string;
 }
 
+/**
+ * 映像のプロセスの状態が変わった。観測値なので revision を持たない。FAILED になったときは
+ * notice（code は video_process_failed）も届く。
+ */
+export interface VideoProcessUpdatedMessage {
+  type: "video_process_updated";
+  state: VideoProcessState;
+}
+
 /** エンジンから UI へのメッセージ。 */
 export type EngineToUiMessage =
   | { type: "mixer_snapshot"; snapshot: MixerSnapshot }
@@ -803,4 +818,5 @@ export type EngineToUiMessage =
   | MetersMessage
   | LinkStatsMessage
   | NoticeMessage
-  | InviteReceivedMessage;
+  | InviteReceivedMessage
+  | VideoProcessUpdatedMessage;

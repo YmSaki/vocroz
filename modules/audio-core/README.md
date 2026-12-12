@@ -15,6 +15,7 @@ OS の API を呼ばないので、Linux の CI で単体テストと RealtimeSa
 - MIDI（Beta5、`docs/adr/0029-midi-and-vsti.md`）: PCM とは独立した MIDI の経路（MIDI ソース → プラグインノード）、タイムスタンプからブロック内のサンプルオフセットへの変換、届いた順の保証、経路ごとの発音中のノートの追跡と Panic（子機の切断、キューのあふれ、経路を外したグラフの差し替えで Note Off とサステインのオフを送る）
 - 子機への返送モニター（Minus-Me、Beta1、`docs/adr/0036-return-monitor.md`）: 子機ごとに、その子機自身の入力と、そこから結線をたどって届くノード（自分の声を含むバス）を除いたミックスを、安全リミッターを通して返送タップ（`AudioSink` ポート）へ渡す
 - SRTP 外部出力のストリームタップ（Beta2、`docs/adr/0040-srtp-external-output.md`）: 送り出すバスのポストフェーダーの音を、ステレオのまま `AudioStreamSink` ポートへ渡す。出力を持たないので、合奏の経路の音は変わらない
+- 映像の録画と外部出力のストリームタップとサンプルクロック（Beta6、`docs/adr/0046-video-architecture.md`）: バスのポストフェーダーの音を、ブロックの先頭のサンプル位置と、コールバックの開始時に読んだ性能カウンター（QPC）の組を添えて `TimedAudioStreamSink` ポートへ渡す。`Mixer::sample_clock()` は出し終えたサンプル数を返す
 - 5〜20ms のゲインランプ、安全リミッター、ピークと RMS のメーター算出
 - 初期ミュート（すべてのフェーダーはミュートで始まる）と、安全ミュート（SAFETY MUTE）の受け口
 - オーディオ入出力のポート（`AudioOutput`、`AudioInput`、デバイスの一覧の `AudioDeviceCatalog`）と、グラフのソースのポート（`AudioSource`）
@@ -63,6 +64,9 @@ OS の API を呼ばないので、Linux の CI で単体テストと RealtimeSa
 | `vocroz/audio_core/ports/audio_file_writer.h` | `AudioFileWriter`（`media` が実装） | 対象外（ディスク I/O スレッド） |
 | `vocroz/audio_core/ports/audio_file_reader.h` | `AudioFileReader`（`media` が実装。長さは 48 kHz に換算したフレーム数） | 対象外（ディスク I/O スレッド） |
 | `vocroz/audio_core/audio_file_format.h` | 録音で書き出す形式 `AudioFileFormat`（WAV、FLAC。`docs/adr/0043-recording-and-media-player.md`） | 対象外 |
+| `vocroz/audio_core/sample_clock.h` | `SampleClockAnchor`（サンプル位置と性能カウンターの値の組）、`StreamBlockTiming`（ブロックの先頭のサンプル位置と組） | 呼び出し可能 |
+| `vocroz/audio_core/ports/performance_counter.h` | `PerformanceCounter`（システム全体で共通の単調なカウンター。`pa-engine` が QPC で実装） | `now()` だけ呼び出し可能 |
+| `vocroz/audio_core/ports/timed_audio_stream_sink.h` | `TimedAudioStreamSink`（サンプル位置付きのストリームタップの渡し先。`video` の `AudioFeedWriter` が実装） | 呼び出し可能 |
 
 ### 使い方（親機の固定ミキサー）
 

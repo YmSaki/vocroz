@@ -61,6 +61,7 @@
 | `vocroz/session/ports/plugin_editor_host.h` | `PluginEditorHost`、`PluginEditorError`（プラグインのエディターのウィンドウ。`docs/adr/0041-plugin-editor-and-failure-notice.md`） |
 | `vocroz/session/ports/plugin_rack.h` | `PluginRack`、`PluginLoadTicket`（挿入のプラグインの読み込みと破棄の依頼。結果は `HostSession::on_plugin_loaded()` に届く。`docs/adr/0042-plugin-insert.md`） |
 | `vocroz/session/ports/plugin_scan_control.h` | `PluginScanControl`（プラグインの再スキャンの依頼。`docs/adr/0042-plugin-insert.md`） |
+| `vocroz/session/ports/video_process_control.h` | `VideoProcessControl`（映像のプロセス `pa-video` の起動と、FAILED からの起動し直しの依頼。`pa-engine` の `VideoProcessSupervisor` が実装する。`docs/adr/0046-video-architecture.md`） |
 
 テストでは `vocroz::session_fakes` をリンクすると、`fakes/fake_<役割名>.h` で各ポートのフェイクを使えます。
 

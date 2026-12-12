@@ -35,6 +35,17 @@ std::string to_hex(std::uint64_t value) {
     return hex;
 }
 
+// パイプの名前は「接頭辞 + SID + データフォルダの鍵」。エンジンと映像のパイプで同じ規則にし、
+// 同じユーザーとデータフォルダの組で 1 つずつに決まるようにする。
+std::string make_pipe_name(std::string_view prefix, std::string_view user_sid,
+                           std::string_view data_dir_utf8) {
+    std::string name{prefix};
+    name.append(user_sid);
+    name.push_back('-');
+    name.append(make_data_dir_key(data_dir_utf8));
+    return name;
+}
+
 }  // namespace
 
 std::string make_data_dir_key(std::string_view data_dir_utf8) {
@@ -57,11 +68,11 @@ std::string make_data_dir_key(std::string_view data_dir_utf8) {
 }
 
 std::string make_engine_pipe_name(std::string_view user_sid, std::string_view data_dir_utf8) {
-    std::string name{kEnginePipePrefix};
-    name.append(user_sid);
-    name.push_back('-');
-    name.append(make_data_dir_key(data_dir_utf8));
-    return name;
+    return make_pipe_name(kEnginePipePrefix, user_sid, data_dir_utf8);
+}
+
+std::string make_video_pipe_name(std::string_view user_sid, std::string_view data_dir_utf8) {
+    return make_pipe_name(kVideoPipePrefix, user_sid, data_dir_utf8);
 }
 
 }  // namespace vocroz::ipc

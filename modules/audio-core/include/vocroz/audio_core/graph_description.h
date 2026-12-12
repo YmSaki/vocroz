@@ -21,6 +21,7 @@
 #include "vocroz/audio_core/ports/audio_stream_sink.h"
 #include "vocroz/audio_core/ports/midi_source.h"
 #include "vocroz/audio_core/ports/plugin_processor.h"
+#include "vocroz/audio_core/ports/timed_audio_stream_sink.h"
 #include "vocroz/audio_core/recording_track.h"
 
 namespace vocroz::audio_core {
@@ -80,7 +81,9 @@ enum class NodeKind {
     /// （minus_me.h、docs/adr/0036-return-monitor.md）
     kReturnTap,
     /// ストリームタップ。ステレオの入力を加算して AudioStreamSink に渡す。出力を持たない
-    /// （後段へつながない）。SRTP 外部出力に使う（docs/adr/0040-srtp-external-output.md）
+    /// （後段へつながない）。SRTP 外部出力に使う（docs/adr/0040-srtp-external-output.md）。
+    /// AudioStreamSink の代わりに TimedAudioStreamSink を渡すと、ブロックのサンプル位置も渡す
+    /// （映像のプロセスへの音声。docs/adr/0046-video-architecture.md）
     kStreamTap,
 };
 
@@ -123,8 +126,11 @@ struct NodeSpec {
     std::shared_ptr<PlaybackTrack> playback;
     /// kReturnTap のときのサンプルの渡し先。
     std::shared_ptr<AudioSink> sink;
-    /// kStreamTap のときのサンプルの渡し先。
+    /// kStreamTap のときのサンプルの渡し先。timed_stream_sink とどちらか一方だけを使う。
     std::shared_ptr<AudioStreamSink> stream_sink;
+    /// kStreamTap のときの、サンプル位置付きのサンプルの渡し先。stream_sink とどちらか一方だけを
+    /// 使う。
+    std::shared_ptr<TimedAudioStreamSink> timed_stream_sink;
 
     /// ソースノードを作る。
     /// @param id ノードの識別子
@@ -199,6 +205,13 @@ struct NodeSpec {
     /// @param id ノードの識別子
     /// @param sink サンプルの渡し先（null にしない）
     [[nodiscard]] static NodeSpec make_stream_tap(NodeId id, std::shared_ptr<AudioStreamSink> sink);
+
+    /// サンプル位置付きで渡すストリームタップを作る。録画と外部出力に送る音のバスの
+    /// ポストフェーダーの出力をつなぐ（docs/adr/0046-video-architecture.md）。
+    /// @param id ノードの識別子
+    /// @param sink サンプルの渡し先（null にしない）
+    [[nodiscard]] static NodeSpec make_timed_stream_tap(NodeId id,
+                                                        std::shared_ptr<TimedAudioStreamSink> sink);
 };
 
 /// 結線が送り元のどの位置から信号を取り出すか。
@@ -299,7 +312,7 @@ enum class GraphError {
     /// MIDI の経路が、存在しない MIDI
     /// ソースかノードを指しているか、送り先がプラグインノードでないか、 同じ経路が重複している
     kInvalidMidiConnection,
-    kMissingSink,  ///< 返送タップに AudioSink が、ストリームタップに AudioStreamSink がない
+    kMissingSink,  ///< 返送タップに AudioSink が、ストリームタップに渡し先がないか 2 つある
 };
 
 }  // namespace vocroz::audio_core

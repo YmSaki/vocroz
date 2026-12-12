@@ -173,6 +173,8 @@ template <>
 inline constexpr std::string_view kMessageType<VideoSceneRemoved> = "video_scene_removed";
 template <>
 inline constexpr std::string_view kMessageType<VideoLayerGeometryAck> = "video_layer_geometry_ack";
+template <>
+inline constexpr std::string_view kMessageType<VideoProcessUpdated> = "video_process_updated";
 
 /// 値の型の種別の名前を返す。
 template <typename T>
