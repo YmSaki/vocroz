@@ -109,6 +109,7 @@ void WgcFrameSource::Shared::on_lost() {
 
 WgcFrameSource::WgcFrameSource(std::shared_ptr<GpuDevice> device, capture::GraphicsCaptureItem item,
                                std::string source_id, bool capture_cursor,
+                               std::function<bool()> target_exists,
                                video::FrameSourceListener& listener)
     : shared_(std::make_shared<Shared>(std::move(device), std::move(source_id), listener)),
       item_(std::move(item)) {
@@ -154,6 +155,18 @@ WgcFrameSource::WgcFrameSource(std::shared_ptr<GpuDevice> device, capture::Graph
         }
     }
     session_.StartCapture();
+
+    // Closed が届かない環境でも喪失を知らせるため、対象があるかを一定の間隔で確かめる。
+    // 例外で生成をやめたときに止める人のいないタイマーを残さないよう、最後に作る。
+    check_timer_ = winrt::Windows::System::Threading::ThreadPoolTimer::CreatePeriodicTimer(
+        [weak, exists = std::move(target_exists)](
+            const winrt::Windows::System::Threading::ThreadPoolTimer&) {
+            const auto shared = weak.lock();
+            if (shared && !shared->lost.load() && !exists()) {
+                shared->on_lost();
+            }
+        },
+        std::chrono::duration_cast<winrt::Windows::Foundation::TimeSpan>(kTargetCheckInterval));
 }
 
 WgcFrameSource::~WgcFrameSource() {
@@ -164,6 +177,7 @@ WgcFrameSource::~WgcFrameSource() {
     }
     shared_->lost.store(true);
     try {
+        check_timer_.Cancel();
         pool_.FrameArrived(frame_arrived_token_);
         item_.Closed(closed_token_);
         session_.Close();

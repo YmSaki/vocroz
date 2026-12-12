@@ -16,6 +16,8 @@ Windows でだけビルドします（Linux では `CMakeLists.txt` の先頭で
 - 静止画（`WicStillImageSource`、WIC）。PNG、JPEG、BMP、GIF（最初のフレーム）、辺は 8192 px まで。
   メディアフォルダからの相対パスだけを受け付け、フォルダの外（絶対パス、`..`、外を指すリンク）は開かない
 - 対象の喪失（ウィンドウが閉じた、モニターが外れた）は `FrameSourceListener` で 1 回だけ知らせる。ほかの対象へは切り替えない
+  （`GraphicsCaptureItem.Closed` は対象を作ったスレッドにメッセージループがないと届かないことがあるので、
+  窓とモニターがまだあるかを 500 ms ごとにスレッドプールでも確かめる）
 - Windows 10 1903 より古い OS では、ウィンドウと画面の取り込みと一覧が `kUnsupported` を返す
 
 V5〜V8 で足すもの: 合成（`D3d11Compositor`）、プレビューの JPEG、H.264 と AAC のエンコード、録画ファイル、SRT の送信。

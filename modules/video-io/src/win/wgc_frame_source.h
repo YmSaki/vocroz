@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -14,6 +15,7 @@
 
 #include <unknwn.h>
 #include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.System.Threading.h>
 
 #include "vocroz/video/ports/frame_source.h"
 #include "vocroz/video/ports/frame_source_listener.h"
@@ -32,11 +34,13 @@ public:
     /// @param item           取り込む対象
     /// @param source_id      喪失を知らせるときのソースの ID
     /// @param capture_cursor マウスカーソルを含める
+    /// @param target_exists  対象がまだあるかを返す。kTargetCheckInterval ごとにスレッドプールから
+    ///                       呼ぶ。false を返したら喪失として知らせる
     /// @param listener       喪失を知らせる先。このオブジェクトより長く生存させる
     /// @throw winrt::hresult_error 取り込みを始められなかった
     WgcFrameSource(std::shared_ptr<GpuDevice> device,
                    winrt::Windows::Graphics::Capture::GraphicsCaptureItem item,
-                   std::string source_id, bool capture_cursor,
+                   std::string source_id, bool capture_cursor, std::function<bool()> target_exists,
                    video::FrameSourceListener& listener);
     ~WgcFrameSource() override;
 
@@ -56,6 +60,7 @@ private:
     winrt::Windows::Graphics::Capture::GraphicsCaptureSession session_{nullptr};
     winrt::event_token frame_arrived_token_{};
     winrt::event_token closed_token_{};
+    winrt::Windows::System::Threading::ThreadPoolTimer check_timer_{nullptr};
 };
 
 }  // namespace vocroz::video_io
