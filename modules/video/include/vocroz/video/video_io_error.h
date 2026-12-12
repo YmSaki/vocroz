@@ -13,6 +13,9 @@ enum class VideoIoError {
     kWriteFailed,       ///< ファイルに書けなかった（容量不足を含む）
     kConnectionFailed,  ///< 外部出力の接続が切れたか、確立できない
     kEncodeFailed,      ///< エンコードかプレビューの作成に失敗した
+    /// 取り込む対象が見つからないか読めない（ウィンドウやモニターがない、静止画のファイルがないか、
+    /// 形式か大きさが対応外か、壊れている）。ドメインはそのソースを LOST にする
+    kSourceUnavailable,
 };
 
 }  // namespace vocroz::video

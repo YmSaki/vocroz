@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// video-io のアダプター（Direct3D 11、Windows Graphics Capture、WIC）のファクトリー関数。
+// 具象クラスは公開せず、コンポジションルート（pa-video）はここから video のポートとして受け取る
+// （AGENTS.md 5.1、docs/adr/0046-video-architecture.md）。Windows でだけ定義がある。
+//
+// COM: ここの関数は、COM を MTA で初期化したスレッドから呼ぶ（pa-video のコントロールスレッド）。
+// WIC の生成と Windows Graphics Capture の対象の作成に COM が要るため。
+#pragma once
+
+#include <filesystem>
+#include <memory>
+#include <string_view>
+
+#include "vocroz/common/result.h"
+#include "vocroz/video/ports/capture_target_catalog.h"
+#include "vocroz/video/ports/frame_source.h"
+#include "vocroz/video/ports/frame_source_listener.h"
+#include "vocroz/video/video_io_error.h"
+#include "vocroz/video/video_source.h"
+
+namespace vocroz::video_io {
+
+/// キャプチャ、合成、エンコードが共有する Direct3D 11 のデバイス。中身は video-io の中だけが知る。
+/// ドメインのポートに D3D11 の型を出さず、コンポジションルートが部品の間で受け渡すための型。
+class GpuDevice;
+
+/// Direct3D 11 のデバイスの種類。
+enum class GpuDriver {
+    /// GPU。DXGI の高性能の優先で選んだアダプターを使う。本番で使う。
+    kHardware,
+    /// ソフトウェア描画（WARP）。GPU も画面もない CI のテストで使う。
+    kWarp,
+};
+
+/// Direct3D 11 のデバイスを作る。BGRA のテクスチャを扱え、複数のスレッド（キャプチャの到着、
+/// 合成、エンコード）から使えるようにマルチスレッドの保護を有効にする。
+/// @param driver デバイスの種類
+/// @return デバイス。作れなければ kUnsupported
+/// スレッド安全性: pa-video
+/// のコントロールスレッドから呼ぶ。返したデバイスはどのスレッドからも使える。
+[[nodiscard]] common::Result<std::shared_ptr<GpuDevice>, video::VideoIoError> make_d3d11_gpu_device(
+    GpuDriver driver);
+
+/// Windows Graphics Capture で取り込める対象（ウィンドウ、画面）の一覧を作る。
+/// ウィンドウは表示中で、クロークされておらず、タイトルがあり、VOCROZ 自身の窓（このプロセスと、
+/// remote-pa、pa-engine、pa-video の窓）でないもの。画面はモニターのデバイス名と解像度。
+/// @return 一覧。Windows 10 1903 より古い OS では list_targets() が kUnsupported を返す
+/// スレッド安全性: pa-video のコントロールスレッドから呼ぶ。
+[[nodiscard]] std::unique_ptr<video::CaptureTargetCatalog> make_wgc_capture_target_catalog();
+
+/// ウィンドウか画面を Windows Graphics Capture で取り込むソースを作り、取り込みを始める。
+/// ウィンドウは実行ファイル名とタイトルが一致する最初の窓を、画面はデバイス名が一致するモニターを
+/// 選ぶ。見つからなくても、ほかの窓やモニターへは切り替えない。
+/// フレームは最新の 1 枚だけを持ち（メールボックス）、Windows 11 では黄色い枠を出さない。
+/// マウスカーソルを含めるかは source.capture_cursor に従う（Windows 10 2004 より古い OS
+/// では常に含む）。 対象が失われたら（ウィンドウが閉じた、モニターが外れた）listener に 1
+/// 回だけ知らせ、以後 latest_frame() は std::nullopt を返す。
+/// @param device   フレームのテクスチャを作るデバイス
+/// @param source   取り込む対象。kind は kWindow か kDisplay
+/// @param listener 喪失を知らせる先。返したソースより長く生存させる。OS
+/// のスレッドプールから呼ばれる
+/// @return ソース。Windows 10 1903 より古い OS では kUnsupported、対象が見つからないか kind が
+///         静止画なら kSourceUnavailable、デバイスが失われていれば kDeviceLost
+/// スレッド安全性: pa-video のコントロールスレッドから呼ぶ。返したソースの破棄もコントロール
+/// スレッドで行う（喪失の通知の途中なら、終わるまで待つ）。
+[[nodiscard]] common::Result<std::unique_ptr<video::FrameSource>, video::VideoIoError>
+make_wgc_frame_source(std::shared_ptr<GpuDevice> device, const video::VideoSource& source,
+                      video::FrameSourceListener& listener);
+
+/// メディアフォルダの中の静止画を WIC で読み込み、1 回だけテクスチャにしたソースを作る。
+/// 形式は PNG、JPEG、BMP、GIF（最初のフレーム）で、辺の長さは 8192 px まで。画素はアルファを
+/// 乗算済みの BGRA8 にする。読み込みは生成のときに 1 回だけなので、喪失は起きない。
+/// UI から任意のパスを受け取らないよう、メディアフォルダの外（絶対パス、".."、外を指すリンク）は
+/// 開かない（docs/adr/0043-recording-and-media-player.md と同じ理由）。
+/// @param device        テクスチャを作るデバイス
+/// @param media_folder  メディアフォルダ
+/// @param relative_path メディアフォルダからの相対パス（区切りは "/"、UTF-8）
+/// @return ソース。パスがメディアフォルダの外を指すか、ファイルがない、形式か大きさが対応外、
+///         壊れていれば kSourceUnavailable。WIC を使えなければ kUnsupported、デバイスが失われて
+///         いれば kDeviceLost
+/// スレッド安全性: pa-video のコントロールスレッドから呼ぶ（ファイルの読み込みでブロックする）。
+/// 返したソースの latest_frame() はどのスレッドからも呼べる。
+[[nodiscard]] common::Result<std::unique_ptr<video::FrameSource>, video::VideoIoError>
+make_wic_still_image_source(std::shared_ptr<GpuDevice> device,
+                            const std::filesystem::path& media_folder,
+                            std::string_view relative_path);
+
+}  // namespace vocroz::video_io
