@@ -2,14 +2,20 @@
 //
 // pa-video のコントロールスレッドの仕事（VideoProcessRuntime）の単体テスト。hello と heartbeat の
 // 送り方、shutdown とパイプの切断で止まること、録画と外部出力の音声のリングを読んで空け、
-// pa-engine が捨てた区間を数えることを確かめる（docs/adr/0046-video-architecture.md）。
+// pa-engine が捨てた区間を数えること、番組の状態とプレビューの購読をパイプラインへ反映し、
+// ソースの取り込みの状態とプレビューを送ること、合成の部品を作り直すことを確かめる
+// （docs/adr/0046-video-architecture.md）。
 
 #include "video_process_runtime.h"
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <new>
+#include <optional>
 #include <span>
+#include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -18,8 +24,13 @@
 #include "vocroz/video/link_codec.h"
 
 #include "fakes/fake_clock.h"
+#include "fakes/fake_compositor.h"
+#include "fakes/fake_frame_handle.h"
+#include "fakes/fake_frame_source_factory.h"
 #include "fakes/fake_logger.h"
 #include "fakes/fake_message_channel.h"
+#include "fakes/fake_preview_encoder.h"
+#include "video_constants.h"
 
 namespace vocroz::pa_video {
 namespace {
@@ -46,12 +57,61 @@ private:
     std::unique_ptr<std::byte[], Deleter> data_;
 };
 
+// 作った部品を数え、作れない場面を起こせる RendererFactory。
+class FakeRendererFactory final : public RendererFactory {
+public:
+    std::optional<video::VideoPipeline::Renderer> create_renderer() override {
+        ++created;
+        if (fail) {
+            return std::nullopt;
+        }
+        compositor = std::make_shared<video::FakeCompositor>();
+        preview = std::make_shared<video::FakePreviewEncoder>();
+        return video::VideoPipeline::Renderer{compositor, preview};
+    }
+
+    bool fail = false;
+    int created = 0;
+    std::shared_ptr<video::FakeCompositor> compositor;
+    std::shared_ptr<video::FakePreviewEncoder> preview;
+};
+
+constexpr std::int64_t kQpcFrequency = 10'000'000;
+
 class VideoProcessRuntimeTest : public ::testing::Test {
 protected:
     void push_block(std::uint64_t first_sample) {
         std::array<float, video::kAudioFeedFramesPerSlot> samples{};
         writer_.push_stereo(audio_core::StreamBlockTiming{first_sample, std::nullopt}, samples,
                             samples);
+    }
+
+    // 送ったメッセージのうち T だけを順に取り出す。
+    template <typename T>
+    std::vector<T> sent_of() const {
+        std::vector<T> out;
+        for (const auto& message : link_.sent()) {
+            const auto decoded = video::decode_video_to_engine(message);
+            if (decoded) {
+                if (const auto* m = std::get_if<T>(&decoded.value())) {
+                    out.push_back(*m);
+                }
+            }
+        }
+        return out;
+    }
+
+    static video::VideoProgramState state_with_window() {
+        video::VideoProgramState state;
+        video::VideoSource source;
+        source.id = "src-a";
+        source.kind = video::VideoSourceKind::kWindow;
+        source.window_executable = "app.exe";
+        source.window_title = "App";
+        state.sources.push_back(source);
+        state.program = video::VideoScene{
+            "scene-1", "", {video::VideoLayer{"layer-1", "src-a", video::LayerGeometry{}}}};
+        return state;
     }
 
     std::size_t heartbeats_sent() const {
@@ -72,7 +132,11 @@ protected:
     common::FakeClock clock_;
     common::FakeLogger logger_;
     control_protocol::FakeMessageChannel link_;
-    VideoProcessRuntime runtime_{VideoProcessRuntime::Ports{link_, reader_, clock_, logger_}};
+    video::FakeFrameSourceFactory sources_;
+    FakeRendererFactory renderers_;
+    video::VideoPipeline pipeline_{sources_, video::VideoPipeline::Renderer{}, kQpcFrequency};
+    VideoProcessRuntime runtime_{
+        VideoProcessRuntime::Ports{link_, reader_, clock_, logger_, pipeline_, renderers_}};
 };
 
 TEST_F(VideoProcessRuntimeTest, SaysHelloFirstThenSendsHeartbeatsEveryInterval) {
@@ -151,6 +215,63 @@ TEST_F(VideoProcessRuntimeTest, DrainsTheFeedAndCountsGaps) {
     runtime_.tick();
     EXPECT_EQ(ring_.dropped_blocks(), 0U);
     EXPECT_EQ(runtime_.gaps(), 1U);
+}
+
+TEST_F(VideoProcessRuntimeTest, AppliesStateFromEngineAndReportsSourceStatus) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    // 受信スレッドは預けるだけで、取り込みはコントロールスレッドの周期で始める。
+    EXPECT_TRUE(sources_.created.empty());
+    runtime_.tick();
+    ASSERT_EQ(sources_.created.size(), 1U);
+    EXPECT_EQ(
+        sent_of<video::VideoSourceReport>(),
+        (std::vector{video::VideoSourceReport{"src-a", video::SourceStatusEvent::kAcquired}}));
+
+    sources_.source("src-a")->lose();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoSourceReport>().back(),
+              (video::VideoSourceReport{"src-a", video::SourceStatusEvent::kLost}));
+}
+
+TEST_F(VideoProcessRuntimeTest, SendsPreviewWhileSubscribed) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoPreviewRequest{true}));
+    runtime_.tick();
+    sources_.source("src-a")->push(video::make_fake_frame(1, {1920, 1080}));
+    // 合成スレッドの代わりに 1 周期を回す。
+    (void)pipeline_.compose_tick(1'000'000);
+    runtime_.tick();
+    ASSERT_EQ(sent_of<video::VideoPreviewFrame>().size(), 1U);
+    EXPECT_EQ(renderers_.compositor->composed, 1U);
+}
+
+TEST_F(VideoProcessRuntimeTest, RetriesRendererUntilTheDeviceCanBeCreated) {
+    renderers_.fail = true;
+    runtime_.start();
+    EXPECT_EQ(renderers_.created, 1);
+    runtime_.tick();
+    EXPECT_EQ(renderers_.created, 1);
+    clock_.advance(kRendererRetryInterval);
+    renderers_.fail = false;
+    runtime_.tick();
+    EXPECT_EQ(renderers_.created, 2);
+    runtime_.tick();
+    EXPECT_EQ(renderers_.created, 2);
+}
+
+TEST_F(VideoProcessRuntimeTest, RebuildsRendererAfterDeviceLoss) {
+    runtime_.start();
+    pipeline_.set_preview_enabled(true);
+    renderers_.compositor->failure = video::VideoIoError::kDeviceLost;
+    (void)pipeline_.compose_tick(1'000'000);
+    ASSERT_TRUE(pipeline_.device_lost());
+    runtime_.tick();
+    EXPECT_EQ(renderers_.created, 2);
+    EXPECT_FALSE(pipeline_.device_lost());
 }
 
 }  // namespace

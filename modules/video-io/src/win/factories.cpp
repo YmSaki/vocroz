@@ -8,10 +8,12 @@
 #include <functional>
 #include <utility>
 
+#include "win/d3d11_compositor.h"
 #include "win/d3d11_gpu_device.h"
 #include "win/wgc_capture_support.h"
 #include "win/wgc_capture_target_catalog.h"
 #include "win/wgc_frame_source.h"
+#include "win/wic_preview_encoder.h"
 #include "win/wic_still_image_source.h"
 #include "win/win32_capture_targets.h"
 
@@ -109,6 +111,34 @@ common::Result<std::unique_ptr<video::FrameSource>, VideoIoError> make_wic_still
         return common::make_unexpected(VideoIoError::kSourceUnavailable);
     } catch (const winrt::hresult_error&) {
         return common::make_unexpected(VideoIoError::kSourceUnavailable);
+    }
+}
+
+common::Result<std::unique_ptr<video::Compositor>, VideoIoError> make_d3d11_compositor(
+    std::shared_ptr<GpuDevice> device) {
+    try {
+        auto compositor = D3d11Compositor::create(std::move(device));
+        if (!compositor) {
+            return common::make_unexpected(compositor.error());
+        }
+        return std::unique_ptr<video::Compositor>(std::move(compositor).value());
+    } catch (const winrt::hresult_error& error) {
+        return common::make_unexpected(is_device_lost(error.code()) ? VideoIoError::kDeviceLost
+                                                                    : VideoIoError::kUnsupported);
+    }
+}
+
+common::Result<std::unique_ptr<video::PreviewEncoder>, VideoIoError> make_wic_preview_encoder(
+    std::shared_ptr<GpuDevice> device) {
+    try {
+        auto encoder = WicPreviewEncoder::create(std::move(device));
+        if (!encoder) {
+            return common::make_unexpected(encoder.error());
+        }
+        return std::unique_ptr<video::PreviewEncoder>(std::move(encoder).value());
+    } catch (const winrt::hresult_error& error) {
+        return common::make_unexpected(is_device_lost(error.code()) ? VideoIoError::kDeviceLost
+                                                                    : VideoIoError::kUnsupported);
     }
 }
 

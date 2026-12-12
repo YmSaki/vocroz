@@ -21,13 +21,17 @@ target_link_libraries(pa_video PRIVATE pa_video_core)
 if(WIN32)
   target_sources(pa_video PRIVATE
     src/composition_root.cpp
+    src/win/video_io_devices.cpp
+    src/win/win32_compose_thread.cpp
     src/win/win32_shared_memory_view.cpp
     src/pa-video.manifest
   )
   target_compile_definitions(pa_video PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
   target_link_libraries(pa_video PRIVATE
     vocroz::ipc
-    vocroz::persistence)
+    vocroz::persistence
+    vocroz::video_io
+    vocroz::win32_support)
 endif()
 
 if(VOCROZ_BUILD_TESTS)
@@ -38,5 +42,6 @@ if(VOCROZ_BUILD_TESTS)
   target_link_libraries(pa_video_tests PRIVATE
     pa_video_core
     vocroz::common_fakes
-    vocroz::control_protocol_fakes)
+    vocroz::control_protocol_fakes
+    vocroz::video_fakes)
 endif()

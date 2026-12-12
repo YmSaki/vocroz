@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "vocroz/session/entity_ids.h"
+#include "vocroz/video/program_state.h"
 
 #include "detail/revision_utils.h"
 
@@ -245,6 +246,15 @@ VideoDesk::CommandResult VideoDesk::set_canvas(const cp::VideoCanvas& canvas) {
     return revision_;
 }
 
+VideoDesk::CommandResult VideoDesk::set_preview(bool enabled) {
+    process_.set_preview_enabled(enabled);
+    // プレビューを作るのは映像のプロセスなので、購読したら起動する。やめるだけなら起動しない。
+    if (enabled) {
+        process_.ensure_started();
+    }
+    return revision_;
+}
+
 void VideoDesk::set_layer_geometry(const cp::SetVideoLayerGeometry& command) {
     const video::VideoScene* scene = production_.find_layer_scene(command.entity_id);
     if (scene == nullptr) {
@@ -320,6 +330,21 @@ void VideoDesk::publish_change(const video::ProductionChange& change, bool bump)
         }
         publish_video();
     }
+    sync_process();
+}
+
+void VideoDesk::set_media_folder(const std::string& folder) {
+    if (folder == media_folder_) {
+        return;
+    }
+    media_folder_ = folder;
+    sync_process();
+}
+
+void VideoDesk::sync_process() {
+    // 番組の状態は丸ごと送る。ドラッグでも送るのは、番組に出ているシーンの編集はそのまま番組に
+    // 出るため（pa-video は次の合成の周期から新しい配置で描く）。
+    process_.update_state(video::make_program_state(production_.snapshot(), media_folder_));
 }
 
 void VideoDesk::publish_video() const {
@@ -386,6 +411,8 @@ bool VideoDesk::restore(const SavedVideo& saved) {
     for (const auto& scene : production_.scenes()) {
         revisions_.emplace(scene.id, cp::Revision{1});
     }
+    // 起動した映像のプロセスに、戻した番組を描かせる。
+    sync_process();
     return dropped;
 }
 

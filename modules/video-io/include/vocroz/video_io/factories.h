@@ -14,8 +14,10 @@
 
 #include "vocroz/common/result.h"
 #include "vocroz/video/ports/capture_target_catalog.h"
+#include "vocroz/video/ports/compositor.h"
 #include "vocroz/video/ports/frame_source.h"
 #include "vocroz/video/ports/frame_source_listener.h"
+#include "vocroz/video/ports/preview_encoder.h"
 #include "vocroz/video/video_io_error.h"
 #include "vocroz/video/video_source.h"
 
@@ -85,5 +87,23 @@ make_wgc_frame_source(std::shared_ptr<GpuDevice> device, const video::VideoSourc
 make_wic_still_image_source(std::shared_ptr<GpuDevice> device,
                             const std::filesystem::path& media_folder,
                             std::string_view relative_path);
+
+/// Direct3D 11 で合成する部品を作る。キャンバスの大きさの BGRA8 のテクスチャを黒で塗り、
+/// レイヤーを奥から順に、位置、大きさ、クロップ、不透明度のとおりに重ねる。
+/// 合成したテクスチャは数枚を使い回し、エンコーダーとプレビューが使い終えたものに描く。
+/// @param device 合成に使うデバイス。キャプチャのソースと同じデバイスを渡す
+/// @return 部品。シェーダーを作れなければ kUnsupported、デバイスが失われていれば kDeviceLost
+/// スレッド安全性: pa-video のコントロールスレッドから呼ぶ。返した部品は合成スレッドだけが使う。
+[[nodiscard]] common::Result<std::unique_ptr<video::Compositor>, video::VideoIoError>
+make_d3d11_compositor(std::shared_ptr<GpuDevice> device);
+
+/// 合成したフレームを GPU で縮小し、WIC で JPEG にするプレビューの部品を作る。
+/// 大きさの上限を超えたら画質を下げて作り直す。
+/// @param device 縮小に使うデバイス。合成と同じデバイスを渡す
+/// @return 部品。シェーダーを作れなければ kUnsupported、デバイスが失われていれば kDeviceLost
+/// スレッド安全性: pa-video のコントロールスレッドから呼ぶ。返した部品は合成スレッドだけが使い、
+/// そのスレッドで COM を初期化しておく（WIC の生成に要る）。
+[[nodiscard]] common::Result<std::unique_ptr<video::PreviewEncoder>, video::VideoIoError>
+make_wic_preview_encoder(std::shared_ptr<GpuDevice> device);
 
 }  // namespace vocroz::video_io

@@ -19,7 +19,14 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - フレームを落とす規則: `FrameDropPolicy`、`CompositionClock`。合成が遅れたら最新のティックだけを合成する、
   エンコーダーのキューは 2 フレームまで、録音の書き出しが 4 秒止まったら失敗とみなす、配信が詰まったら次の IDR まで落とす
 - 録画と外部出力の音声を `pa-engine` から `pa-video` へ渡す共有メモリのリング（`AudioFeedRing`）。オーディオスレッドが書き、`pa-video` のエンコードスレッドが読むロックフリーの SPSC。満杯なら書き手は待たずに捨てて数える。ブロックの先頭のサンプル位置と、サンプル位置と QPC の組（seqlock）を添える
-- `pa-engine` と `pa-video` の間の制御のパイプのメッセージ（`hello`、`heartbeat`、`shutdown`）と、その JSON の検証（`src/wire/link_message_codec`）
+- `pa-engine` と `pa-video` の間の制御のパイプのメッセージと、その JSON の検証（`src/wire/link_message_codec`）。
+  `pa-video` から `hello`、`heartbeat`、`source_status`（ソースの取り込みの状態）、`preview`（プレビューの JPEG の Base64）、
+  `pa-engine` から `shutdown`、`state`（番組の状態）、`set_preview`（プレビューの購読）。番組の状態は `VideoProduction` と同じ規則で検証する
+- `pa-video` へ送る番組の状態: `VideoProgramState`、`make_program_state()`。キャンバス、すべてのソース、番組のシーン、メディアフォルダ
+- `pa-video` の中のパイプライン: `VideoPipeline`。コントロールスレッドが番組の状態に合わせてソースの取り込みを始め、やめ
+  （`FrameSourceFactory`）、合成スレッドが周期ごとに最新のフレームを集めて合成し（`Compositor`）、エンコーダーの待ち行列
+  （`ComposedFrameQueue`、2 フレーム）とプレビュー（`PreviewEncoder`、10 fps まで）へ渡す。合成スレッドはほかのスレッドを待たず、
+  設定は `try_lock` で取り込む。GPU のデバイスが失われたら知らせ、コントロールスレッドが部品を作り直す
 
 持たない責務: コマンドの適用と UI への通知（`session`）、UI とのメッセージの形式（`control-protocol`）、
 画面の取り込み、合成、エンコード、ファイル、配信の実装（`video-io`）。
@@ -35,12 +42,15 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 | `vocroz/video/sample_clock_mapper.h` | `SampleClockMapper`、`fit_clock_map()` | 対象外 |
 | `vocroz/video/frame_drop_policy.h` | `FrameDropPolicy`、`CompositionClock` | 対象外 |
 | `vocroz/video/frame_ref.h`、`video_io_error.h`、`constants.h` | フレームの参照、ポートのエラー、上限と単位 | 対象外 |
-| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`StreamPublisher` | 対象外 |
+| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`FrameSourceFactory`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`StreamPublisher` | 対象外 |
+| `vocroz/video/program_state.h` | `VideoProgramState`、`make_program_state()` | 対象外 |
+| `vocroz/video/video_pipeline.h` | `VideoPipeline`、`PipelineStats`、`SourceReport` | 対象外（`pa-video` のコントロールスレッドと合成スレッド） |
+| `vocroz/video/composed_frame_queue.h` | `ComposedFrameQueue`、`ComposedFrame`（合成スレッドからエンコードスレッドへの待ち行列。満杯なら待たずに捨てる） | 対象外 |
 | `vocroz/video/audio_feed_ring.h` | `AudioFeedRing`（共有メモリの上のリングの作成と検証。`required_bytes()`、`create()`、`attach()`、`dropped_blocks()`）、`AudioFeedError`、リングの大きさの定数 | 対象外（コントロールスレッドで作る） |
 | `vocroz/video/audio_feed_writer.h` | `AudioFeedWriter`（`audio_core::TimedAudioStreamSink` の実装。`pa-engine` のストリームタップの渡し先） | `push_stereo()` だけ呼び出し可能 |
 | `vocroz/video/audio_feed_reader.h` | `AudioFeedReader`、`AudioFeedBlock`（`pa-video` の読み手。`read()`、`read_anchor()`、`dropped_blocks()`） | 対象外 |
-| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoShutdown`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion` | 対象外 |
-| `vocroz/video/link_codec.h` | `encode_video_to_engine()`、`decode_video_to_engine()`、`encode_engine_to_video()`、`decode_engine_to_video()`、`LinkDecodeError` | 対象外 |
+| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoSourceReport`、`VideoPreviewFrame`、`VideoShutdown`、`VideoStateUpdate`、`VideoPreviewRequest`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion`（2） | 対象外 |
+| `vocroz/video/link_codec.h` | `encode_video_to_engine()`、`decode_video_to_engine()`、`encode_engine_to_video()`、`decode_engine_to_video()`、`make_preview_frame()`、`LinkDecodeError` | 対象外 |
 
 ### 共有メモリのリング
 
@@ -59,5 +69,8 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 
 - `tests/audio_feed_ring_test.cpp`: 作成と検証、書き込みと読み込み、満杯のときの捨て方、Mixer のグラフからの書き込み
 - `tests/audio_feed_concurrency_test.cpp`: 読み手が止まっても書き手が待たないこと、並行して読んでもブロックが欠けたり混ざったりしないこと
-- `tests/link_message_codec_test.cpp`: メッセージの往復と、不正な JSON の拒否
+- `tests/link_message_codec_test.cpp`: メッセージの往復、不正な JSON と規則に合わない状態の拒否、上限まで詰めた状態とプレビューが 1 つのメッセージに収まること
+- `tests/program_state_test.cpp`: `pa-video` へ送る状態の作り方
+- `tests/video_pipeline_test.cpp`: 合成の周期、シーンの切り替え、配置と Z-order、喪失したソース、フレームを捨てる規則、プレビューの頻度、デバイスの喪失からの作り直し
+- `tests/composed_frame_queue_test.cpp`、`tests/base64_utils_test.cpp`: 待ち行列と Base64
 - `tests/fuzz/link_codec_fuzz.cpp`: メッセージのデコードのファジング

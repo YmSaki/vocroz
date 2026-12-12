@@ -190,6 +190,7 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   remove_video_scene: keysOf<UiMessageOf<"remove_video_scene">>(kDiscreteKeys),
   set_program_scene: keysOf<UiMessageOf<"set_program_scene">>({ ...kDiscreteKeys, scene_id: true }),
   set_video_canvas: keysOf<UiMessageOf<"set_video_canvas">>({ ...kDiscreteKeys, canvas: true }),
+  set_video_preview: keysOf<UiMessageOf<"set_video_preview">>({ ...kDiscreteKeys, enabled: true }),
   set_video_layer_geometry: keysOf<UiMessageOf<"set_video_layer_geometry">>({
     type: true,
     entity_id: true,
@@ -277,6 +278,7 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     type: true,
     state: true,
   }),
+  video_preview: keysOf<EngineMessageOf<"video_preview">>({ type: true, jpeg: true }),
   engine_lost: keysOf<EngineMessageOf<"engine_lost">>({ type: true }),
 };
 
@@ -939,6 +941,7 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "meters":
     case "notice":
     case "invite_received":
+    case "video_preview":
     case "engine_lost":
       return;
   }

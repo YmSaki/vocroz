@@ -79,6 +79,9 @@ public:
     [[nodiscard]] CommandResult set_program_scene(const std::optional<std::string>& scene_id);
     /// キャンバスを変える（対象は "video"）。
     [[nodiscard]] CommandResult set_canvas(const control_protocol::VideoCanvas& canvas);
+    /// プレビューを購読するか、やめる（対象は "video"）。revision は進めない。購読したら、
+    /// 映像のプロセスが止まっていれば起動を依頼する。
+    [[nodiscard]] CommandResult set_preview(bool enabled);
 
     /// レイヤーの配置のドラッグを適用し、VideoLayerGeometryAck を返す。同じ送り元の古い seq、
     /// ないレイヤー、規則に合わない配置は、何も返さずに捨てる（SetGain と同じ扱い）。
@@ -105,9 +108,17 @@ public:
     /// 保存する値。
     [[nodiscard]] SavedVideo saved() const;
 
+    /// メディアフォルダ（録音の設定のフォルダ）を伝える。静止画のソースはこのフォルダからの
+    /// 相対パスなので、変わったら映像のプロセスへ番組の状態を送り直し、静止画を読み直させる。
+    /// UI の状態（revision）は変えない。
+    /// @param folder メディアフォルダの絶対パス（UTF-8）
+    void set_media_folder(const std::string& folder);
+
 private:
-    /// 変わった entity の revision を進め（bump が true のとき）、UI に送る。
+    /// 変わった entity の revision を進め（bump が true のとき）、UI と映像のプロセスに送る。
     void publish_change(const video::ProductionChange& change, bool bump);
+    /// 映像のプロセスへ番組の状態を伝える。
+    void sync_process();
     void publish_video() const;
     void publish_source(const std::string& source_id) const;
     void publish_scene(const std::string& scene_id) const;
@@ -121,6 +132,8 @@ private:
     std::map<std::string, control_protocol::Revision> revisions_;
     /// レイヤーの配置のドラッグの順序の判定（レイヤーの ID ごと）。
     std::map<std::string, GainSequenceGate> geometry_order_;
+    /// 映像のプロセスへ送るメディアフォルダ。
+    std::string media_folder_;
 };
 
 }  // namespace vocroz::session

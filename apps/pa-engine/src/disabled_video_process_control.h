@@ -19,6 +19,8 @@ public:
     [[nodiscard]] control_protocol::VideoProcessState state() const override {
         return control_protocol::VideoProcessState::kStopped;
     }
+    void update_state(const video::VideoProgramState& /*state*/) override {}
+    void set_preview_enabled(bool /*enabled*/) override {}
 };
 
 }  // namespace vocroz::engine

@@ -28,6 +28,7 @@ enum class Charset {
     kAny,         ///< 制限なし（表示用の文字列）
     kIdentifier,  ///< 英数字と _ - . :（UI とエンジンが振る ID）
     kLowerSnake,  ///< 英小文字、数字、_（メッセージの種別、通知の種別）
+    kBase64,      ///< Base64（RFC 4648 の標準のアルファベットと =）
 };
 
 /// 文字列のフィールドの規則。

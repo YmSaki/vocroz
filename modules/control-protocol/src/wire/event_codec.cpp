@@ -366,6 +366,13 @@ void read_fields(ObjectReader& r, VideoProcessUpdated& event) {
     event.state = r.enumeration<VideoProcessState>("state");
 }
 
+void write_fields(nlohmann::json& out, const VideoPreview& event) {
+    out["jpeg"] = event.jpeg_base64;
+}
+void read_fields(ObjectReader& r, VideoPreview& event) {
+    event.jpeg_base64 = r.text("jpeg", kPreviewJpegRule);
+}
+
 // engine_lost は種別だけで、フィールドを持たない。
 void write_fields(nlohmann::json& /*out*/, const EngineLost& /*event*/) {}
 void read_fields(ObjectReader& /*r*/, EngineLost& /*event*/) {}

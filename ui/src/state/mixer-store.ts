@@ -98,6 +98,8 @@ export class MixerStore extends Store<MixerState> {
       case "video_scene_removed":
       case "video_layer_geometry_ack":
       case "video_process_updated":
+      // プレビューは高頻度の観測値で、ストアには置かず画面が直接 Canvas に描く（V6）。
+      case "video_preview":
       case "update_updated":
         return;
     }

@@ -36,7 +36,8 @@ constexpr bool kIsVideoCommand =
     std::is_same_v<B, cp::AddVideoSource> || std::is_same_v<B, cp::SetVideoSource> ||
     std::is_same_v<B, cp::RemoveVideoSource> || std::is_same_v<B, cp::AddVideoScene> ||
     std::is_same_v<B, cp::SetVideoScene> || std::is_same_v<B, cp::RemoveVideoScene> ||
-    std::is_same_v<B, cp::SetProgramScene> || std::is_same_v<B, cp::SetVideoCanvas>;
+    std::is_same_v<B, cp::SetProgramScene> || std::is_same_v<B, cp::SetVideoCanvas> ||
+    std::is_same_v<B, cp::SetVideoPreview>;
 
 }  // namespace
 
@@ -663,6 +664,8 @@ HostCommandHandler::CommandResult HostCommandHandler::set_recorder_config(
     const auto before = ctx_.media.recorder().revision;
     auto result = ctx_.media.set_recorder_config(config, recording_label());
     if (result && result.value() != before) {
+        // 静止画のソースはメディアフォルダから読むので、映像のプロセスにも伝える。
+        ctx_.video.set_media_folder(ctx_.media.recorder().config.folder);
         ctx_.save_settings();
     }
     return result;
@@ -733,6 +736,12 @@ HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::str
 HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
                                                                   const cp::SetVideoCanvas& body) {
     return id == kVideoEntityId ? saved(ctx_.video.set_canvas(body.canvas)) : invalid_state();
+}
+
+// プレビューの購読は保存する状態ではないので、saved() を通さない。
+HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
+                                                                  const cp::SetVideoPreview& body) {
+    return id == kVideoEntityId ? ctx_.video.set_preview(body.enabled) : invalid_state();
 }
 
 HostCommandHandler::CommandResult HostCommandHandler::saved(CommandResult result) {

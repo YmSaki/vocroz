@@ -6,11 +6,19 @@
 // - pa-engine から shutdown を受けたか、パイプが切れたら、止まるよう知らせる
 // - 録画と外部出力の音声のリングを読み、スロットを空ける。読んだ音声を使うエンコードは V7 で
 //   足す。それまでは読んで捨て、サンプル位置の飛び（pa-engine が捨てたブロック）を数える
+// - pa-engine から受けた番組の状態とプレビューの購読を、映像のパイプライン（VideoPipeline）に
+//   反映する。受信スレッドは最新の値を預けるだけにし、反映はコントロールスレッドで行う
+//   （ソースの取り込みの開始と破棄はコントロールスレッドで行う約束のため）
+// - パイプラインからのソースの取り込みの状態と、プレビューの JPEG を pa-engine へ送る
+// - 合成の部品（GPU のデバイス）を、起動したときと、デバイスが失われたときに作り直す。作れなければ
+//   kRendererRetryInterval ごとに作り直す。その間も音声のリングは読み続ける
+// 合成スレッドは持たない（コンポジションルートが回し、VideoPipeline::compose_tick() を呼ぶ）。
 // OS に依存しないので、Linux の CI で単体テストする。
 #pragma once
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -20,6 +28,11 @@
 #include "vocroz/control_protocol/ports/message_channel.h"
 #include "vocroz/control_protocol/ports/message_listener.h"
 #include "vocroz/video/audio_feed_reader.h"
+#include "vocroz/video/link_messages.h"
+#include "vocroz/video/program_state.h"
+#include "vocroz/video/video_pipeline.h"
+
+#include "renderer_factory.h"
 
 namespace vocroz::pa_video {
 
@@ -37,15 +50,20 @@ public:
         video::AudioFeedReader& feed;
         const common::Clock& clock;
         common::Logger& logger;
+        /// 映像のパイプライン（合成スレッドと共有する）。
+        video::VideoPipeline& pipeline;
+        /// 合成の部品の作成。
+        RendererFactory& renderers;
     };
 
     explicit VideoProcessRuntime(Ports ports);
 
-    /// hello を送る。パイプにつながった直後に 1 回だけ呼ぶ。
-    /// 送れなければ止まるよう知らせる。
+    /// hello を送り、合成の部品を作る。パイプにつながった直後に 1 回だけ呼ぶ。
+    /// hello を送れなければ止まるよう知らせる。
     void start();
 
-    /// 周期処理（kControlTickInterval ごと）。heartbeat の時刻なら送り、リングを読む。
+    /// 周期処理（kControlTickInterval ごと）。heartbeat の時刻なら送り、リングを読み、受け取った
+    /// 状態をパイプラインに反映し、パイプラインの知らせを送る。
     void tick();
 
     /// 止まるよう知らされていれば true（shutdown を受けたか、パイプが切れた）。
@@ -75,6 +93,10 @@ public:
 private:
     void send_heartbeat();
     void drain_feed();
+    void apply_inbox();
+    void maintain_renderer();
+    void send_reports();
+    void send(const video::VideoToEngineMessage& message);
 
     Ports ports_;
     common::Clock::TimePoint next_heartbeat_{};
@@ -86,6 +108,13 @@ private:
     std::vector<float> right_;
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> shutdown_received_{false};
+    // 合成の部品を作り直す必要がある（起動直後、作れなかった、デバイスが失われた）。
+    bool needs_renderer_ = true;
+    common::Clock::TimePoint next_renderer_attempt_{};
+    // 受信スレッドが預けた、まだ反映していない値（最新だけを残す）。
+    std::mutex inbox_mutex_;
+    std::optional<video::VideoProgramState> inbox_state_;
+    std::optional<bool> inbox_preview_;
 };
 
 }  // namespace vocroz::pa_video

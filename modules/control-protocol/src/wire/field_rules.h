@@ -50,4 +50,6 @@ inline constexpr TextRule kMediaFolderRule{0, kMaxMediaFolderBytes, Charset::kAn
 inline constexpr TextRule kMediaPathRule{0, kMaxMediaPathBytes, Charset::kAny};
 /// 録音のトラックのファイル名。
 inline constexpr TextRule kFileNameRule{1, kMaxFileNameBytes, Charset::kAny};
+/// 映像のプレビューの JPEG（Base64）。中身の検証（JPEG として読めるか）は UI の描画で行う。
+inline constexpr TextRule kPreviewJpegRule{4, kMaxPreviewBase64Bytes, Charset::kBase64};
 }  // namespace vocroz::control_protocol::wire

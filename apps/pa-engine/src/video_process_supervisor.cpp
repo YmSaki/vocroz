@@ -42,8 +42,50 @@ void VideoProcessSupervisor::restart() {
     launch();
 }
 
+void VideoProcessSupervisor::update_state(const video::VideoProgramState& state) {
+    program_state_ = state;
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoStateUpdate{state});
+    }
+}
+
+void VideoProcessSupervisor::set_preview_enabled(bool enabled) {
+    if (preview_enabled_ == enabled) {
+        return;
+    }
+    preview_enabled_ = enabled;
+    if (!enabled) {
+        latest_preview_.reset();
+    }
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoPreviewRequest{enabled});
+    }
+}
+
+std::optional<std::string> VideoProcessSupervisor::take_preview() {
+    return std::exchange(latest_preview_, std::nullopt);
+}
+
+void VideoProcessSupervisor::send_all() {
+    if (program_state_) {
+        send(video::VideoStateUpdate{*program_state_});
+    }
+    // pa-video はプレビューを作らない状態で起動するので、購読しているときだけ送る。
+    if (preview_enabled_) {
+        send(video::VideoPreviewRequest{true});
+    }
+}
+
+void VideoProcessSupervisor::send(const video::EngineToVideoMessage& message) {
+    // 送れないのはパイプが切れたときで、heartbeat の途切れで気付いて起動し直し、接続したときに
+    // 全体を送り直す。
+    if (!ports_.link.send(video::encode_engine_to_video(message))) {
+        ports_.logger.log(common::LogLevel::kWarning, "映像のプロセスへ状態を送れません");
+    }
+}
+
 void VideoProcessSupervisor::on_link_message(std::string_view message) {
-    const auto decoded = video::decode_video_to_engine(message);
+    auto decoded = video::decode_video_to_engine(message);
     if (!decoded) {
         // 中身は記録しない（ログに相手のプロセスの任意の文字列を出さない）。
         ports_.logger.log(common::LogLevel::kWarning,
@@ -69,11 +111,25 @@ void VideoProcessSupervisor::on_link_message(std::string_view message) {
         deadline_ = now + video::kHeartbeatTimeout;
         set_state(VideoProcessState::kRunning);
         ports_.logger.log(common::LogLevel::kInfo, "映像のプロセスが接続しました");
+        // 起動し直した pa-video は何も描いていないので、番組の状態を送り直す。
+        send_all();
         return;
     }
-    if (std::holds_alternative<video::VideoHeartbeat>(decoded.value()) &&
-        state_ == VideoProcessState::kRunning) {
+    if (state_ != VideoProcessState::kRunning) {
+        // 接続（hello）の前の知らせは、どの状態に対するものか分からないので捨てる。
+        return;
+    }
+    if (std::holds_alternative<video::VideoHeartbeat>(decoded.value())) {
         deadline_ = now + video::kHeartbeatTimeout;
+    } else if (const auto* report = std::get_if<video::VideoSourceReport>(&decoded.value())) {
+        if (listener_.on_source_event) {
+            listener_.on_source_event(report->source_id, report->event);
+        }
+    } else if (auto* preview = std::get_if<video::VideoPreviewFrame>(&decoded.value())) {
+        // 購読をやめた後に届いた送り残しは捨てる。
+        if (preview_enabled_) {
+            latest_preview_ = std::move(preview->jpeg_base64);
+        }
     }
 }
 
@@ -129,6 +185,7 @@ void VideoProcessSupervisor::launch() {
 
 void VideoProcessSupervisor::handle_failure(std::string_view reason) {
     process_.reset();
+    latest_preview_.reset();
     ports_.logger.log(common::LogLevel::kWarning, reason);
     const auto now = ports_.clock.now();
     while (!restarts_.empty() && now - restarts_.front() >= kVideoRestartWindow) {

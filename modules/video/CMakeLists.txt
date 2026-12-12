@@ -12,13 +12,17 @@ add_library(vocroz_video STATIC
   src/audio_feed_reader.cpp
   src/audio_feed_ring.cpp
   src/audio_feed_writer.cpp
+  src/composed_frame_queue.cpp
   src/composition_plan.cpp
+  src/detail/base64_utils.cpp
   src/frame_drop_policy.cpp
   src/production_rules.cpp
+  src/program_state.cpp
   src/sample_clock_mapper.cpp
   src/source_status.cpp
   src/state/source_state_machine.cpp
   src/video_canvas.cpp
+  src/video_pipeline.cpp
   src/video_production.cpp
   src/wire/link_message_codec.cpp
 )
@@ -42,14 +46,18 @@ if(VOCROZ_BUILD_TESTS)
   vocroz_add_unit_test(video_tests
     tests/audio_feed_concurrency_test.cpp
     tests/audio_feed_ring_test.cpp
+    tests/base64_utils_test.cpp
+    tests/composed_frame_queue_test.cpp
     tests/composition_plan_test.cpp
     tests/fakes_test.cpp
     tests/frame_drop_policy_test.cpp
     tests/link_message_codec_test.cpp
     tests/production_rules_test.cpp
+    tests/program_state_test.cpp
     tests/sample_clock_mapper_test.cpp
     tests/source_state_machine_test.cpp
     tests/video_canvas_test.cpp
+    tests/video_pipeline_test.cpp
     tests/video_production_test.cpp
   )
   # 単体テストは src/ の内部の型（状態機械、編集の規則、共有メモリの配置）も直接確かめる。

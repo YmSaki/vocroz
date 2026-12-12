@@ -32,4 +32,9 @@ inline constexpr std::size_t kMaxNoticeValueBytes = 1024;
 /// 録音のトラックのファイル名の最大バイト数（番号、表示名 80 バイト、拡張子が収まる長さ）。
 inline constexpr std::size_t kMaxFileNameBytes = 128;
 
+/// 映像のプレビューの JPEG（Base64）の最大バイト数。pa-video が作る JPEG の上限（40 KiB。
+/// video の kMaxPreviewJpegBytes。control-protocol は video に依存しないので値を写す）を Base64 に
+/// した長さ。イベント全体が kMaxMessageBytes に収まる。
+inline constexpr std::size_t kMaxPreviewBase64Bytes = (std::size_t{40} * 1024 + 2) / 3 * 4;
+
 }  // namespace vocroz::control_protocol

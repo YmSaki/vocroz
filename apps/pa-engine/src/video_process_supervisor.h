@@ -13,6 +13,13 @@
 //   pa-video は、起動し直しても音が出たり止まったりしないので、自動で戻してプレビューと
 //   キャプチャを早く戻す。原因が解消しないときに起動を繰り返さないよう、回数に上限を置く。
 //
+// - 状態の送り直し: 番組の状態（update_state()）とプレビューの購読（set_preview_enabled()）は
+//   最新の値を覚えておき、pa-video が接続（hello）するたびに送り直す。pa-video は状態を持たない
+//   ので、起動し直しても前と同じ番組を描ける。
+// - pa-video からの知らせ: ソースの取り込みの状態は Listener で session へ渡す。プレビューは
+//   最新の 1 枚だけを持ち、コントロールスレッドの周期で take_preview() で取り出して UI へ送る
+//   （UI への送信が追い付かなくても、古いプレビューを溜めない）。
+//
 // pa-video の状態はすべてここで扱い、音声の処理（Mixer、オーディオスレッド）には触れない。
 // pa-video が落ちてもハングしても、オーディオスレッドが待つ経路はない（共有メモリのリングへの
 // 書き込みは待たない。AudioFeedWriter）。
@@ -22,6 +29,8 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 
 #include "vocroz/common/ports/clock.h"
@@ -29,6 +38,9 @@
 #include "vocroz/control_protocol/ports/message_channel.h"
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/session/ports/video_process_control.h"
+#include "vocroz/video/link_messages.h"
+#include "vocroz/video/program_state.h"
+#include "vocroz/video/source_status.h"
 
 #include "video_process_launcher.h"
 
@@ -60,6 +72,9 @@ public:
         std::function<void(control_protocol::VideoProcessState)> on_state_changed;
         /// 自動の再起動の上限を超えて FAILED になった（video_process_failed の通知）。
         std::function<void()> on_failed;
+        /// pa-video がソースの取り込みの状態を知らせた（session の on_video_source_event へ渡す）。
+        std::function<void(const std::string& source_id, video::SourceStatusEvent event)>
+            on_source_event;
     };
 
     /// 使う部品。どれもこのオブジェクトより長く生存させる。
@@ -80,6 +95,8 @@ public:
     // --- session::VideoProcessControl ---
     void ensure_started() override;
     void restart() override;
+    void update_state(const video::VideoProgramState& state) override;
+    void set_preview_enabled(bool enabled) override;
 
     /// pa-video からのメッセージを受け取る。パイプの受信スレッドから、コントロールスレッドへ
     /// 移してから呼ぶ。不正なメッセージは捨てて記録する。
@@ -89,6 +106,10 @@ public:
     /// 周期処理。プロセスの終了と、hello と heartbeat の途切れを調べる。
     /// kHeartbeatTimeout より十分短い間隔（コントロールスレッドの周期）で呼ぶ。
     void tick();
+
+    /// 最新のプレビュー（JPEG の Base64）を取り出す。前に取り出してから届いていなければ、
+    /// 購読していなければ std::nullopt。
+    [[nodiscard]] std::optional<std::string> take_preview();
 
     /// pa-video を止める（pa-engine の終了）。終了を求めて kVideoStopTimeout まで待ち、
     /// 終わらなければ強制的に終わらせる。状態は STOPPED にする。
@@ -106,6 +127,9 @@ private:
     // pa-video が使えなくなった（異常終了、ハング、起動の失敗）。上限の内なら起動し直す。
     void handle_failure(std::string_view reason);
     void set_state(control_protocol::VideoProcessState state);
+    // 接続した pa-video に、覚えている番組の状態とプレビューの購読を送る。
+    void send_all();
+    void send(const video::EngineToVideoMessage& message);
 
     Ports ports_;
     Listener listener_;
@@ -115,6 +139,10 @@ private:
     common::Clock::TimePoint deadline_{};
     // 自動で再起動した時刻（kVideoRestartWindow より古いものは捨てる）。
     std::deque<common::Clock::TimePoint> restarts_;
+    // pa-video へ送る、最新の番組の状態。まだ伝えられていなければ std::nullopt。
+    std::optional<video::VideoProgramState> program_state_;
+    bool preview_enabled_ = false;
+    std::optional<std::string> latest_preview_;
 };
 
 }  // namespace vocroz::engine

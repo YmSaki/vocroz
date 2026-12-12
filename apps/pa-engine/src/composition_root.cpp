@@ -392,6 +392,12 @@ void CompositionRoot::create_video_process() {
             [this] {
                 ui_publisher_->publish(control_protocol::Notice{
                     control_protocol::NoticeSeverity::kWarning, "video_process_failed", {}});
+            },
+            [this](const std::string& source_id, video::SourceStatusEvent event) {
+                // ソースの喪失を session に渡し、LOST にして通知を出させる。
+                if (session_) {
+                    session_->on_video_source_event(source_id, event);
+                }
             }});
     video_link_receiver_ = std::make_unique<VideoLinkReceiver>(
         loop_, [this](std::string_view message) { video_supervisor_->on_link_message(message); },
@@ -511,6 +517,10 @@ void CompositionRoot::on_tick() {
     recorder_->collect();
     if (video_supervisor_) {
         video_supervisor_->tick();
+        // プレビューは周期ごとに最新の 1 枚だけを送る。
+        if (auto preview = video_supervisor_->take_preview()) {
+            ui_publisher_->publish(control_protocol::VideoPreview{std::move(*preview)});
+        }
     }
     rendezvous_driver_->poll();
     port_mapping_->poll();

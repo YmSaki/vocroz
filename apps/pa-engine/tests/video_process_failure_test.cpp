@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// 映像のプロセス（pa-video）がハングしても、異常終了しても、音声が止まらないことの結合テスト
-// （docs/adr/0046-video-architecture.md）。
+// 映像のプロセス（pa-video）がハングしても、異常終了しても、映像の合成が重くてフレームを捨てて
+// いても、音声が止まらないことの結合テスト（docs/adr/0046-video-architecture.md）。
 //
 // 本物の Mixer と EngineMixer を別のスレッド（オーディオスレッドの代わり）で回し続け、
 // VideoProcessSupervisor が起動の直前に録画と外部出力の音声のストリームタップ（AudioFeedWriter）を
@@ -12,6 +12,11 @@
 // のそれぞれで、オーディオスレッドが待たずに音を出し続け、Supervisor がプロセスを終わらせて
 // 起動し直し、起動し直した pa-video がまた音声を受け取れることを確かめる。
 // 実際のプロセスとパイプを使う同じ場面は、Windows の CI で video_process_test.cpp が確かめる。
+//
+// 合成が重い場面では、pa-video の中の映像のパイプライン（VideoPipeline）を、周期より長くかかる
+// 合成の部品と、CPU を使い切るスレッドの下で回し、映像がフレームを捨てる（周期を飛ばし、
+// エンコーダーの待ち行列からあふれる）間も、オーディオスレッドが待たずに音を出し続け、録画用の
+// 音声もリングから読めることを確かめる。
 
 #include <algorithm>
 #include <atomic>
@@ -32,14 +37,18 @@
 #include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/audio_feed_writer.h"
 #include "vocroz/video/link_codec.h"
+#include "vocroz/video/video_pipeline.h"
 
 #include "engine_constants.h"
 #include "engine_mixer.h"
 #include "fakes/fake_audio_source.h"
 #include "fakes/fake_clock.h"
+#include "fakes/fake_frame_handle.h"
+#include "fakes/fake_frame_source_factory.h"
 #include "fakes/fake_logger.h"
 #include "fakes/fake_message_channel.h"
 #include "fakes/fake_performance_counter.h"
+#include "fakes/fake_preview_encoder.h"
 #include "video_process_supervisor.h"
 
 namespace vocroz::engine {
@@ -60,6 +69,12 @@ constexpr std::uint64_t kCallbacksPerWake = 16;
 constexpr auto kMaxCallbackDuration = 50ms;
 // 待つ上限。CI の遅いマシンでも越えない長さにする。
 constexpr auto kWaitLimit = 10s;
+// 重い合成の 1 回の時間。30 fps の周期（33 ms）より長くし、毎回次の周期に間に合わなくする。
+constexpr auto kSlowComposeDuration = 50ms;
+// 合成が重い状態を続ける時間。周期を飛ばし、待ち行列があふれるのに十分な長さにする。
+constexpr auto kHeavyLoadDuration = 1s;
+// 合成スレッドの時刻の単位（QPC の代わりに steady_clock のナノ秒を使う）。
+constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 
 // 共有メモリの代わりの、キャッシュラインの境界から始まるメモリ。
 struct SharedMemoryStandIn {
@@ -191,6 +206,76 @@ private:
     std::thread thread_;
 };
 
+// 周期より長くかかる合成（GPU が混んでいる状態の代わり）。
+class SlowCompositor final : public video::Compositor {
+public:
+    common::Result<video::FrameRef, video::VideoIoError> compose(
+        const video::VideoCanvas& canvas, std::span<const video::ComposeItem> /*items*/) override {
+        std::this_thread::sleep_for(kSlowComposeDuration);
+        return video::make_fake_frame(++composed_, video::canvas_size(canvas));
+    }
+
+private:
+    std::uint64_t composed_ = 0;
+};
+
+// pa-video の合成スレッドの代わり。止めるまで compose_tick() を回し、返した時刻まで休む。
+class ComposeThread {
+public:
+    explicit ComposeThread(video::VideoPipeline& pipeline)
+        : thread_([this, &pipeline] {
+              while (!stop_.load()) {
+                  const auto next = pipeline.compose_tick(now_ns());
+                  std::this_thread::sleep_for(
+                      std::chrono::nanoseconds{std::max<std::int64_t>(0, next - now_ns())});
+              }
+          }) {}
+    ~ComposeThread() {
+        stop_.store(true);
+        thread_.join();
+    }
+
+private:
+    static std::int64_t now_ns() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+    std::atomic<bool> stop_{false};
+    std::thread thread_;
+};
+
+// CPU を使い続けるスレッド（映像の処理とほかのアプリが CPU を奪い合う状態の代わり）。
+// コアの半分にとどめる。すべてのコアを埋めると、OS のスケジューラーの割り当ての単位（Windows
+// Server では 100 ms を超えることがある）だけオーディオスレッドが待たされ、映像と関係なく
+// 処理時間の上限を超えてしまうため（本番のオーディオスレッドは MMCSS で優先される）。
+class CpuBurners {
+public:
+    CpuBurners() {
+        const unsigned count = std::max(1U, std::thread::hardware_concurrency() / 2);
+        for (unsigned i = 0; i < count; ++i) {
+            threads_.emplace_back([this] {
+                std::uint64_t value = 0;
+                while (!stop_.load(std::memory_order_relaxed)) {
+                    value = value * 6364136223846793005ULL + 1;
+                }
+                sink_.store(value);
+            });
+        }
+    }
+    ~CpuBurners() {
+        stop_.store(true);
+        for (auto& thread : threads_) {
+            thread.join();
+        }
+    }
+
+private:
+    std::atomic<bool> stop_{false};
+    std::atomic<std::uint64_t> sink_{0};
+    std::vector<std::thread> threads_;
+};
+
 template <typename Predicate>
 bool wait_until(Predicate predicate) {
     const auto deadline = std::chrono::steady_clock::now() + kWaitLimit;
@@ -299,6 +384,63 @@ TEST_F(VideoProcessFailureTest, AudioKeepsPlayingWhenVideoProcessHangsOrCrashes)
     ASSERT_TRUE(wait_until([&] { return reader_->audible() > 0; }));
 
     // どの場面でも、オーディオスレッドのコールバックは待たされていない。
+    EXPECT_LT(audio.longest(), kMaxCallbackDuration);
+    reader_.reset();
+}
+
+TEST_F(VideoProcessFailureTest, AudioKeepsPlayingWhileVideoDropsFramesUnderHeavyLoad) {
+    AudioThread audio(mixer_);
+    ASSERT_TRUE(wait_until([&] { return audio.audible_callbacks() > 0; }));
+    supervisor_.ensure_started();
+    connect_video();
+    ASSERT_TRUE(wait_until([&] { return reader_->audible() > 0; }));
+
+    // pa-video の中: 番組にソースを 1 つ出し、プレビューを購読し、エンコーダーの待ち行列を開くが、
+    // 待ち行列からは誰も取り出さない（エンコードが追いつかない状態）。
+    video::FakeFrameSourceFactory factory;
+    video::VideoPipeline pipeline(
+        factory,
+        video::VideoPipeline::Renderer{std::make_shared<SlowCompositor>(),
+                                       std::make_shared<video::FakePreviewEncoder>()},
+        kNanosecondsPerSecond);
+    video::VideoProgramState state;
+    video::VideoSource source;
+    source.id = "src-a";
+    source.kind = video::VideoSourceKind::kWindow;
+    source.window_executable = "app.exe";
+    source.window_title = "A";
+    state.sources = {source};
+    state.program = video::VideoScene{"scene-1", "", {video::VideoLayer{"layer-1", "src-a", {}}}};
+    pipeline.apply_state(state);
+    pipeline.set_preview_enabled(true);
+    pipeline.encoder_queue().open();
+    ASSERT_NE(factory.source("src-a"), nullptr);
+    factory.source("src-a")->push(video::make_fake_frame(1, {1920, 1080}));
+
+    const auto audible_before = audio.audible_callbacks();
+    const auto feed_before = reader_->audible();
+    {
+        const CpuBurners burners;
+        const ComposeThread compose(pipeline);
+        // pa-engine と pa-video のコントロールスレッドの仕事は、合成が重い間も続ける。
+        const auto until = std::chrono::steady_clock::now() + kHeavyLoadDuration;
+        while (std::chrono::steady_clock::now() < until) {
+            engine_.collect();
+            supervisor_.tick();
+            (void)pipeline.take_preview();
+            pipeline.release_retired();
+            std::this_thread::sleep_for(5ms);
+        }
+    }
+
+    // 映像は周期を飛ばし、待ち行列からあふれたフレームを捨てた。
+    const auto stats = pipeline.stats();
+    EXPECT_GT(stats.composed, 0U);
+    EXPECT_GT(stats.skipped, 0U);
+    EXPECT_GT(stats.encoder_dropped, 0U);
+    // その間も音は鳴り続け、録画用の音声もリングから読めた。オーディオスレッドは待たされていない。
+    EXPECT_GT(audio.audible_callbacks(), audible_before);
+    EXPECT_TRUE(wait_until([&] { return reader_->audible() > feed_before; }));
     EXPECT_LT(audio.longest(), kMaxCallbackDuration);
     reader_.reset();
 }

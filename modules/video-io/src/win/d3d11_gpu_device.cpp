@@ -11,6 +11,8 @@
 #include <dxgi1_6.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 
+#include "video_io_constants.h"
+
 namespace vocroz::video_io {
 namespace {
 
@@ -84,6 +86,11 @@ common::Result<std::shared_ptr<GpuDevice>, VideoIoError> GpuDevice::create(GpuDr
     const auto dxgi_device = device.try_as<IDXGIDevice>();
     if (!dxgi_device) {
         return common::make_unexpected(VideoIoError::kUnsupported);
+    }
+    if (driver == GpuDriver::kHardware) {
+        // 映像の GPU の仕事を、ほかのプロセスの GPU の仕事より後にする。映像は音声より優先度が
+        // 低い（フレームを捨ててよい）ため。失敗しても（権限や古いドライバー）映像は動くので無視する。
+        (void)dxgi_device->SetGPUThreadPriority(kGpuThreadPriority);
     }
     winrt::com_ptr<::IInspectable> inspectable;
     if (FAILED(::CreateDirect3D11DeviceFromDXGIDevice(dxgi_device.get(), inspectable.put()))) {

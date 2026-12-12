@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -79,7 +81,10 @@ protected:
         : supervisor_(VideoProcessSupervisor::Ports{launcher_, link_, clock_, logger_},
                       VideoProcessSupervisor::Listener{
                           [this](VideoProcessState state) { states_.push_back(state); },
-                          [this] { ++failed_notices_; }}) {}
+                          [this] { ++failed_notices_; },
+                          [this](const std::string& id, video::SourceStatusEvent event) {
+                              source_events_.emplace_back(id, event);
+                          }}) {}
 
     void hello(std::uint32_t version = video::kLinkProtocolVersion) {
         supervisor_.on_link_message(video::encode_video_to_engine(video::VideoHello{version}));
@@ -117,6 +122,7 @@ protected:
     FakeVideoProcessLauncher launcher_;
     std::vector<VideoProcessState> states_;
     int failed_notices_ = 0;
+    std::vector<std::pair<std::string, video::SourceStatusEvent>> source_events_;
     std::uint64_t seq_ = 0;
     VideoProcessSupervisor supervisor_;
 };
@@ -302,6 +308,91 @@ TEST_F(VideoProcessSupervisorTest, StopTerminatesProcessThatDoesNotExit) {
     supervisor_.stop();
     EXPECT_TRUE(launcher_.processes[0]->terminated);
     EXPECT_EQ(supervisor_.state(), VideoProcessState::kStopped);
+}
+
+// 送ったメッセージのうち、pa-video への T だけを順に取り出す。
+template <typename T>
+std::vector<T> sent_of(const cp::FakeMessageChannel& link) {
+    std::vector<T> out;
+    for (const auto& text : link.sent()) {
+        const auto decoded = video::decode_engine_to_video(text);
+        if (decoded) {
+            if (const auto* m = std::get_if<T>(&decoded.value())) {
+                out.push_back(*m);
+            }
+        }
+    }
+    return out;
+}
+
+video::VideoProgramState program_with_source(const std::string& id) {
+    video::VideoProgramState state;
+    video::VideoSource source;
+    source.id = id;
+    source.kind = video::VideoSourceKind::kDisplay;
+    source.display_device = "DISPLAY1";
+    state.sources.push_back(source);
+    return state;
+}
+
+TEST_F(VideoProcessSupervisorTest, SendsRememberedStateWhenVideoProcessConnects) {
+    // 止まっている間に伝えられた状態は、接続したときに送る。
+    supervisor_.update_state(program_with_source("src-a"));
+    supervisor_.set_preview_enabled(true);
+    EXPECT_TRUE(sent_of<video::VideoStateUpdate>(link_).empty());
+    start_running();
+    ASSERT_EQ(sent_of<video::VideoStateUpdate>(link_).size(), 1U);
+    EXPECT_EQ(sent_of<video::VideoStateUpdate>(link_)[0].state, program_with_source("src-a"));
+    EXPECT_EQ(sent_of<video::VideoPreviewRequest>(link_),
+              (std::vector{video::VideoPreviewRequest{true}}));
+
+    // 動いている間の変化はすぐに送る。
+    supervisor_.update_state(program_with_source("src-b"));
+    EXPECT_EQ(sent_of<video::VideoStateUpdate>(link_).back().state, program_with_source("src-b"));
+
+    // 起動し直した pa-video にも、最新の状態を送り直す。
+    crash_current();
+    hello();
+    EXPECT_EQ(sent_of<video::VideoStateUpdate>(link_).size(), 3U);
+    EXPECT_EQ(sent_of<video::VideoStateUpdate>(link_).back().state, program_with_source("src-b"));
+    EXPECT_EQ(sent_of<video::VideoPreviewRequest>(link_).size(), 2U);
+}
+
+TEST_F(VideoProcessSupervisorTest, PassesSourceReportsToListenerOnlyWhileRunning) {
+    supervisor_.ensure_started();
+    // 接続の前の知らせは捨てる。
+    supervisor_.on_link_message(video::encode_video_to_engine(
+        video::VideoSourceReport{"src-a", video::SourceStatusEvent::kAcquired}));
+    EXPECT_TRUE(source_events_.empty());
+    hello();
+    supervisor_.on_link_message(video::encode_video_to_engine(
+        video::VideoSourceReport{"src-a", video::SourceStatusEvent::kLost}));
+    ASSERT_EQ(source_events_.size(), 1U);
+    EXPECT_EQ(source_events_[0], (std::pair<std::string, video::SourceStatusEvent>{
+                                     "src-a", video::SourceStatusEvent::kLost}));
+}
+
+TEST_F(VideoProcessSupervisorTest, KeepsOnlyTheLatestPreviewWhileSubscribed) {
+    start_running();
+    const std::vector<std::uint8_t> first{1, 2, 3};
+    const std::vector<std::uint8_t> second{4, 5, 6};
+    // 購読していなければ捨てる。
+    supervisor_.on_link_message(video::encode_video_to_engine(video::make_preview_frame(first)));
+    EXPECT_FALSE(supervisor_.take_preview());
+
+    supervisor_.set_preview_enabled(true);
+    EXPECT_EQ(sent_of<video::VideoPreviewRequest>(link_),
+              (std::vector{video::VideoPreviewRequest{true}}));
+    supervisor_.on_link_message(video::encode_video_to_engine(video::make_preview_frame(first)));
+    supervisor_.on_link_message(video::encode_video_to_engine(video::make_preview_frame(second)));
+    EXPECT_EQ(supervisor_.take_preview(), video::make_preview_frame(second).jpeg_base64);
+    EXPECT_FALSE(supervisor_.take_preview());
+
+    // 購読をやめたら、残りも捨てる。
+    supervisor_.on_link_message(video::encode_video_to_engine(video::make_preview_frame(first)));
+    supervisor_.set_preview_enabled(false);
+    EXPECT_FALSE(supervisor_.take_preview());
+    EXPECT_EQ(sent_of<video::VideoPreviewRequest>(link_).back(), video::VideoPreviewRequest{false});
 }
 
 }  // namespace

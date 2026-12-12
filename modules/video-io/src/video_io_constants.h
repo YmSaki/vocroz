@@ -5,6 +5,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -37,6 +38,20 @@ inline constexpr std::uint16_t kCaptureApiContractVersion = 8;
 /// は、 対象を作ったスレッドにメッセージループがないと届かないことがあるので、自分でも確かめる。
 /// 喪失をプレビューと通知に示すまでの遅れの上限になる。短くすると、モニターの列挙を頻繁に行う。
 inline constexpr std::chrono::milliseconds kTargetCheckInterval{500};
+
+/// 合成の描画先を使い回す枚数の上限。エンコーダーの待ち行列（2 枚）と、プレビューの作成中の
+/// 1 枚と、今描いている 1 枚が同時にある。これを超えて空きがなければ、その周期の合成をやめて
+/// フレームを捨てる（キャンバスの大きさのテクスチャを作り続けてメモリを使い切らないため）。
+inline constexpr std::size_t kComposeTargetCount = 4;
+
+/// プレビューの JPEG の画質（WIC の ImageQuality、0〜1）の試す順。上限の大きさに収まるまで下げる。
+/// 480×270 の番組の映像なら、最初の画質でほぼ 40 KiB に収まる。
+inline constexpr std::array<float, 5> kPreviewJpegQualities{0.85F, 0.7F, 0.55F, 0.4F, 0.25F};
+
+/// D3D11 のデバイスの GPU のスレッドの優先度（IDXGIDevice::SetGPUThreadPriority、-7〜7）。
+/// 負の値で、GPU が混んでいるときに、ほかのプロセス（音声の処理に関わるもの）に譲る。
+/// 0 より大きい値は特権が要る。下げすぎると、合成が遅れてフレームを捨てる頻度が増える。
+inline constexpr std::int32_t kGpuThreadPriority = -4;
 
 /// QPC の時刻に直すときの、Windows Graphics Capture の時刻（100 ns 単位）の 1 秒の値。
 inline constexpr std::int64_t kHundredNanosecondsPerSecond = 10'000'000;
