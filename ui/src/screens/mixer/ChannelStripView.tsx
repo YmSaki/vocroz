@@ -15,7 +15,7 @@ import { MuteBadge } from "../../components/mute-badge/MuteBadge";
 import { MuteButton } from "../../components/mute-button/MuteButton";
 import { t } from "../../i18n/i18n";
 import type { ChannelStrip, GainDb, LinkStat } from "../../ipc/messages";
-import { errorText } from "../shared/feedback";
+import { errorDetail } from "../shared/feedback";
 import { stripInputLabel } from "../shared/strip-input";
 import { stripStatus } from "./strip-status";
 
@@ -106,7 +106,7 @@ export function ChannelStripView({
         class={`strip__status${status.warning ? " strip__status--warning" : ""}`}
         title={
           channel.connection_state === "FAILED" && channel.error_code !== null
-            ? errorText(channel.error_code)
+            ? errorDetail(channel.error_code)
             : undefined
         }
       >

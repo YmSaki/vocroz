@@ -206,8 +206,11 @@ describe("外部出力のパネル", () => {
     fireEvent.click(button("送信を開始"));
     await advance(20);
     expect(panel().textContent).toContain("宛先の名前を解決できませんでした");
-    expect(toasts.get().history.map((item) => item.text)).toContain(
-      "外部出力を開始できませんでした。宛先と鍵の設定を確かめてください。",
+    expect(toasts.get().history).toContainEqual(
+      expect.objectContaining({
+        text: "外部出力を開始できませんでした。",
+        hint: "宛先と鍵の設定を確かめてから、もう一度開始してください。",
+      }),
     );
   });
 });

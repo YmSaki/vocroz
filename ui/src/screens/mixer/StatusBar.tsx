@@ -10,7 +10,7 @@
 import type { ComponentChildren } from "preact";
 import { t } from "../../i18n/i18n";
 import type { SessionInfo } from "../../ipc/messages";
-import { errorText } from "../shared/feedback";
+import { errorDetail } from "../shared/feedback";
 
 /**
  * 目標遅延の選択肢（ms）。エンジンが受け付ける 10〜250 ms のうち、合奏で使う短い側を細かく刻む。
@@ -99,7 +99,7 @@ export function StatusBar({
       </div>
       <div
         class={`status-bar__item status-bar__state status-bar__state--${session.state.toLowerCase()}`}
-        title={session.error_code !== null ? errorText(session.error_code) : undefined}
+        title={session.error_code !== null ? errorDetail(session.error_code) : undefined}
       >
         {stateText}
       </div>

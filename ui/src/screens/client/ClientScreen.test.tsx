@@ -138,11 +138,13 @@ describe("参加の流れ", () => {
     expect(screen.getByRole("button", { name: "退出" })).toBeTruthy();
   });
 
-  it("失敗は原因別の文言で表示する", async () => {
+  it("失敗は原因別の文言と、次に何をすればよいかの対処案で表示する", async () => {
     fireEvent.input(screen.getByRole("textbox"), { target: { value: "expired-code" } });
     fireEvent.click(screen.getByRole("button", { name: "参加を申請" }));
     await advance(1000);
-    expect(screen.getByRole("alert").textContent).toBe("招待の有効期限が切れています");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "招待の有効期限が切れています" + "親機に新しい招待 URL を発行してもらってください。",
+    );
   });
 });
 
@@ -243,8 +245,11 @@ describe("更新", () => {
     engine.updates.setNextCheck({ result: "AVAILABLE", version: "1.2.0" });
     fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
     await advance(20 + kFakeUpdateCheckMs);
-    expect(toasts.get().history.map((t) => t.text)).toContain(
-      "更新版 1.2.0 が利用可能です。セッションの終了後に適用できます。",
+    expect(toasts.get().history).toContainEqual(
+      expect.objectContaining({
+        text: "更新版 1.2.0 が利用可能です。",
+        hint: "セッションを終えてから適用してください。本番中は適用されません。",
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "更新して再起動" }));
     await advance(20);

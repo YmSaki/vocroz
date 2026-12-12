@@ -54,7 +54,12 @@ export function NotificationHistory({ items, limit, onClose }: NotificationHisto
           {items.map((item) => (
             <li key={item.id} class={`notification-history__item toast--${item.severity}`}>
               <time>{formatTime(item.createdAt)}</time>
-              <span>{item.text}</span>
+              <span>
+                {item.text}
+                {item.hint !== undefined ? (
+                  <span class="notification-history__hint">{item.hint}</span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ol>

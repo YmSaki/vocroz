@@ -54,6 +54,14 @@
     overflow-wrap: anywhere;
 }
 
+/* 対処案は本文の次の行に、本文より控えめに出す。原因と次の手を見分けやすくするため。 */
+.toast__hint,
+.notification-history__hint {
+    display: block;
+    margin-top: 4px;
+    color: var(--color-text-dim);
+}
+
 .toast__close {
     flex-shrink: 0;
     font: inherit;

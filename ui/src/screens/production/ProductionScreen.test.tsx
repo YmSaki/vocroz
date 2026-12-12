@@ -255,8 +255,9 @@ describe("映像の画面", () => {
       fireEvent.click(within(panel).getByRole("button", { name: "接続テスト" }));
       await advance(820);
       expect(within(panel).getByText("宛先の名前を解決できませんでした")).toBeTruthy();
+      expect(screen.getByText(/宛先の名前を解決できませんでした。音声は続いています/)).toBeTruthy();
       expect(
-        screen.getByText(/宛先の名前を解決できませんでした。宛先を確かめてください/),
+        screen.getByText("宛先のホスト名を確かめてから、外部出力を開始し直してください。"),
       ).toBeTruthy();
       expect(sentOf("test_video_output")).toHaveLength(1);
     });
