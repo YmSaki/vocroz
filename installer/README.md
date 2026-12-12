@@ -32,4 +32,5 @@ pwsh installer/build.ps1
 CI では Secrets から同じ環境変数を渡します。
 
 更新マニフェストは Authenticode とは別に Ed25519 で署名します。鍵の生成と署名は `tools/release/` を使い、
-公開鍵は CMake の `VOCROZ_UPDATE_PUBLIC_KEY` に渡してビルドします。
+公開鍵は CMake の `VOCROZ_UPDATE_PUBLIC_KEY`（現用）と `VOCROZ_UPDATE_BACKUP_PUBLIC_KEY`（予備）に渡してビルドします。
+鍵の保管と切り替えの手順は `tools/release/README.md` にあります。

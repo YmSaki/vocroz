@@ -4,7 +4,11 @@
 //
 //	go run . keygen -out <秘密鍵のファイル>
 //	    Ed25519 の鍵を作り、秘密鍵（シード）を 16 進数でファイルに書き、公開鍵を表示する。
-//	    公開鍵は CMake の VOCROZ_UPDATE_PUBLIC_KEY に渡す。秘密鍵はリポジトリに置かない。
+//	    公開鍵は CMake の VOCROZ_UPDATE_PUBLIC_KEY（現用）か VOCROZ_UPDATE_BACKUP_PUBLIC_KEY（予備）に
+//	    渡す。秘密鍵はリポジトリに置かない。
+//	go run . pubkey -key <秘密鍵のファイル>
+//	    秘密鍵から公開鍵を計算して表示する。保管している鍵が埋め込んだ公開鍵と対になっているかを、
+//	    署名せずに確かめるために使う（docs/adr/0065-update-signing-key-rotation.md）。
 //	go run . sign -key <秘密鍵のファイル> -version <版> -url <URL> -package <ZIP> [-publisher <発行者>]
 //	    [-valid-days <日数> | -expires <UTC の日時>]
 //	    パッケージの SHA-256 とサイズを計算し、署名したマニフェストを標準出力に書く。
@@ -48,6 +52,8 @@ func main() {
 	switch os.Args[1] {
 	case "keygen":
 		err = runKeygen(os.Args[2:])
+	case "pubkey":
+		err = runPubkey(os.Args[2:])
 	case "sign":
 		err = runSign(os.Args[2:])
 	case "notices":
@@ -68,7 +74,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>] [-valid-days <n> | -expires <YYYY-MM-DDTHH:MM:SSZ>] | release notices [-root <dir>] [-check] | release sbom -version <v> -source-url <url> [-revision <sha>] [-out <file>]")
+	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release pubkey -key <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>] [-valid-days <n> | -expires <YYYY-MM-DDTHH:MM:SSZ>] | release notices [-root <dir>] [-check] | release sbom -version <v> -source-url <url> [-revision <sha>] [-out <file>]")
 	os.Exit(2)
 }
 
@@ -94,6 +100,26 @@ func runKeygen(args []string) error {
 	}
 	fmt.Println(hex.EncodeToString(public))
 	return nil
+}
+
+func runPubkey(args []string) error {
+	fs := flag.NewFlagSet("pubkey", flag.ExitOnError)
+	keyPath := fs.String("key", "", "秘密鍵（シード）のファイル")
+	_ = fs.Parse(args)
+	if *keyPath == "" {
+		return fmt.Errorf("-key を指定してください")
+	}
+	key, err := loadKey(*keyPath)
+	if err != nil {
+		return err
+	}
+	fmt.Println(publicKeyHex(key))
+	return nil
+}
+
+// publicKeyHex は秘密鍵に対応する公開鍵を、CMake に渡す表記（64 桁の小文字の 16 進数）で返す。
+func publicKeyHex(key ed25519.PrivateKey) string {
+	return hex.EncodeToString(key.Public().(ed25519.PublicKey))
 }
 
 func runSign(args []string) error {

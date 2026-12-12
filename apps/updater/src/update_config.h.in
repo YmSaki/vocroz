@@ -2,7 +2,8 @@
 //
 // ビルド時に CMake が生成する、更新の配信先と署名鍵。手で編集しない。
 // 元ファイル: apps/updater/src/update_config.h.in
-// 値は CMake のキャッシュ変数 VOCROZ_UPDATE_MANIFEST_URL と VOCROZ_UPDATE_PUBLIC_KEY で渡す。
+// 値は CMake のキャッシュ変数 VOCROZ_UPDATE_MANIFEST_URL、VOCROZ_UPDATE_PUBLIC_KEY、
+// VOCROZ_UPDATE_BACKUP_PUBLIC_KEY で渡す。
 #pragma once
 
 #include <string_view>
@@ -14,5 +15,10 @@ inline constexpr std::string_view kManifestUrl = "@VOCROZ_UPDATE_MANIFEST_URL@";
 
 /// マニフェストの Ed25519 公開鍵（64 桁の小文字の 16 進数）。空ならどの更新も受け付けない。
 inline constexpr std::string_view kPublicKeyHex = "@VOCROZ_UPDATE_PUBLIC_KEY@";
+
+/// マニフェストの予備の Ed25519 公開鍵（64 桁の小文字の 16 進数）。空なら現用の鍵だけを信頼する。
+/// 現用の鍵を失ったり漏らしたりしたときに、この鍵で署名した更新で鍵を切り替える
+/// （docs/adr/0065-update-signing-key-rotation.md）。
+inline constexpr std::string_view kBackupPublicKeyHex = "@VOCROZ_UPDATE_BACKUP_PUBLIC_KEY@";
 
 }  // namespace vocroz::updater

@@ -22,6 +22,17 @@ func testSeed() []byte {
 	return seed
 }
 
+// testBackupSeed は modules/update/tests/manifest_verifier_test.cpp の kGoSignedByBackupKey を
+// 作ったときの予備の鍵のシード（バイト 0x20〜0x3f）。予備の鍵で署名したマニフェストを C++ 側が
+// 受け付けることを、同じ値で確かめる（docs/adr/0065-update-signing-key-rotation.md）。
+func testBackupSeed() []byte {
+	seed := make([]byte, ed25519.SeedSize)
+	for i := range seed {
+		seed[i] = byte(0x20 + i)
+	}
+	return seed
+}
+
 func testManifest() Manifest {
 	return Manifest{
 		Version: "0.1.0-alpha.2",
@@ -145,6 +156,37 @@ func TestSignAppendsVerifiableSignature(t *testing.T) {
 		"14403c000c0c7a29ef1c00cf60e96547de2b67d576de96b0a5341dc39142040d"
 	if !strings.HasSuffix(signed, "signature="+want+"\n") {
 		t.Fatalf("C++ のテストベクターと署名が違う: %q", signed)
+	}
+}
+
+func TestSignWithBackupKeyMatchesCppVector(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(testBackupSeed())
+	body, err := testManifest().Body()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 鍵を切り替えても形式は変わらず、署名の行だけが変わる。C++ のテストに埋め込んだ値と
+	// 一致し続けることを確かめる。
+	const want = "a08738db7d2337a36e9b0997ac1be3dc7b3230ac90dac4ebb75e6f005d6892a6" +
+		"3d0817fe3f14ab7624cebcc198c62a5e320aadb24b742c9e8bc70963a8566703"
+	if signed := Sign(body, key); !strings.HasSuffix(signed, "signature="+want+"\n") {
+		t.Fatalf("C++ のテストベクターと署名が違う: %q", signed)
+	}
+}
+
+func TestPublicKeyHexMatchesCppVectors(t *testing.T) {
+	// C++ のテストが parse_trusted_keys に渡す現用と予備の公開鍵。
+	cases := []struct {
+		seed []byte
+		want string
+	}{
+		{testSeed(), "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8"},
+		{testBackupSeed(), "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"},
+	}
+	for _, c := range cases {
+		if got := publicKeyHex(ed25519.NewKeyFromSeed(c.seed)); got != c.want {
+			t.Fatalf("publicKeyHex = %s, want %s", got, c.want)
+		}
 	}
 }
 

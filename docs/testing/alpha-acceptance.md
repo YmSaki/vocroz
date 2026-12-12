@@ -12,7 +12,7 @@ CI で確かめられない部分（音出し、デバイスの抜き差し、�
 
 | 区分 | 必要な環境 | テスト |
 | --- | --- | --- |
-| A. 1 台で確かめる | Windows PC 1 台（と仮想マシン） | AT-A01、A09、A04、A08、A07、A13、A12、A11（署名を除く部分）、追加項目 X1〜X3 |
+| A. 1 台で確かめる | Windows PC 1 台（と仮想マシン） | AT-A01、A09、A04、A08、A07、A13、A12、A11（署名を除く部分）、追加項目 X1〜X4 |
 | B. LAN の 2 台で確かめる | 同じ LAN の Windows PC 2 台 | AT-A03、A05、A06、A17、A14、A02 と A16 の予行、A15 |
 | C. WAN が要る | 別回線の PC（最終的に子機 3 台）、ランデブーサーバーの VPS | AT-A02、A16 |
 | D. 署名が要る | コード署名証明書、署名済みの 2 つのバージョン | AT-A10、A11（Authenticode の部分）、A01 の最終確認 |
@@ -91,6 +91,8 @@ go run . sign -key $env:USERPROFILE\vocroz-test-update.key -version 0.1.1 `
 ```
 
 マニフェストには有効期限（既定で署名から 30 日後）が入ります。確認が期限をまたぐときは、同じコマンドで署名し直します（`docs/adr/0057-update-manifest-expiry.md`）。
+
+X4（鍵の切り替え）では、この鍵のほかに確認用の予備の鍵を 2 つ作って使います（X4 の手順 1）。
 
 アプリがマニフェストを取りに行く URL の設定方法は E2 で決まります。決まったら、この節に追記します。
 
@@ -462,6 +464,46 @@ function Invoke-VocrozCrash([int]$ProcessId) {
 
 **残す証拠**: 手順 3〜6 の `dir $d\crash` の出力、手順 7 の `!analyze -v` の冒頭。ダンプそのものは音声バッファや鍵を含みうるので、`evidence/` にも Issue にも置かない。
 
+### X4 更新の署名鍵の切り替え（`docs/adr/0065-update-signing-key-rotation.md` の追加項目）
+
+**確かめること**: 現用の鍵を使えなくなったとき、予備の鍵で署名したマニフェストで、再インストールなしに新しい鍵の組の版へ更新できること。切り替えた後の版は、古い現用の鍵の署名を拒否すること。予備の鍵の打ち間違いをビルドの時点で止めること。
+
+ここでは `tools/release/README.md` の「鍵の切り替え」を、確認用の鍵で一通り行います。本番の鍵は使いません。
+
+**手順**
+
+1. 確認用の鍵を 3 つ作り、それぞれの公開鍵を控える。K0 は 1.5 の鍵をそのまま使ってよい。
+
+    ```powershell
+    cd tools/release
+    go run . keygen -out $env:USERPROFILEocroz-test-k0.key   # 現用（1.5 の鍵なら作らない）
+    go run . keygen -out $env:USERPROFILEocroz-test-k1.key   # 予備
+    go run . keygen -out $env:USERPROFILEocroz-test-k2.key   # 切り替えた後の予備
+    go run . pubkey -key $env:USERPROFILEocroz-test-k1.key   # keygen で表示した K1 の公開鍵と同じか
+    ```
+
+2. 旧バージョン（0.1.0）を `-DVOCROZ_UPDATE_PUBLIC_KEY=<K0> -DVOCROZ_UPDATE_BACKUP_PUBLIC_KEY=<K1>` で、新バージョン（0.1.1）を `-DVOCROZ_UPDATE_PUBLIC_KEY=<K1> -DVOCROZ_UPDATE_BACKUP_PUBLIC_KEY=<K2>` でビルドする。
+3. 0.1.0 を導入し、0.1.1 のマニフェストを **K1** で署名して置く（`sign -key $env:USERPROFILEocroz-test-k1.key`、ほかは 1.5 と同じ）。`pa-updater.exe --check` の終了コードを記録し、続けてセッションのない状態で `pa-updater.exe --apply` を実行する。
+4. `remote-pa --version` が 0.1.1 を返すことを確かめる。
+5. 0.1.1 の上で、次のマニフェストを 1 つずつ置き、`pa-updater.exe --check` の終了コードを記録する。パッケージは 0.1.1 の ZIP をそのまま使い、`-version 0.1.2` で署名する（確認だけで適用はしない）。
+    | 番号 | 署名の鍵 | 期待する結果 |
+    | --- | --- | --- |
+    | 5-1 | K0（切り替える前の現用） | 拒否（AT-A11 の 2-1 と同じ） |
+    | 5-2 | K1（切り替えた後の現用） | 10（更新あり） |
+    | 5-3 | K2（切り替えた後の予備） | 10（更新あり） |
+6. 予備の打ち間違いを確かめる。ビルドのフォルダを分けて、次の 2 つの configure がどちらもエラーで止まることを確かめる。
+    - `-DVOCROZ_UPDATE_PUBLIC_KEY=<K1> -DVOCROZ_UPDATE_BACKUP_PUBLIC_KEY=<K1>`（現用と同じ鍵）
+    - `-DVOCROZ_UPDATE_PUBLIC_KEY=<K1> -DVOCROZ_UPDATE_BACKUP_PUBLIC_KEY=<K2 の末尾の 1 桁を消したもの>`
+7. 確認用の鍵のファイル（K0〜K2）を消す。
+
+**合否の基準**
+
+- 手順 3 の `--check` が 10、`--apply` が 0 で終わり、手順 4 で 0.1.1 が起動する。再インストールをしていない。
+- 手順 5 で、5-1 は拒否され、5-2 と 5-3 は 10 になる。
+- 手順 6 の 2 つの configure がどちらも失敗する。
+
+**残す証拠**: 手順 1 の公開鍵（秘密鍵は残さない）、手順 3 と 5 の終了コードと `pa-updater` のログ、手順 4 の `--version` の出力、手順 6 の configure のエラーの行。
+
 ## 4. 区分 B: LAN の 2 台で確かめる
 
 この区分の構成は次のとおりです。
@@ -765,7 +807,7 @@ LAN では Q1（#23）が Linux のネットワーク名前空間で NAT の種�
 | 時間帯 | 内容 |
 | --- | --- |
 | 1 日目の午前 | 1.3〜1.4 の準備、AT-A01、A09、A04、A08 |
-| 1 日目の午後 | AT-A07、A13、X1、X2、A12、A11 |
+| 1 日目の午後 | AT-A07、A13、X1、X2、A12、A11、X4 |
 | 1 日目の終わり | 区分 B の構成を作り、AT-A15 の 4 時間の試験を始める（夜の間に回してよい） |
 | 2 日目の午前 | AT-A15 の結果の回収、AT-A03、A05、A02 の予行、A16 の予行 |
 | 2 日目の午後 | AT-A06、A17、A14、AT-A15 の 8 台・30 分、7 節の測定 |
@@ -783,6 +825,7 @@ LAN では Q1（#23）が Linux のネットワーク名前空間で NAT の種�
 | AT-A07 | D1 #17、S1 #13、E1 #21 |
 | AT-A13、X1、X2 | P1 #20、E1 #21 |
 | X3 | #168（`remote-pa` のクラッシュダンプ） |
+| X4 | #186（更新の署名鍵の切り替え）、AT-A11 と同じ実装 |
 | AT-A11、A10 | L1 #16、E2 #22（更新の確認と適用の呼び出し）、E1 #21（セッション中のミューテックス） |
 | AT-A03、A05、A02、A16 | T1〜T3 #9〜#11、S1 #13、N1 #18、R1 #14（マージ済み）、E1 #21、E2 #22 |
 | AT-A06 | T2 #10（ジッターバッファと信号状態）、E1 #21 |
