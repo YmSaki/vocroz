@@ -103,7 +103,8 @@ public:
     /// @param canvas 合成の大きさとフレームレート
     void start(const std::string& path, const VideoCanvas& canvas);
 
-    /// 録画を止める。録画していなければ何もしない。
+    /// 録画を止める。録画していなければ何もしない。まだエンコードスレッドが取り込んでいない
+    /// 開始の求めは取り消し、その録画は止まったと知らせる（kStopped。ファイルは作らない）。
     void stop();
 
     /// 異常終了で残った録画を復旧する。

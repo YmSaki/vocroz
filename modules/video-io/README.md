@@ -29,7 +29,19 @@ Windows でだけビルドします（Linux では `CMakeLists.txt` の先頭で
   上限（40 KiB）を超えたら画質を下げて作り直す
 - 本番のデバイスは `SetGPUThreadPriority` で GPU の優先度を下げる（映像はフレームを捨ててよく、ほかのプロセスに譲るため）
 
-V7〜V8 で足すもの: H.264 と AAC のエンコード、録画ファイル、SRT の送信。
+V7 で足したもの:
+
+- H.264 のエンコード（`MfH264Encoder`、Media Foundation）。合成と同じアダプターのハードウェアエンコーダーを先に探し
+  （`MFTEnum2` をアダプターの LUID で絞る）、なければ Windows に付属するソフトウェアのエンコーダーを使う。固定のビットレート、
+  低遅延、B フレームなし、GOP は 1 秒で、`request_idr()` のフレームを IDR にする。GPU のテクスチャを受け付けるエンコーダーには
+  NV12 のテクスチャを DXGI のデバイスマネージャー経由でそのまま渡し、受け付けないエンコーダーには CPU のメモリに写して渡す。
+  非同期のエンコーダー（ハードウェア）はイベントを待たずに覗き、入力を受け付けないときはそのフレームを捨てる
+- AAC のエンコード（`MfAacEncoder`、Windows に付属する AAC-LC のエンコーダー）。48 kHz、ステレオ。ビットレートは選べる値
+  （96、128、160、192 kbps）のうち、求めた値を超えない最も高いものにする。先頭の遅れは 1024 サンプルとして扱う
+- 録画のファイル（`Win32RecordingFile`、`Win32RecordingStorage`）。目印（`.partial`）をファイルより先に作り、`WriteFile` で
+  OS に渡すまでにして断片ごとには同期しない。書くたびに空きを調べ、64 MiB を下回るなら書かずに `kDiskFull` を返す
+
+V8 で足すもの: SRT の送信。
 
 持たない責務: ソースの状態（`LOST`、`UNSUPPORTED`）とフレームを捨てる規則の判断（`video`）、
 静止画の一覧の作成とコマンドの適用（`session` と `pa-engine`）。
@@ -39,13 +51,15 @@ V7〜V8 で足すもの: H.264 と AAC のエンコード、録画ファイル�
 | ヘッダー | 内容 | 呼ぶスレッド |
 | --- | --- | --- |
 | `vocroz/video_io/factories.h` | `make_d3d11_gpu_device()`、`make_wgc_capture_target_catalog()`、`make_wgc_frame_source()`、`make_wic_still_image_source()`、`make_d3d11_compositor()`、`make_wic_preview_encoder()` | COM を MTA で初期化した `pa-video` のコントロールスレッド（作った合成とプレビューの部品は合成スレッドが使う） |
+| `vocroz/video_io/factories.h` | `make_mf_h264_encoder()`、`make_mf_aac_encoder()` | COM を MTA で初期化した `pa-video` のエンコードスレッド |
+| `vocroz/video_io/factories.h` | `make_win32_recording_storage()` | どこで作ってもよい。使うのは録画の書き出しスレッド |
 
 具象クラスは公開しません（AGENTS.md 5.1）。フレームの実体（`D3d11FrameHandle`）は `src/win/` にあり、合成とプレビューだけが中身を読みます。
-NV12 への変換（`D3d11Nv12Converter`）は、使うエンコーダー（V7）ができるまで `src/win/` の内部の部品で、ファクトリー関数はまだありません。
+NV12 への変換（`D3d11Nv12Converter`）は `src/win/` の内部の部品で、H.264 のエンコーダーが使います。
 
 ## 依存してよいモジュール
 
-`video`、`common`（AGENTS.md 4.2）。外部ライブラリは使わず、Windows SDK の C++/WinRT、Direct3D 11、DXGI、WIC、DWM を使います。
+`video`、`common`（AGENTS.md 4.2）。外部ライブラリは使わず、Windows SDK の C++/WinRT、Direct3D 11、DXGI、WIC、DWM、Media Foundation を使います。
 
 ## テスト
 
@@ -62,3 +76,10 @@ NV12 への変換（`D3d11Nv12Converter`）は、使うエンコーダー（V7�
 
 Windows Graphics Capture を使えない環境（デスクトップのないセッションなど）では、ウィンドウと画面のテストはスキップします。
 実機での確認は [docs/testing/beta6-video.md](../../docs/testing/beta6-video.md) にあります。
+- H.264: ソフトウェアのエンコーダー（CI に GPU はない）で、最初の出力が SPS と PPS を含む IDR であること、タイムスタンプが渡した値の
+  まま出ること、IDR を求めたフレームが IDR になることを確かめます（Media Foundation か NV12 への変換がなければスキップ）
+- AAC: 1 秒の正弦波で、1024 サンプルのフレームが隙間なく並び、最初のフレームが先頭の遅れの分だけ前から始まることを確かめます
+- 録画のファイル: 一時フォルダで、目印、書き足し、読み戻し、切り詰め、開き直し、上書きの拒否を確かめます
+
+ハードウェアのエンコーダー、AAC の先頭の遅れの実際の値、空き容量の不足は CI で確かめられないので、
+`docs/testing/beta6-video.md` の V7 の手順で実機で確かめます。

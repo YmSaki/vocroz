@@ -219,11 +219,11 @@ TEST_F(VideoRecorderTest, RefusesSecondStartWhileRecordingAndCanRecordAgainAfter
             VideoRecordingReport{other, RecordingEvent::kStopped, std::nullopt}}));
 }
 
-TEST_F(VideoRecorderTest, StopBeforeStartIsTakenDoesNothing) {
+TEST_F(VideoRecorderTest, StopBeforeStartIsTakenCreatesNothingAndReportsStopped) {
     rig_.recorder().start(kPath, VideoCanvas{});
     rig_.recorder().stop();
     rig_.run(0.5);
-    EXPECT_TRUE(reports().empty());
+    EXPECT_EQ(reports(), (std::vector<RecorderReport>{recording(RecordingEvent::kStopped)}));
     EXPECT_TRUE(rig_.storage_.files.empty());
 }
 

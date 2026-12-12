@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // pa-video のコントロールスレッドの仕事（VideoProcessRuntime）の単体テスト。hello と heartbeat の
-// 送り方、shutdown とパイプの切断で止まること、録画と外部出力の音声のリングを読んで空け、
-// pa-engine が捨てた区間を数えること、番組の状態とプレビューの購読をパイプラインへ反映し、
-// ソースの取り込みの状態とプレビューを送ること、合成の部品を作り直すことを確かめる
+// 送り方、shutdown とパイプの切断で止まること、番組の状態とプレビューの購読をパイプラインへ反映し、
+// ソースの取り込みの状態とプレビューを送ること、合成の部品を作り直すこと、録画の求めを録画に渡し、
+// 録画の結果を送ることを確かめる
 // （docs/adr/0046-video-architecture.md）。
 
 #include "video_process_runtime.h"
@@ -19,9 +19,10 @@
 
 #include <gtest/gtest.h>
 
+#include "vocroz/video/audio_feed_reader.h"
 #include "vocroz/video/audio_feed_ring.h"
-#include "vocroz/video/audio_feed_writer.h"
 #include "vocroz/video/link_codec.h"
+#include "vocroz/video/video_recorder.h"
 
 #include "fakes/fake_clock.h"
 #include "fakes/fake_compositor.h"
@@ -30,6 +31,8 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_message_channel.h"
 #include "fakes/fake_preview_encoder.h"
+#include "fakes/fake_recording_encoder_factory.h"
+#include "fakes/fake_recording_storage.h"
 #include "video_constants.h"
 
 namespace vocroz::pa_video {
@@ -80,10 +83,11 @@ constexpr std::int64_t kQpcFrequency = 10'000'000;
 
 class VideoProcessRuntimeTest : public ::testing::Test {
 protected:
-    void push_block(std::uint64_t first_sample) {
-        std::array<float, video::kAudioFeedFramesPerSlot> samples{};
-        writer_.push_stereo(audio_core::StreamBlockTiming{first_sample, std::nullopt}, samples,
-                            samples);
+    // エンコードスレッドと録画の書き出しスレッドの代わりに、1 周ずつ回す。
+    void run_recorder_threads() {
+        recorder_.encode_step(0);
+        while (recorder_.write_step()) {
+        }
     }
 
     // 送ったメッセージのうち T だけを順に取り出す。
@@ -127,7 +131,6 @@ protected:
 
     FeedMemory memory_;
     video::AudioFeedRing ring_ = video::AudioFeedRing::create(memory_.span()).value();
-    video::AudioFeedWriter writer_{ring_, nullptr};
     video::AudioFeedReader reader_{video::AudioFeedRing::attach(memory_.span()).value()};
     common::FakeClock clock_;
     common::FakeLogger logger_;
@@ -135,8 +138,13 @@ protected:
     video::FakeFrameSourceFactory sources_;
     FakeRendererFactory renderers_;
     video::VideoPipeline pipeline_{sources_, video::VideoPipeline::Renderer{}, kQpcFrequency};
+    video::FakeRecordingEncoderFactory encoders_;
+    video::FakeRecordingStorage storage_;
+    video::VideoRecorder recorder_{
+        video::VideoRecorder::Ports{reader_, pipeline_.encoder_queue(), encoders_, storage_},
+        kQpcFrequency};
     VideoProcessRuntime runtime_{
-        VideoProcessRuntime::Ports{link_, reader_, clock_, logger_, pipeline_, renderers_}};
+        VideoProcessRuntime::Ports{link_, clock_, logger_, pipeline_, renderers_, recorder_}};
 };
 
 TEST_F(VideoProcessRuntimeTest, SaysHelloFirstThenSendsHeartbeatsEveryInterval) {
@@ -198,25 +206,6 @@ TEST_F(VideoProcessRuntimeTest, IgnoresMalformedMessages) {
     EXPECT_FALSE(runtime_.stop_requested());
 }
 
-TEST_F(VideoProcessRuntimeTest, DrainsTheFeedAndCountsGaps) {
-    runtime_.start();
-    push_block(0);
-    push_block(video::kAudioFeedFramesPerSlot);
-    // pa-engine が 1 ブロック捨てた区間。
-    push_block(3 * video::kAudioFeedFramesPerSlot);
-    runtime_.tick();
-    EXPECT_EQ(runtime_.blocks_read(), 3U);
-    EXPECT_EQ(runtime_.gaps(), 1U);
-
-    // 読んで空けたので、リングの容量を超えて書いても捨てずに済む。
-    for (std::size_t i = 4; i < 4 + video::kAudioFeedSlotCount; ++i) {
-        push_block(i * video::kAudioFeedFramesPerSlot);
-    }
-    runtime_.tick();
-    EXPECT_EQ(ring_.dropped_blocks(), 0U);
-    EXPECT_EQ(runtime_.gaps(), 1U);
-}
-
 TEST_F(VideoProcessRuntimeTest, AppliesStateFromEngineAndReportsSourceStatus) {
     link_.set_listener(&runtime_);
     runtime_.start();
@@ -249,25 +238,93 @@ TEST_F(VideoProcessRuntimeTest, SendsPreviewWhileSubscribed) {
     EXPECT_EQ(renderers_.compositor->composed, 1U);
 }
 
-TEST_F(VideoProcessRuntimeTest, AnswersRecordingAndRecoveryAsFailedUntilEncodersAreWired) {
+TEST_F(VideoProcessRuntimeTest, PassesRecordingRequestsToTheRecorderAndSendsItsReports) {
+    constexpr const char* kPath = "C:/v/20261212-101500/01-Program.mp4";
     link_.set_listener(&runtime_);
     runtime_.start();
-    link_.deliver(
-        video::encode_engine_to_video(video::VideoRecordingStart{"C:/v/t/01-Program.mp4"}));
-    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStop{}));
-    link_.deliver(
-        video::encode_engine_to_video(video::VideoRecoveryRequest{"C:/v/u/01-Program.mp4"}));
-    // 受信スレッドからは送らず、コントロールスレッドの周期で送る。
-    EXPECT_TRUE(sent_of<video::VideoRecordingReport>().empty());
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStart{kPath}));
     runtime_.tick();
-    EXPECT_EQ(sent_of<video::VideoRecordingReport>(),
-              (std::vector{video::VideoRecordingReport{
-                  "C:/v/t/01-Program.mp4", video::RecordingEvent::kFailed,
-                  video::RecordingFailure::kEncoderUnavailable}}));
+    EXPECT_TRUE(runtime_.recording());
+    run_recorder_threads();
+    runtime_.tick();
+    ASSERT_EQ(sent_of<video::VideoRecordingReport>(),
+              (std::vector{video::VideoRecordingReport{kPath, video::RecordingEvent::kStarted,
+                                                       std::nullopt}}));
+    // キャンバスの大きさとフレームレートは番組の状態のものを使う。
+    EXPECT_EQ(encoders_.last_canvas, state_with_window().canvas);
+
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStop{}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoRecordingReport>().back(),
+              (video::VideoRecordingReport{kPath, video::RecordingEvent::kStopped, std::nullopt}));
+    EXPECT_FALSE(runtime_.recording());
+    EXPECT_TRUE(storage_.markers.empty());
+}
+
+TEST_F(VideoProcessRuntimeTest, PassesRecoveryRequestsToTheRecorder) {
+    constexpr const char* kPath = "C:/v/20261212-101500/01-Program.mp4";
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoRecoveryRequest{kPath}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    // ファイルがないので開けない。
     EXPECT_EQ(sent_of<video::VideoRecoveryReport>(),
-              (std::vector{video::VideoRecoveryReport{"C:/v/u/01-Program.mp4",
-                                                      video::RecoveryOutcome::kFailed}}));
-    EXPECT_FALSE(runtime_.stop_requested());
+              (std::vector{video::VideoRecoveryReport{kPath, video::RecoveryOutcome::kFailed}}));
+}
+
+TEST_F(VideoProcessRuntimeTest, FailsToRecordBeforeAnyStateArrives) {
+    constexpr const char* kPath = "C:/v/20261212-101500/01-Program.mp4";
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStart{kPath}));
+    runtime_.tick();
+    EXPECT_FALSE(runtime_.recording());
+    EXPECT_EQ(sent_of<video::VideoRecordingReport>(),
+              (std::vector{video::VideoRecordingReport{kPath, video::RecordingEvent::kFailed,
+                                                       video::RecordingFailure::kEncodeFailed}}));
+}
+
+TEST_F(VideoProcessRuntimeTest, StopsRecordingWhenTheCanvasChanges) {
+    constexpr const char* kPath = "C:/v/20261212-101500/01-Program.mp4";
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStart{kPath}));
+    runtime_.tick();
+    run_recorder_threads();
+    auto changed = state_with_window();
+    changed.canvas = video::VideoCanvas{1280, 720, 30};
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{changed}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoRecordingReport>().back(),
+              (video::VideoRecordingReport{kPath, video::RecordingEvent::kStopped, std::nullopt}));
+    EXPECT_FALSE(runtime_.recording());
+}
+
+TEST_F(VideoProcessRuntimeTest, StopRecordingClosesTheFileBeforeExit) {
+    constexpr const char* kPath = "C:/v/20261212-101500/01-Program.mp4";
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStart{kPath}));
+    runtime_.tick();
+    run_recorder_threads();
+    link_.deliver(video::encode_engine_to_video(video::VideoShutdown{}));
+    EXPECT_TRUE(runtime_.shutdown_received());
+    // コンポジションルートの終わりの手順の代わり。
+    runtime_.stop_recording();
+    run_recorder_threads();
+    runtime_.send_recording_reports();
+    EXPECT_FALSE(runtime_.recording());
+    EXPECT_EQ(sent_of<video::VideoRecordingReport>().back(),
+              (video::VideoRecordingReport{kPath, video::RecordingEvent::kStopped, std::nullopt}));
 }
 
 TEST_F(VideoProcessRuntimeTest, RetriesRendererUntilTheDeviceCanBeCreated) {

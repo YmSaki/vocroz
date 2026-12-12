@@ -10,12 +10,15 @@
 
 #include "win/d3d11_compositor.h"
 #include "win/d3d11_gpu_device.h"
+#include "win/mf_aac_encoder.h"
+#include "win/mf_h264_encoder.h"
 #include "win/wgc_capture_support.h"
 #include "win/wgc_capture_target_catalog.h"
 #include "win/wgc_frame_source.h"
 #include "win/wic_preview_encoder.h"
 #include "win/wic_still_image_source.h"
 #include "win/win32_capture_targets.h"
+#include "win/win32_recording_storage.h"
 
 namespace vocroz::video_io {
 namespace {
@@ -140,6 +143,28 @@ common::Result<std::unique_ptr<video::PreviewEncoder>, VideoIoError> make_wic_pr
         return common::make_unexpected(is_device_lost(error.code()) ? VideoIoError::kDeviceLost
                                                                     : VideoIoError::kUnsupported);
     }
+}
+
+common::Result<std::unique_ptr<video::VideoEncoder>, VideoIoError> make_mf_h264_encoder(
+    std::shared_ptr<GpuDevice> device, const video::VideoCanvas& canvas, std::uint32_t bitrate) {
+    auto encoder = MfH264Encoder::create(std::move(device), canvas, bitrate);
+    if (!encoder) {
+        return common::make_unexpected(encoder.error());
+    }
+    return std::unique_ptr<video::VideoEncoder>(std::move(encoder).value());
+}
+
+common::Result<std::unique_ptr<video::AudioEncoder>, VideoIoError> make_mf_aac_encoder(
+    std::uint32_t bitrate) {
+    auto encoder = MfAacEncoder::create(bitrate);
+    if (!encoder) {
+        return common::make_unexpected(encoder.error());
+    }
+    return std::unique_ptr<video::AudioEncoder>(std::move(encoder).value());
+}
+
+std::unique_ptr<video::RecordingStorage> make_win32_recording_storage() {
+    return std::make_unique<Win32RecordingStorage>();
 }
 
 }  // namespace vocroz::video_io

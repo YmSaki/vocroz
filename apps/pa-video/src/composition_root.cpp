@@ -15,12 +15,15 @@
 #include "vocroz/video/audio_feed_reader.h"
 #include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/video_pipeline.h"
+#include "vocroz/video/video_recorder.h"
+#include "vocroz/video_io/factories.h"
 #include "vocroz/win32_support/com_utils.h"
 
 #include "video_constants.h"
 #include "video_process_runtime.h"
 #include "win/video_io_devices.h"
 #include "win/win32_compose_thread.h"
+#include "win/win32_recorder_threads.h"
 #include "win/win32_shared_memory_view.h"
 
 namespace vocroz::pa_video {
@@ -79,14 +82,21 @@ int CompositionRoot::run() {
     // 合成スレッドは何も描かない。
     win::VideoIoDevices devices;
     video::VideoPipeline pipeline(devices, video::VideoPipeline::Renderer{}, win::qpc_frequency());
+    const auto storage = video_io::make_win32_recording_storage();
+    video::VideoRecorder recorder(
+        video::VideoRecorder::Ports{feed, pipeline.encoder_queue(), devices, *storage},
+        win::qpc_frequency());
     VideoProcessRuntime runtime(
-        VideoProcessRuntime::Ports{*link.value(), feed, clock_, *logger_, pipeline, devices});
+        VideoProcessRuntime::Ports{*link.value(), clock_, *logger_, pipeline, devices, recorder});
     link.value()->set_listener(&runtime);
     runtime.start();
     auto compose = win::Win32ComposeThread::start(pipeline);
-    if (!compose) {
+    auto recorder_threads = win::Win32RecorderThreads::start(recorder);
+    if (!compose || !recorder_threads) {
+        recorder_threads.reset();
+        compose.reset();
         link.value()->set_listener(nullptr);
-        logger_->log(common::LogLevel::kError, "合成スレッドを始められません");
+        logger_->log(common::LogLevel::kError, "合成スレッドかエンコードスレッドを始められません");
         return kExitFatal;
     }
     logger_->log(common::LogLevel::kInfo, "映像のプロセスを起動しました");
@@ -94,7 +104,22 @@ int CompositionRoot::run() {
         runtime.tick();
         std::this_thread::sleep_for(kControlTickInterval);
     }
-    // 合成スレッドを止めてから、パイプラインとソースを破棄する。
+    if (runtime.shutdown_received() && runtime.recording()) {
+        // 録画中に終了を求められた。索引を書いてファイルを正しく閉じるまで、上限まで待つ。
+        // 間に合わなければ目印が残り、次の起動時に復旧する。
+        runtime.stop_recording();
+        const auto deadline = clock_.now() + kRecordingCloseTimeout;
+        while (runtime.recording() && clock_.now() < deadline) {
+            std::this_thread::sleep_for(kControlTickInterval);
+            runtime.send_recording_reports();
+        }
+        if (runtime.recording()) {
+            logger_->log(common::LogLevel::kWarning,
+                         "録画のファイルを閉じ終える前に終了します。次の起動時に復旧します");
+        }
+    }
+    // 合成スレッドとエンコードスレッドを止めてから、録画、パイプライン、ソースを破棄する。
+    recorder_threads.reset();
     compose.reset();
     link.value()->set_listener(nullptr);
     if (!runtime.shutdown_received()) {

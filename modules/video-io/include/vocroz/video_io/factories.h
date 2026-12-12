@@ -4,20 +4,26 @@
 // 具象クラスは公開せず、コンポジションルート（pa-video）はここから video のポートとして受け取る
 // （AGENTS.md 5.1、docs/adr/0046-video-architecture.md）。Windows でだけ定義がある。
 //
-// COM: ここの関数は、COM を MTA で初期化したスレッドから呼ぶ（pa-video のコントロールスレッド）。
-// WIC の生成と Windows Graphics Capture の対象の作成に COM が要るため。
+// COM: ここの関数は、COM を MTA で初期化したスレッドから呼ぶ（pa-video のコントロールスレッド。
+// エンコーダーはエンコードスレッド）。WIC と Media Foundation の生成と、Windows Graphics Capture の
+// 対象の作成に COM が要るため。
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string_view>
 
 #include "vocroz/common/result.h"
+#include "vocroz/video/ports/audio_encoder.h"
 #include "vocroz/video/ports/capture_target_catalog.h"
 #include "vocroz/video/ports/compositor.h"
 #include "vocroz/video/ports/frame_source.h"
 #include "vocroz/video/ports/frame_source_listener.h"
 #include "vocroz/video/ports/preview_encoder.h"
+#include "vocroz/video/ports/recording_storage.h"
+#include "vocroz/video/ports/video_encoder.h"
+#include "vocroz/video/video_canvas.h"
 #include "vocroz/video/video_io_error.h"
 #include "vocroz/video/video_source.h"
 
@@ -105,5 +111,37 @@ make_d3d11_compositor(std::shared_ptr<GpuDevice> device);
 /// そのスレッドで COM を初期化しておく（WIC の生成に要る）。
 [[nodiscard]] common::Result<std::unique_ptr<video::PreviewEncoder>, video::VideoIoError>
 make_wic_preview_encoder(std::shared_ptr<GpuDevice> device);
+
+/// 合成したフレームを H.264 にするエンコーダーを Media Foundation で作る。合成と同じ GPU の
+/// ハードウェアエンコーダーを先に探し、なければ Windows に付属するソフトウェアのエンコーダーを
+/// 使う。低遅延、B フレームなし、固定のビットレートで、GOP は 1 秒。合成した BGRA のフレームは
+/// GPU で NV12（BT.709、リミテッドレンジ）にして渡す。
+/// @param device  合成と同じデバイス
+/// @param canvas  大きさとフレームレート（幅と高さは偶数）
+/// @param bitrate ビットレート（bps）
+/// @return エンコーダー。Media Foundation か H.264 のエンコーダーか NV12 への変換がなければ
+///         kUnsupported、デバイスが失われていれば kDeviceLost、それ以外の失敗は kEncodeFailed
+/// スレッド安全性: pa-video のエンコードスレッドから呼び、返したエンコーダーもそのスレッドだけが
+/// 使う。
+[[nodiscard]] common::Result<std::unique_ptr<video::VideoEncoder>, video::VideoIoError>
+make_mf_h264_encoder(std::shared_ptr<GpuDevice> device, const video::VideoCanvas& canvas,
+                     std::uint32_t bitrate);
+
+/// 48 kHz、ステレオの音声を AAC-LC にするエンコーダーを Media Foundation（Windows に付属する
+/// AAC エンコーダー）で作る。
+/// @param bitrate 求めるビットレート（bps）。Windows の AAC エンコーダーが選べる値（96、128、
+///                160、192 kbps）のうち、これを超えない最も高いものにする
+/// @return エンコーダー。Media Foundation か AAC のエンコーダーがなければ kUnsupported、
+///         それ以外の失敗は kEncodeFailed
+/// スレッド安全性: pa-video のエンコードスレッドから呼び、返したエンコーダーもそのスレッドだけが
+/// 使う。
+[[nodiscard]] common::Result<std::unique_ptr<video::AudioEncoder>, video::VideoIoError>
+make_mf_aac_encoder(std::uint32_t bitrate);
+
+/// 録画のファイルの置き場所（ファイルの作成と開き直し、録画中の目印）を作る。
+/// 書き出しは OS に渡すまでにし、断片ごとにディスクと同期しない。書くたびにボリュームの空きを
+/// 調べ、下限（64 MiB）を下回るなら書かずに kDiskFull を返す。
+/// スレッド安全性: どのスレッドで作ってもよい。返した部品は録画の書き出しスレッドだけが使う。
+[[nodiscard]] std::unique_ptr<video::RecordingStorage> make_win32_recording_storage();
 
 }  // namespace vocroz::video_io

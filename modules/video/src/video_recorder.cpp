@@ -108,13 +108,18 @@ void VideoRecorder::start(const std::string& path, const VideoCanvas& canvas) {
 }
 
 void VideoRecorder::stop() {
-    const std::lock_guard lock(command_mutex_);
-    // まだ取り込まれていない開始の求めは、取り消すだけにする（何も作らない）。
-    if (start_command_) {
-        start_command_.reset();
-        return;
+    std::optional<StartCommand> canceled;
+    {
+        const std::lock_guard lock(command_mutex_);
+        // まだ取り込まれていない開始の求めは、取り消すだけにする（何も作らない）。録画中なら、
+        // その録画も止める。
+        canceled = std::exchange(start_command_, std::nullopt);
+        stop_command_ = true;
     }
-    stop_command_ = true;
+    if (canceled) {
+        // 開始の求めには必ず結果を返す（pa-engine は結果が届くまで録画中として扱うため）。
+        report(VideoRecordingReport{canceled->path, RecordingEvent::kStopped, std::nullopt});
+    }
 }
 
 void VideoRecorder::recover(const std::string& path) {

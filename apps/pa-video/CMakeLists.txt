@@ -23,6 +23,7 @@ if(WIN32)
     src/composition_root.cpp
     src/win/video_io_devices.cpp
     src/win/win32_compose_thread.cpp
+    src/win/win32_recorder_threads.cpp
     src/win/win32_shared_memory_view.cpp
     src/pa-video.manifest
   )
