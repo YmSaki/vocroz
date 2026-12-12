@@ -7,6 +7,9 @@
 if(NOT COMMAND juce_add_console_app)
   # JUCE のリポジトリは履歴が大きいので、タグで浅く取得し、コミットのハッシュを別に検査する。
   # 更新するときは plugin-host の読み戻しのテスト（JucePluginProcessorTest.PluginReadsBackTheSameMidiEventsInOrder）を確認する（docs/adr/0029-midi-and-vsti.md）。
+  # あわせて、JUCE_DEBUG でないビルドで WebView2 の DevTools が無効のままであること（juce_WebBrowserComponent_windows.cpp の
+  # put_AreDevToolsEnabled）と、新しいウィンドウの要求を処理済みにすること（add_NewWindowRequested）を確かめる
+  # （modules/webui/src/juce/juce_web_ui_host.cpp の UiWebView）。
   set(VOCROZ_JUCE_TAG 9.0.5)
   set(VOCROZ_JUCE_COMMIT d60b7a78030661574a615b586d9325ba7a7fa7dd)
 

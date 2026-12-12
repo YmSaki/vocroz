@@ -108,9 +108,9 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 
 | 分類 | 攻撃経路 | 今ある対策 | 欠けている対策 |
 | --- | --- | --- | --- |
-| E | WebView に外部のページを読み込ませ、ネイティブ連携（`window.__JUCE__`）からエンジンを操作する | リソースプロバイダーのルート以外への移動を止める（`webui/src/juce/juce_web_ui_host.cpp` の `pageAboutToLoad`）。UI は実行ファイルに埋め込んだ `ui/dist` だけを配信し、`..` を含むパスを拒否する（`webui/src/ui_resource.cpp`） | 新しいウィンドウを開かせない扱いの確認（#188） |
-| E | 子機の表示名などに仕込んだスクリプトが UI で実行される（XSS） | Preact がテキストをエスケープして描画し、`innerHTML` や `dangerouslySetInnerHTML` は使っていない。表示名は制御文字と不正な UTF-8 を拒否し、64 バイトまで（`session/src/wire/peer_message_codec`） | Content-Security-Policy（#188） |
-| E | 製品のビルドで DevTools を開いて任意のコマンドを送る | （同じユーザーの操作なので権限は越えないが、誤操作や誘導の余地がある） | 製品での DevTools と既定のコンテキストメニューの無効化（#188） |
+| E | WebView に外部のページを読み込ませ、ネイティブ連携（`window.__JUCE__`）からエンジンを操作する | リソースプロバイダーのルート以外への移動を止める（`webui/src/juce/juce_web_ui_host.cpp` の `pageAboutToLoad`）。新しいウィンドウ（`window.open`、`target="_blank"`）は開かない（同じファイルの `newWindowAttemptingToLoad`。JUCE が要求を処理済みにし、`window.open` は `null` を返す）。UI は実行ファイルに埋め込んだ `ui/dist` だけを配信し、`..` を含むパスを拒否する（`webui/src/ui_resource.cpp`） | |
+| E | 子機の表示名などに仕込んだスクリプトが UI で実行される（XSS） | Preact がテキストをエスケープして描画し、`innerHTML` や `dangerouslySetInnerHTML` は使っていない。表示名は制御文字と不正な UTF-8 を拒否し、64 バイトまで（`session/src/wire/peer_message_codec`）。Content-Security-Policy でスクリプトとスタイルの読み込み元をリソースプロバイダーのルートに限り、インラインのスクリプト、イベントハンドラー属性、`eval` を禁止する（`ui/vite.config.ts` がビルドの成果物の `index.html` に入れる） | |
+| E | 製品のビルドで DevTools を開いて任意のコマンドを送る | 同じユーザーの操作なので権限は越えないが、誤操作や誘導の余地をなくす。製品のビルド（Release）では JUCE が WebView2 の DevTools を無効にするので、F12 でも右クリックでも開けない（Debug のビルドだけ開ける。`webui/src/juce/juce_web_ui_host.cpp` の `UiWebView`、JUCE の更新時の確認は `cmake/juce.cmake`）。WebView の中では入力欄の外の既定のコンテキストメニューを出さない（`ui/src/utils/context-menu.ts`） | |
 | I | WebView で生の PCM を扱う | 扱わない（AGENTS.md 1.1）。メーターは統計値だけを送る | |
 
 ### 3.7 URL スキーム `vocroz://` と起動引数
@@ -179,7 +179,6 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 | --- | --- | --- |
 | #185 | 更新マニフェストの有効期限（freeze 攻撃の防止） | 3.8 |
 | #186 | 更新の署名鍵の切り替え | 3.8 |
-| #188 | WebView を固める（CSP、DevTools、新しいウィンドウ） | 3.6 |
 | #189 | 残りの信頼境界のパーサーのファジング | 3.5、3.8、3.9、3.11 |
 | #190 | C++ の外部ライブラリの既知の脆弱性の確認 | 3.13 |
 | #192 | RC1 の前の外部のセキュリティレビュー | 全体 |

@@ -27,6 +27,8 @@ UI（`ui/`）を JUCE の `WebBrowserComponent`（Windows では WebView2）で�
 - `send()` はどのスレッドからでも呼べます。メッセージスレッドに渡してから WebView に送ります。ページの読み込み前と再読み込み中のメッセージは捨てます（UI は読み込み後に `hello` を送ります）。
 - UI からの受信は、メッセージスレッドでリスナーに渡します。
 - 埋め込んだ UI 以外のページへの移動は止めます。
+- 新しいウィンドウ（`window.open`、`target="_blank"`）は開きません。
+- DevTools は Debug のビルドでだけ開けます（製品の Release では JUCE が WebView2 の DevTools を無効にします）。既定のコンテキストメニューは UI が入力欄の外で抑えます（`ui/src/utils/context-menu.ts`）。
 
 ### ui/dist の埋め込み
 
