@@ -242,6 +242,26 @@ void HostSession::on_video_source_event(const std::string& source_id,
     impl_->ctx.video.on_source_event(source_id, event);
 }
 
+void HostSession::on_video_recording_report(const video::VideoRecordingReport& report) {
+    impl_->ctx.video_recorder.on_report(report);
+}
+
+void HostSession::on_video_recovery_report(const video::VideoRecoveryReport& report) {
+    impl_->ctx.video_recorder.on_recovery(report);
+}
+
+void HostSession::on_video_process_state(control_protocol::VideoProcessState state) {
+    impl_->ctx.video_recorder.on_process_state(state);
+}
+
+std::string HostSession::media_folder() const {
+    return impl_->ctx.media.recorder().config.folder;
+}
+
+void HostSession::recover_video_recordings(const std::vector<std::string>& paths) {
+    impl_->ctx.video_recorder.recover(paths);
+}
+
 void HostSession::on_video_process_restarted() {
     impl_->ctx.video.on_process_restarted();
 }

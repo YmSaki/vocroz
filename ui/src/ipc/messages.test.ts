@@ -39,6 +39,9 @@ import type {
   InputSourceKind,
   MediaFile,
   VideoProcessState,
+  VideoRecorder,
+  VideoRecorderResult,
+  VideoRecorderState,
   MediaPlayer,
   MediaResult,
   MediaTransport,
@@ -192,6 +195,10 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   set_video_canvas: keysOf<UiMessageOf<"set_video_canvas">>({ ...kDiscreteKeys, canvas: true }),
   set_video_preview: keysOf<UiMessageOf<"set_video_preview">>({ ...kDiscreteKeys, enabled: true }),
   restart_video_process: keysOf<UiMessageOf<"restart_video_process">>(kDiscreteKeys),
+  set_video_recording: keysOf<UiMessageOf<"set_video_recording">>({
+    ...kDiscreteKeys,
+    recording: true,
+  }),
   set_video_layer_geometry: keysOf<UiMessageOf<"set_video_layer_geometry">>({
     type: true,
     entity_id: true,
@@ -280,6 +287,10 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     state: true,
   }),
   video_preview: keysOf<EngineMessageOf<"video_preview">>({ type: true, jpeg: true }),
+  video_recorder_updated: keysOf<EngineMessageOf<"video_recorder_updated">>({
+    type: true,
+    recorder: true,
+  }),
   engine_lost: keysOf<EngineMessageOf<"engine_lost">>({ type: true }),
 };
 
@@ -484,6 +495,13 @@ const kVideoInfoKeys = keysOf<VideoInfo>({
   source_ids: true,
   scene_ids: true,
 });
+const kVideoRecorderKeys = keysOf<VideoRecorder>({
+  entity_id: true,
+  revision: true,
+  state: true,
+  take: true,
+  last_result: true,
+});
 const kVideoSourceKeys = keysOf<VideoSource>({
   entity_id: true,
   revision: true,
@@ -670,6 +688,18 @@ const kVideoProcessStates: Record<VideoProcessState, true> = {
   STARTING: true,
   RUNNING: true,
   FAILED: true,
+};
+const kVideoRecorderStates: Record<VideoRecorderState, true> = { STOPPED: true, RECORDING: true };
+const kVideoRecorderResults: Record<VideoRecorderResult, true> = {
+  OK: true,
+  DISK_FULL: true,
+  WRITE_FAILED: true,
+  WRITE_STALLED: true,
+  ENCODER_UNAVAILABLE: true,
+  ENCODE_FAILED: true,
+  DEVICE_LOST: true,
+  FOLDER_UNAVAILABLE: true,
+  PROCESS_FAILED: true,
 };
 const kUpdateStates: Record<UpdateState, true> = { IDLE: true, CHECKING: true, APPLYING: true };
 const kUpdateCheckResults: Record<UpdateCheckResult, true> = {
@@ -933,6 +963,11 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "video_process_updated":
       seen.add(kVideoProcessStates, message.state);
       return;
+    case "video_recorder_updated":
+      expectKeys(message.recorder, kVideoRecorderKeys);
+      seen.add(kVideoRecorderStates, message.recorder.state);
+      seen.add(kVideoRecorderResults, message.recorder.last_result);
+      return;
     case "channel_removed":
     case "video_source_removed":
     case "video_scene_removed":
@@ -1003,6 +1038,8 @@ describe("messages", () => {
       kVideoSourceKinds,
       kVideoSourceStatuses,
       kVideoProcessStates,
+      kVideoRecorderStates,
+      kVideoRecorderResults,
       kUpdateStates,
       kUpdateCheckResults,
     ]) {

@@ -32,6 +32,7 @@ add_library(vocroz_session STATIC
   src/state/output_device_state_machine.cpp
   src/state/session_state_machine.cpp
   src/video_desk.cpp
+  src/video_recorder_desk.cpp
   src/wire/midi_message_codec.cpp
   src/wire/peer_message_codec.cpp)
 add_library(vocroz::session ALIAS vocroz_session)
@@ -58,6 +59,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/host_external_output_test.cpp
     tests/host_media_test.cpp
     tests/host_session_test.cpp
+    tests/host_video_recording_test.cpp
     tests/host_video_test.cpp
     tests/invite_book_test.cpp
     tests/invite_code_test.cpp

@@ -32,6 +32,7 @@
 #include "host_key_loader.h"
 #include "stderr_logger.h"
 #include "utf8_path.h"
+#include "video_recording_files.h"
 #include "win/console_stop_signal.h"
 #include "win/known_paths.h"
 
@@ -332,6 +333,9 @@ std::optional<int> CompositionRoot::start() {
     }
     // 保存した出力デバイスは session が start() で開く。
     session_->start();
+    // 前回の異常終了で閉じられなかった録画を、映像のプロセスに直させる
+    // （docs/adr/0046-video-architecture.md）。なければ映像のプロセスは起動しない。
+    session_->recover_video_recordings(find_interrupted_recordings(session_->media_folder()));
     if (plugin_scan_) {
         plugin_scan_->start();
     }
@@ -386,7 +390,11 @@ void CompositionRoot::create_video_process() {
         executable, data_dir_, log_level_argument(options_.log_level), video_feed_memory_->handle(),
         *logger_);
     video_supervisor_ = std::make_unique<VideoProcessSupervisor>(
-        VideoProcessSupervisor::Ports{*video_launcher_, *video_link_, clock_, *logger_},
+        VideoProcessSupervisor::Ports{*video_launcher_, *video_link_, clock_, *logger_,
+                                      [](const std::string& media_folder) {
+                                          return make_video_recording_target(
+                                              media_folder, std::chrono::system_clock::now());
+                                      }},
         VideoProcessSupervisor::Listener{
             [this](control_protocol::VideoProcessState state) { on_video_process_state(state); },
             [this] {
@@ -397,6 +405,16 @@ void CompositionRoot::create_video_process() {
                 // ソースの喪失を session に渡し、LOST にして通知を出させる。
                 if (session_) {
                     session_->on_video_source_event(source_id, event);
+                }
+            },
+            [this](const video::VideoRecordingReport& report) {
+                if (session_) {
+                    session_->on_video_recording_report(report);
+                }
+            },
+            [this](const video::VideoRecoveryReport& report) {
+                if (session_) {
+                    session_->on_video_recovery_report(report);
                 }
             }});
     video_link_receiver_ = std::make_unique<VideoLinkReceiver>(
@@ -420,6 +438,13 @@ void CompositionRoot::on_video_process_state(control_protocol::VideoProcessState
         engine_mixer_.detach_video_feed();
     }
     ui_publisher_->publish(control_protocol::VideoProcessUpdated{state});
+    // 録画は映像のプロセスの異常終了で止まるので、状態の変化を session に渡す。STARTING と同じく
+    // コマンドの処理の途中からも来るので、ループに積んで処理の後で反映する。
+    loop_.post([this, state] {
+        if (session_) {
+            session_->on_video_process_state(state);
+        }
+    });
     if (state == VideoProcessState::kStarting) {
         // 起動したばかりの pa-video はどのソースも捕まえていないので、session のソースを PENDING に
         // 戻す（異常終了の前の ACTIVE や LOST を残さない）。この知らせは session のコマンドの

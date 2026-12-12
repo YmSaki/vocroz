@@ -413,6 +413,9 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "restart_video_process":
         this.applyCommand(message);
         return;
+      case "set_video_recording":
+        this.reject(message, "INVALID_STATE");
+        return;
       case "set_video_layer_geometry":
         this.video.setLayerGeometry(message, !this.dropAcks);
         return;

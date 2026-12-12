@@ -207,4 +207,27 @@ common::Result<VideoInfo, DecodeError> read_video_info(const nlohmann::json& val
     });
 }
 
+nlohmann::json write_json(const VideoRecorder& recorder) {
+    return {
+        {"entity_id", recorder.entity_id},
+        {"revision", recorder.revision},
+        {"state", enum_json(recorder.state)},
+        {"take", nullable(recorder.take)},
+        {"last_result", enum_json(recorder.last_result)},
+    };
+}
+
+common::Result<VideoRecorder, DecodeError> read_video_recorder(const nlohmann::json& value) {
+    return read_object<VideoRecorder>(value, [](ObjectReader& r) {
+        VideoRecorder recorder;
+        recorder.entity_id = r.text("entity_id", kIdentifierRule);
+        recorder.revision = r.counter("revision");
+        recorder.state = r.enumeration<VideoRecorderState>("state");
+        // テイクの名前は音声の録音と同じ規則（テイクのフォルダの名前）。
+        recorder.take = r.nullable_text("take", kFileNameRule);
+        recorder.last_result = r.nullable_enumeration<VideoRecorderResult>("last_result");
+        return recorder;
+    });
+}
+
 }  // namespace vocroz::control_protocol::wire

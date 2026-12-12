@@ -32,9 +32,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/common/ports/logger.h"
+#include "vocroz/common/result.h"
 #include "vocroz/control_protocol/ports/message_channel.h"
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/session/ports/video_process_control.h"
@@ -75,7 +77,16 @@ public:
         /// pa-video がソースの取り込みの状態を知らせた（session の on_video_source_event へ渡す）。
         std::function<void(const std::string& source_id, video::SourceStatusEvent event)>
             on_source_event;
+        /// pa-video が録画の開始、停止、失敗を知らせた（session の on_video_recording_report へ）。
+        std::function<void(const video::VideoRecordingReport& report)> on_recording_report;
+        /// pa-video が復旧の結果を知らせた（session の on_video_recovery_report へ）。
+        std::function<void(const video::VideoRecoveryReport& report)> on_recovery_report;
     };
+
+    /// メディアフォルダの下にテイクのフォルダを作り、録画のファイルを決める関数。
+    using RecordingTargetFactory = std::function<
+        common::Result<session::VideoRecordingTarget, control_protocol::VideoRecorderResult>(
+            const std::string& media_folder)>;
 
     /// 使う部品。どれもこのオブジェクトより長く生存させる。
     struct Ports {
@@ -84,6 +95,8 @@ public:
         control_protocol::MessageChannel& link;
         const common::Clock& clock;
         common::Logger& logger;
+        /// 録画のテイクのフォルダの作成。空なら録画の開始は FOLDER_UNAVAILABLE で失敗する。
+        RecordingTargetFactory recording_targets{};
     };
 
     VideoProcessSupervisor(Ports ports, Listener listener);
@@ -97,6 +110,13 @@ public:
     void restart() override;
     void update_state(const video::VideoProgramState& state) override;
     void set_preview_enabled(bool enabled) override;
+    /// 動いていればすぐに、起動中なら接続したときに録画を求める。起動し直しをまたいで覚えておき、
+    /// 自動の再起動の上限を超えて FAILED になったら捨てる。
+    [[nodiscard]] common::Result<session::VideoRecordingTarget,
+                                 control_protocol::VideoRecorderResult>
+    start_recording(const std::string& media_folder) override;
+    void stop_recording() override;
+    void recover_recording(const std::string& path) override;
 
     /// pa-video からのメッセージを受け取る。パイプの受信スレッドから、コントロールスレッドへ
     /// 移してから呼ぶ。不正なメッセージは捨てて記録する。
@@ -142,6 +162,10 @@ private:
     // pa-video へ送る、最新の番組の状態。まだ伝えられていなければ std::nullopt。
     std::optional<video::VideoProgramState> program_state_;
     bool preview_enabled_ = false;
+    // 接続を待っている録画の開始の求め（ファイルのパス）。
+    std::optional<std::string> pending_recording_start_;
+    // 接続を待っている復旧の求め（ファイルのパス）。
+    std::vector<std::string> pending_recoveries_;
     std::optional<std::string> latest_preview_;
 };
 

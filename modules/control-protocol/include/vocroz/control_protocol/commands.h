@@ -346,6 +346,16 @@ struct RestartVideoProcess {
     friend bool operator==(const RestartVideoProcess&, const RestartVideoProcess&) = default;
 };
 
+/// 番組の映像の録画を開始か停止する（親機）。対象は "video_recorder"。今と同じ状態を求めたら何も
+/// せず、今の revision を返す。開始はメディアフォルダの下にテイクのフォルダを作り、映像のプロセスに
+/// 録画を求める（止まっていれば起動する）。フォルダを作れなければ、コマンドを受け付けたうえで
+/// STOPPED のまま VideoRecorder::last_result で知らせる。録画中の失敗も同じく last_result と
+/// 通知（notice）で知らせる（docs/adr/0046-video-architecture.md）。
+struct SetVideoRecording {
+    bool recording = false;
+    friend bool operator==(const SetVideoRecording&, const SetVideoRecording&) = default;
+};
+
 /// 更新を今すぐ確認する。対象は "update"。親機モードと子機モードの両方で使える。
 /// remote-pa が受け取り、pa-engine と子機ロジックには渡さない。確認中か適用中なら INVALID_STATE
 /// で拒否する。結果は UpdateUpdated
@@ -373,7 +383,7 @@ using DiscreteCommandBody =
                  SetRecording, LoadMedia, SetMediaTransport, SeekMedia, SetMediaTarget,
                  RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
                  RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
-                 SetVideoCanvas, SetVideoPreview, RestartVideoProcess, CheckUpdate, ApplyUpdate>;
+                 SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording, CheckUpdate, ApplyUpdate>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

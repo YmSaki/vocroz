@@ -28,6 +28,7 @@
 #include "state/output_device_state_machine.h"
 #include "state/session_state_machine.h"
 #include "video_desk.h"
+#include "video_recorder_desk.h"
 #include "wire/peer_messages.h"
 
 namespace vocroz::session {
@@ -248,6 +249,8 @@ struct HostContext {
     MediaDesk media;
     /// 映像の番組（docs/adr/0046-video-architecture.md）。
     VideoDesk video;
+    /// 番組の映像の録画。
+    VideoRecorderDesk video_recorder;
 };
 
 }  // namespace vocroz::session

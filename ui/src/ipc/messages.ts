@@ -128,6 +128,24 @@ export type RecorderResult = "OK" | "DISK_FULL" | "IO_ERROR" | "FOLDER_UNAVAILAB
  */
 export type VideoProcessState = "STOPPED" | "STARTING" | "RUNNING" | "FAILED";
 
+/** 番組の映像の録画の状態（docs/adr/0046-video-architecture.md）。起動時は STOPPED。 */
+export type VideoRecorderState = "STOPPED" | "RECORDING";
+
+/**
+ * 番組の映像の録画の開始か、録画の結果。OK 以外はどれも録画だけを止めた理由で、音声は止めない。
+ * 失敗したときは notice（code は video_recording_*）も届く。
+ */
+export type VideoRecorderResult =
+  | "OK"
+  | "DISK_FULL"
+  | "WRITE_FAILED"
+  | "WRITE_STALLED"
+  | "ENCODER_UNAVAILABLE"
+  | "ENCODE_FAILED"
+  | "DEVICE_LOST"
+  | "FOLDER_UNAVAILABLE"
+  | "PROCESS_FAILED";
+
 /** メディアプレイヤーの再生の状態。起動時とファイルを読み込んだ直後は STOPPED。 */
 export type MediaTransport = "STOPPED" | "PLAYING" | "PAUSED";
 
@@ -594,6 +612,20 @@ export interface VideoScene {
 }
 
 /**
+ * 番組の映像の録画。entity_id は "video_recorder"。revision は録画の開始と停止で進む。
+ * 録画のファイルは録音と同じメディアフォルダのテイクのフォルダに 01-Program.mp4 で作る。
+ */
+export interface VideoRecorder {
+  entity_id: string;
+  revision: number;
+  state: VideoRecorderState;
+  /** 録画中か直前の録画のテイク（メディアフォルダの中のフォルダ名）。まだなければ null。 */
+  take: string | null;
+  /** 直前の開始か録画の結果。まだなければ null。 */
+  last_result: VideoRecorderResult | null;
+}
+
+/**
  * 映像の全体の状態。entity_id は "video"。
  * ソースとシーンはスナップショットに含めず、接続時に video_source_updated と video_scene_updated で 1 つずつ届く。
  */
@@ -726,6 +758,11 @@ export type DiscreteCommandBody =
    * 起動し直す。revision は進まず、ack は今の revision を返す。
    */
   | { type: "restart_video_process" }
+  /**
+   * entity_id は "video_recorder"。番組の映像の録画を開始か停止する。録画中はキャンバスを変えられない
+   * （set_video_canvas は INVALID_STATE）。開始に失敗しても受け付け、STOPPED のまま last_result で示す。
+   */
+  | { type: "set_video_recording"; recording: boolean }
   | { type: "check_update" }
   | { type: "apply_update" };
 
@@ -919,5 +956,6 @@ export type EngineToUiMessage =
   | NoticeMessage
   | InviteReceivedMessage
   | VideoProcessUpdatedMessage
+  | { type: "video_recorder_updated"; recorder: VideoRecorder }
   | VideoPreviewMessage
   | EngineLostMessage;

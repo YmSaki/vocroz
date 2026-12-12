@@ -54,6 +54,9 @@ void HostCommandHandler::handle_ui_message(const cp::UiToEngineMessage& message)
                 // プラグインの状態と一覧はスナップショットに入りきらないので、続けて送る。
                 ctx_.publish_plugins();
                 ctx_.publish_plugin_catalog();
+                // 映像の録画の状態は、映像の番組の前に送る（映像のプロセスの状態を最後に送る順を
+                // 変えない）。
+                ctx_.video_recorder.publish();
                 // 映像のソースとシーンも 1 つずつのイベントにしないと入りきらないので、続けて送る。
                 ctx_.video.publish_all();
             } else if constexpr (std::is_same_v<M, cp::DiscreteCommand>) {
@@ -113,6 +116,9 @@ std::optional<cp::Revision> HostCommandHandler::revision_of(const std::string& e
     }
     if (const auto* level = ctx_.routing.find_level(entity_id)) {
         return level->revision;
+    }
+    if (entity_id == kVideoRecorderEntityId) {
+        return ctx_.video_recorder.info().revision;
     }
     return ctx_.video.revision_of(entity_id);
 }
@@ -204,6 +210,12 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                 return id == kMediaPlayerEntityId ? ctx_.media.refresh_library() : invalid_state();
             } else if constexpr (kIsVideoCommand<B>) {
                 return apply_video(id, body);
+            } else if constexpr (std::is_same_v<B, cp::SetVideoRecording>) {
+                // 録画は保存する状態ではないので、saved() を通さない。
+                return id == kVideoRecorderEntityId
+                           ? ctx_.video_recorder.set_recording(body.recording,
+                                                               ctx_.media.recorder().config.folder)
+                           : invalid_state();
             } else {
                 static_assert(
                     std::is_same_v<B, cp::Join> || std::is_same_v<B, cp::Leave> ||
@@ -735,7 +747,11 @@ HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::str
 
 HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
                                                                   const cp::SetVideoCanvas& body) {
-    return id == kVideoEntityId ? saved(ctx_.video.set_canvas(body.canvas)) : invalid_state();
+    // 録画中はキャンバスを変えない。エンコーダーは録画を始めたときの大きさでしかエンコードできない。
+    if (id != kVideoEntityId || ctx_.video_recorder.recording()) {
+        return invalid_state();
+    }
+    return saved(ctx_.video.set_canvas(body.canvas));
 }
 
 // プレビューの購読は保存する状態ではないので、saved() を通さない。

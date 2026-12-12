@@ -5,6 +5,8 @@
 #pragma once
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/session/ports/video_process_control.h"
@@ -35,6 +37,34 @@ public:
         preview_enabled = enabled;
     }
 
+    [[nodiscard]] common::Result<VideoRecordingTarget, control_protocol::VideoRecorderResult>
+    start_recording(const std::string& media_folder) override {
+        recording_folders.push_back(media_folder);
+        if (recording_error) {
+            return common::make_unexpected(*recording_error);
+        }
+        ++take_number_;
+        const std::string take = "20261212-10150" + std::to_string(take_number_);
+        return VideoRecordingTarget{take, media_folder + "/" + take + "/01-Program.mp4"};
+    }
+
+    void stop_recording() override {
+        ++recording_stops;
+    }
+
+    void recover_recording(const std::string& path) override {
+        recoveries.push_back(path);
+    }
+
+    /// start_recording() に渡されたメディアフォルダ（順に）。
+    std::vector<std::string> recording_folders;
+    /// start_recording() が返す失敗。std::nullopt なら成功する。
+    std::optional<control_protocol::VideoRecorderResult> recording_error;
+    /// stop_recording() を呼んだ回数。
+    int recording_stops = 0;
+    /// recover_recording() に渡されたパス（順に）。
+    std::vector<std::string> recoveries;
+
     /// 最後に伝えられた番組の状態。
     std::optional<video::VideoProgramState> last_state;
     /// update_state() を呼んだ回数。
@@ -61,6 +91,7 @@ private:
     control_protocol::VideoProcessState state_ = control_protocol::VideoProcessState::kStopped;
     int starts_ = 0;
     int restarts_ = 0;
+    int take_number_ = 0;
 };
 
 }  // namespace vocroz::session

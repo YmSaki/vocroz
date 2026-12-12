@@ -265,6 +265,13 @@ struct VideoProcessUpdated {
     friend bool operator==(const VideoProcessUpdated&, const VideoProcessUpdated&) = default;
 };
 
+/// 番組の映像の録画の状態が変わった（video_recorder_updated）。UI
+/// の接続時は映像の全体に続けて送る。
+struct VideoRecorderUpdated {
+    VideoRecorder recorder;
+    friend bool operator==(const VideoRecorderUpdated&, const VideoRecorderUpdated&) = default;
+};
+
 /// 番組の映像のプレビューの縮小画像（video_preview）。SetVideoPreview で購読している間、最大 10 fps
 /// で送る。観測値なので revision を持たず、エンジンは最新の 1 枚だけを持って送る。ほかの窓にも
 /// 届くが、Production Editor の窓以外は無視する（docs/adr/0046-video-architecture.md）。
@@ -291,6 +298,7 @@ using EngineToUiMessage =
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, UpdateUpdated, Ack,
                  Reject, GainAck, Meters, LinkStats, Notice, InviteReceived, VideoUpdated,
                  VideoSourceUpdated, VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved,
-                 VideoLayerGeometryAck, VideoProcessUpdated, VideoPreview, EngineLost>;
+                 VideoLayerGeometryAck, VideoProcessUpdated, VideoRecorderUpdated, VideoPreview,
+                 EngineLost>;
 
 }  // namespace vocroz::control_protocol
