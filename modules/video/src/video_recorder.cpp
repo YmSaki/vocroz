@@ -47,6 +47,23 @@ RecordingFailure failure_of(VideoIoError error) noexcept {
     return RecordingFailure::kEncodeFailed;
 }
 
+StreamFailure stream_failure_of(VideoIoError error) noexcept {
+    switch (error) {
+        case VideoIoError::kUnsupported:
+            return StreamFailure::kEncoderUnavailable;
+        case VideoIoError::kDeviceLost:
+            return StreamFailure::kDeviceLost;
+        case VideoIoError::kBufferFull:
+        case VideoIoError::kWriteFailed:
+        case VideoIoError::kDiskFull:
+        case VideoIoError::kConnectionFailed:
+        case VideoIoError::kEncodeFailed:
+        case VideoIoError::kSourceUnavailable:
+            return StreamFailure::kEncodeFailed;
+    }
+    return StreamFailure::kEncodeFailed;
+}
+
 }  // namespace
 
 std::uint32_t recording_video_bitrate(const VideoCanvas& canvas) noexcept {
@@ -58,38 +75,37 @@ std::uint32_t recording_video_bitrate(const VideoCanvas& canvas) noexcept {
     return high_rate ? kBitrate720p60 : kBitrate720p30;
 }
 
-/// 録画 1 回分の、エンコードスレッドの状態。
-struct VideoRecorder::Session {
-    Session(std::uint64_t id_, std::string path_, std::unique_ptr<VideoEncoder> video_,
-            std::unique_ptr<AudioEncoder> audio_, const RecordingMuxerSettings& settings,
-            std::int64_t started_qpc_)
-        : id(id_),
-          path(std::move(path_)),
-          video(std::move(video_)),
-          audio(std::move(audio_)),
-          muxer(settings),
-          started_qpc(started_qpc_) {}
-
+/// 録画と外部出力で共有するエンコーダーの、エンコードスレッドの状態。
+struct VideoRecorder::Encoders {
     struct HeldBlock {
         std::uint64_t first_sample = 0;
         std::vector<float> left;
         std::vector<float> right;
     };
 
-    std::uint64_t id;
-    std::string path;
+    VideoCanvas canvas;
     std::unique_ptr<VideoEncoder> video;
     std::unique_ptr<AudioEncoder> audio;
-    RecordingMuxer muxer;
-    std::int64_t started_qpc;
-    /// 録画の始まり（最初のフレームのタイムスタンプ）。音声はこの位置から渡す。
+    /// 最初のフレームのタイムスタンプ。音声はこの位置から渡す。
     std::optional<std::int64_t> start_position;
     /// 次にエンコーダーに渡す音声のサンプル位置。
     std::uint64_t next_audio = 0;
     /// 次に IDR を求めるタイムスタンプ。
     std::int64_t next_idr = 0;
-    /// 録画の始まりが決まる前に読んだ音声のブロック。
+    /// 最初のフレームの位置が決まる前に読んだ音声のブロック。
     std::deque<HeldBlock> held;
+};
+
+/// 録画 1 回分の、エンコードスレッドの状態。
+struct VideoRecorder::Session {
+    Session(std::uint64_t id_, std::string path_, const RecordingMuxerSettings& settings,
+            std::int64_t started_qpc_)
+        : id(id_), path(std::move(path_)), muxer(settings), started_qpc(started_qpc_) {}
+
+    std::uint64_t id;
+    std::string path;
+    RecordingMuxer muxer;
+    std::int64_t started_qpc;
 };
 
 VideoRecorder::VideoRecorder(Ports ports, std::int64_t qpc_frequency)
@@ -135,27 +151,28 @@ std::vector<RecorderReport> VideoRecorder::take_reports() {
 
 void VideoRecorder::encode_step(std::int64_t now_qpc) {
     take_commands(now_qpc);
+    update_stream();
     if (const auto anchor = ports_.feed.read_anchor()) {
         mapper_.add(
             ClockPoint{anchor->counter, static_cast<std::int64_t>(anchor->sample_position)});
     }
     if (session_ && failed_session_.load(std::memory_order_acquire) == session_->id) {
-        // 書き出しスレッドが書けずに閉じた（知らせも済んでいる）。エンコードをやめる。
-        ports_.frames.close();
+        // 書き出しスレッドが書けずに閉じた（知らせも済んでいる）。録画だけをやめる。
         session_.reset();
     }
-    if (session_ && !session_->start_position &&
+    if (session_ && !session_->muxer.start_position() &&
         now_qpc - session_->started_qpc > kStartTimeoutSeconds * qpc_frequency_) {
         fail(RecordingFailure::kEncodeFailed);
     }
-    // 録画の始まり（最初のフレームの位置）を先に決めてから、音声を読む。
-    if (session_) {
+    // 最初のフレームの位置を先に決めてから、音声を読む。
+    if (encoders_) {
         encode_frames();
     }
     read_feed();
     if (session_ && FrameDropPolicy::recording_stalled(backlog_.load(std::memory_order_acquire))) {
         fail(RecordingFailure::kWriteStalled);
     }
+    release_idle_encoders();
 }
 
 void VideoRecorder::take_commands(std::int64_t now_qpc) {
@@ -182,29 +199,116 @@ void VideoRecorder::take_commands(std::int64_t now_qpc) {
 
 void VideoRecorder::begin(const std::string& path, const VideoCanvas& canvas,
                           std::int64_t now_qpc) {
-    const auto bitrate = recording_video_bitrate(canvas);
-    auto video = ports_.encoders.create_video_encoder(canvas, bitrate);
-    if (!video) {
-        report(VideoRecordingReport{path, RecordingEvent::kFailed, failure_of(video.error())});
+    if (encoders_ && encoders_->canvas != canvas) {
+        // 外部出力が別の大きさでエンコードしている（キャンバスを変えた直後）。エンコーダーは
+        // 作ったときの大きさでしかエンコードできない。
+        report(
+            VideoRecordingReport{path, RecordingEvent::kFailed, RecordingFailure::kEncodeFailed});
         return;
+    }
+    if (encoders_) {
+        // 動いているエンコーダーの次のフレームを IDR にし、録画をそこから始める。
+        encoders_->video->request_idr();
+    } else if (const auto opened = open_encoders(canvas); !opened) {
+        report(VideoRecordingReport{path, RecordingEvent::kFailed, failure_of(opened.error())});
+        return;
+    }
+    const RecordingMuxerSettings settings{canvas_size(canvas), canvas.fps,
+                                          recording_video_bitrate(canvas), kRecordingAudioBitrate,
+                                          encoders_->audio->priming_samples()};
+    session_ = std::make_unique<Session>(next_session_++, path, settings, now_qpc);
+    post(OpenJob{session_->id, path});
+}
+
+common::Result<void, VideoIoError> VideoRecorder::open_encoders(const VideoCanvas& canvas) {
+    auto video = ports_.encoders.create_video_encoder(canvas, recording_video_bitrate(canvas));
+    if (!video) {
+        return common::make_unexpected(video.error());
     }
     auto audio = ports_.encoders.create_audio_encoder(kRecordingAudioBitrate);
     if (!audio) {
-        report(VideoRecordingReport{path, RecordingEvent::kFailed, failure_of(audio.error())});
+        return common::make_unexpected(audio.error());
+    }
+    encoders_ = std::make_unique<Encoders>();
+    encoders_->canvas = canvas;
+    encoders_->video = std::move(video).value();
+    encoders_->audio = std::move(audio).value();
+    // 最初のフレームを IDR にする。
+    encoders_->video->request_idr();
+    ports_.frames.open();
+    return {};
+}
+
+void VideoRecorder::update_stream() {
+    const auto wanted =
+        ports_.streamer != nullptr ? ports_.streamer->media_request() : std::nullopt;
+    streaming_ = false;
+    if (!wanted) {
         return;
     }
-    const RecordingMuxerSettings settings{canvas_size(canvas), canvas.fps, bitrate,
-                                          kRecordingAudioBitrate, audio.value()->priming_samples()};
-    session_ = std::make_unique<Session>(next_session_++, path, std::move(video).value(),
-                                         std::move(audio).value(), settings, now_qpc);
-    // 最初のフレームを IDR にし、そこからファイルを始める。
-    session_->video->request_idr();
-    post(OpenJob{session_->id, path});
-    ports_.frames.open();
+    if (encoders_ && encoders_->canvas != *wanted) {
+        // 録画が別の大きさでエンコードしている。外部出力の大きさでは送れない。
+        ports_.streamer->fail_media(StreamFailure::kEncodeFailed);
+        return;
+    }
+    if (!encoders_) {
+        if (const auto opened = open_encoders(*wanted); !opened) {
+            ports_.streamer->fail_media(stream_failure_of(opened.error()));
+            return;
+        }
+    }
+    if (ports_.streamer->take_idr_request()) {
+        encoders_->video->request_idr();
+    }
+    streaming_ = true;
+}
+
+void VideoRecorder::release_idle_encoders() {
+    if (encoders_ && !session_ && !streaming_) {
+        // 録画も外部出力もしていない間は、合成したフレームを溜めず、エンコーダーも持たない。
+        ports_.frames.close();
+        encoders_.reset();
+    }
+}
+
+void VideoRecorder::fail_encoders(VideoIoError error) {
+    fail(error == VideoIoError::kDeviceLost ? RecordingFailure::kDeviceLost
+                                            : RecordingFailure::kEncodeFailed);
+    if (streaming_) {
+        ports_.streamer->fail_media(error == VideoIoError::kDeviceLost
+                                        ? StreamFailure::kDeviceLost
+                                        : StreamFailure::kEncodeFailed);
+        streaming_ = false;
+    }
+    ports_.frames.close();
+    encoders_.reset();
+}
+
+void VideoRecorder::deliver_video(const EncodedVideoFrame& frame) {
+    if (session_) {
+        auto chunk = session_->muxer.add_video(frame);
+        if (!chunk) {
+            fail(RecordingFailure::kEncodeFailed);
+        } else {
+            push_chunk(chunk.value());
+        }
+    }
+    if (streaming_) {
+        ports_.streamer->push_video(frame);
+    }
+}
+
+void VideoRecorder::deliver_audio(const EncodedAudioFrame& frame) {
+    if (session_) {
+        session_->muxer.add_audio(frame);
+    }
+    if (streaming_) {
+        ports_.streamer->push_audio(frame);
+    }
 }
 
 void VideoRecorder::encode_frames() {
-    while (session_) {
+    while (encoders_) {
         auto composed = ports_.frames.pop();
         if (!composed) {
             return;
@@ -215,39 +319,34 @@ void VideoRecorder::encode_frames() {
             ++stats_.unmapped_frames;
             continue;
         }
-        Session& s = *session_;
-        if (!s.start_position) {
-            s.start_position = *timestamp;
-            s.next_audio = static_cast<std::uint64_t>(*timestamp);
-            s.next_idr = *timestamp + kVideoTimescale;
-        } else if (*timestamp >= s.next_idr) {
-            // 1 秒ごとに IDR を求め、フラグメントを 1 秒にする。
-            s.video->request_idr();
-            s.next_idr = *timestamp + kVideoTimescale;
+        Encoders& e = *encoders_;
+        if (!e.start_position) {
+            e.start_position = *timestamp;
+            e.next_audio = static_cast<std::uint64_t>(*timestamp);
+            e.next_idr = *timestamp + kVideoTimescale;
+        } else if (*timestamp >= e.next_idr) {
+            // 1 秒ごとに IDR を求め、録画のフラグメントを 1 秒にし、外部出力の受信側が途中から
+            // 受けても 1 秒以内に復号を始められるようにする。
+            e.video->request_idr();
+            e.next_idr = *timestamp + kVideoTimescale;
         }
-        auto encoded = s.video->encode(composed->frame, *timestamp);
+        auto encoded = e.video->encode(composed->frame, *timestamp);
         if (!encoded) {
-            fail(encoded.error() == VideoIoError::kDeviceLost ? RecordingFailure::kDeviceLost
-                                                              : RecordingFailure::kEncodeFailed);
+            fail_encoders(encoded.error());
             return;
         }
         for (const auto& frame : encoded.value()) {
-            auto chunk = s.muxer.add_video(frame);
-            if (!chunk) {
-                fail(RecordingFailure::kEncodeFailed);
-                return;
-            }
-            push_chunk(chunk.value());
+            deliver_video(frame);
         }
     }
 }
 
 void VideoRecorder::read_feed() {
-    if (session_ && session_->start_position) {
+    if (encoders_ && encoders_->start_position) {
         // 始まりが決まる前に取っておいたブロックを先に渡す。
-        while (session_ && !session_->held.empty()) {
-            const auto block = std::move(session_->held.front());
-            session_->held.pop_front();
+        while (encoders_ && !encoders_->held.empty()) {
+            const auto block = std::move(encoders_->held.front());
+            encoders_->held.pop_front();
             record_block(block.first_sample, block.left, block.right);
         }
     }
@@ -259,12 +358,12 @@ void VideoRecorder::read_feed() {
         next_feed_sample_ = block->first_sample + block->frames;
         const std::span<const float> left(left_.data(), block->frames);
         const std::span<const float> right(right_.data(), block->frames);
-        if (!session_) {
+        if (!encoders_) {
             continue;
         }
-        if (!session_->start_position) {
-            auto& held = session_->held;
-            held.push_back(Session::HeldBlock{
+        if (!encoders_->start_position) {
+            auto& held = encoders_->held;
+            held.push_back(Encoders::HeldBlock{
                 block->first_sample, {left.begin(), left.end()}, {right.begin(), right.end()}});
             if (held.size() > kHeldAudioBlocks) {
                 held.pop_front();
@@ -277,17 +376,17 @@ void VideoRecorder::read_feed() {
 
 void VideoRecorder::record_block(std::uint64_t first_sample, std::span<const float> left,
                                  std::span<const float> right) {
-    Session& s = *session_;
-    const auto plan = plan_recording_audio(s.next_audio, first_sample, left.size());
+    Encoders& e = *encoders_;
+    const auto plan = plan_recording_audio(e.next_audio, first_sample, left.size());
     if (plan.broken) {
-        fail(RecordingFailure::kEncodeFailed);
+        fail_encoders(VideoIoError::kEncodeFailed);
         return;
     }
     if (plan.silence_frames > 0) {
         stats_.silence_frames += plan.silence_frames;
         encode_silence(plan.silence_frames);
     }
-    if (!session_ || plan.take_frames == 0) {
+    if (!encoders_ || plan.take_frames == 0) {
         return;
     }
     const std::size_t count = plan.take_frames;
@@ -301,26 +400,26 @@ void VideoRecorder::record_block(std::uint64_t first_sample, std::span<const flo
 
 void VideoRecorder::encode_silence(std::uint64_t frames) {
     // 無音は作業領域を 0 にして、ブロックの大きさずつ渡す（大きな区間でも確保を増やさない）。
-    while (frames > 0 && session_) {
+    while (frames > 0 && encoders_) {
         const auto count =
             static_cast<std::size_t>(std::min<std::uint64_t>(frames, kAudioFeedFramesPerSlot));
         std::fill_n(interleaved_.begin(), count * kAudioFeedChannels, 0.0F);
         encode_audio(std::span<const float>(interleaved_.data(), count * kAudioFeedChannels),
-                     session_->next_audio);
+                     encoders_->next_audio);
         frames -= count;
     }
 }
 
 void VideoRecorder::encode_audio(std::span<const float> interleaved, std::uint64_t position) {
-    Session& s = *session_;
-    auto encoded = s.audio->encode(interleaved, static_cast<std::int64_t>(position));
+    Encoders& e = *encoders_;
+    auto encoded = e.audio->encode(interleaved, static_cast<std::int64_t>(position));
     if (!encoded) {
-        fail(RecordingFailure::kEncodeFailed);
+        fail_encoders(VideoIoError::kEncodeFailed);
         return;
     }
-    s.next_audio = position + interleaved.size() / kAudioFeedChannels;
+    e.next_audio = position + interleaved.size() / kAudioFeedChannels;
     for (const auto& frame : encoded.value()) {
-        s.muxer.add_audio(frame);
+        deliver_audio(frame);
     }
 }
 
@@ -333,7 +432,6 @@ void VideoRecorder::push_chunk(const std::optional<RecordingChunk>& chunk) {
 }
 
 void VideoRecorder::finish() {
-    ports_.frames.close();
     push_chunk(session_->muxer.finish());
     post(CloseJob{session_->id});
     session_.reset();
@@ -343,7 +441,6 @@ void VideoRecorder::fail(RecordingFailure failure) {
     if (!session_) {
         return;
     }
-    ports_.frames.close();
     post(AbortJob{session_->id, failure});
     session_.reset();
 }

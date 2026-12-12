@@ -12,12 +12,17 @@
 //                                                            pa-video → pa-engine
 //   {"type":"recovered","path":"C:\\...\\01-Program.mp4","outcome":"truncated"}
 //                                                            pa-video → pa-engine
+//   {"type":"stream","event":"failed","reason":"rejected"}   pa-video → pa-engine
 //   {"type":"shutdown"}                                      pa-engine → pa-video
 //   {"type":"start_recording","path":"C:\\...\\01-Program.mp4"}  pa-engine → pa-video
 //   {"type":"stop_recording"}                                pa-engine → pa-video
 //   {"type":"recover_recording","path":"C:\\...\\01-Program.mp4"}
 //                                                            pa-engine → pa-video
 //   {"type":"set_preview","enabled":true}                    pa-engine → pa-video
+//   {"type":"start_stream","host":"192.0.2.10","port":9000,"latency_ms":120,
+//    "key_length":"aes128","stream_id":"","passphrase":"..."}  pa-engine → pa-video
+//   {"type":"test_stream", ...start_stream と同じ欄}          pa-engine → pa-video
+//   {"type":"stop_stream"}                                   pa-engine → pa-video
 //   {"type":"state",                                         pa-engine → pa-video
 //    "canvas":{"width":1920,"height":1080,"fps":30},
 //    "sources":[{"id":"src-a","kind":"window","path":"","window_executable":"obs64.exe",
@@ -72,6 +77,16 @@ constexpr std::string_view kTypeRecovered = "recovered";
 constexpr std::string_view kTypeStartRecording = "start_recording";
 constexpr std::string_view kTypeStopRecording = "stop_recording";
 constexpr std::string_view kTypeRecoverRecording = "recover_recording";
+constexpr std::string_view kTypeStream = "stream";
+constexpr std::string_view kTypeStartStream = "start_stream";
+constexpr std::string_view kTypeStopStream = "stop_stream";
+constexpr std::string_view kTypeTestStream = "test_stream";
+constexpr std::string_view kFieldHost = "host";
+constexpr std::string_view kFieldPort = "port";
+constexpr std::string_view kFieldLatencyMs = "latency_ms";
+constexpr std::string_view kFieldKeyLength = "key_length";
+constexpr std::string_view kFieldStreamId = "stream_id";
+constexpr std::string_view kFieldPassphrase = "passphrase";
 constexpr std::string_view kFieldReason = "reason";
 constexpr std::string_view kFieldOutcome = "outcome";
 constexpr std::string_view kFieldType = "type";
@@ -120,6 +135,17 @@ constexpr std::string_view kFailureWriteStalled = "write_stalled";
 constexpr std::string_view kFailureEncoderUnavailable = "encoder_unavailable";
 constexpr std::string_view kFailureEncodeFailed = "encode_failed";
 constexpr std::string_view kFailureDeviceLost = "device_lost";
+constexpr std::string_view kKeyAes128 = "aes128";
+constexpr std::string_view kKeyAes256 = "aes256";
+constexpr std::string_view kStreamStarted = "started";
+constexpr std::string_view kStreamStopped = "stopped";
+constexpr std::string_view kStreamFailed = "failed";
+constexpr std::string_view kStreamTestSucceeded = "test_succeeded";
+constexpr std::string_view kStreamTestFailed = "test_failed";
+constexpr std::string_view kStreamResolveFailed = "resolve_failed";
+constexpr std::string_view kStreamConnectFailed = "connect_failed";
+constexpr std::string_view kStreamRejected = "rejected";
+constexpr std::string_view kStreamConnectionLost = "connection_lost";
 constexpr std::string_view kOutcomeComplete = "complete";
 constexpr std::string_view kOutcomeTruncated = "truncated";
 constexpr std::string_view kOutcomeUnreadable = "unreadable";
@@ -363,6 +389,143 @@ Decoded<VideoRecordingReport> read_recording_report(const Json& o) {
         return make_unexpected(LinkDecodeError::kInvalidField);
     }
     return report;
+}
+
+// --- 外部出力 ---
+
+std::string_view key_length_name(StreamKeyLength length) noexcept {
+    switch (length) {
+        case StreamKeyLength::kAes128:
+            return kKeyAes128;
+        case StreamKeyLength::kAes256:
+            return kKeyAes256;
+    }
+    return kKeyAes128;
+}
+
+std::optional<StreamKeyLength> parse_key_length(std::string_view name) noexcept {
+    for (const auto length : {StreamKeyLength::kAes128, StreamKeyLength::kAes256}) {
+        if (name == key_length_name(length)) {
+            return length;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string_view stream_event_name(StreamEvent event) noexcept {
+    switch (event) {
+        case StreamEvent::kStarted:
+            return kStreamStarted;
+        case StreamEvent::kStopped:
+            return kStreamStopped;
+        case StreamEvent::kFailed:
+            return kStreamFailed;
+        case StreamEvent::kTestSucceeded:
+            return kStreamTestSucceeded;
+        case StreamEvent::kTestFailed:
+            return kStreamTestFailed;
+    }
+    return kStreamFailed;
+}
+
+std::optional<StreamEvent> parse_stream_event(std::string_view name) noexcept {
+    for (const auto event : {StreamEvent::kStarted, StreamEvent::kStopped, StreamEvent::kFailed,
+                             StreamEvent::kTestSucceeded, StreamEvent::kTestFailed}) {
+        if (name == stream_event_name(event)) {
+            return event;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string_view stream_failure_name(StreamFailure failure) noexcept {
+    switch (failure) {
+        case StreamFailure::kResolveFailed:
+            return kStreamResolveFailed;
+        case StreamFailure::kConnectFailed:
+            return kStreamConnectFailed;
+        case StreamFailure::kRejected:
+            return kStreamRejected;
+        case StreamFailure::kConnectionLost:
+            return kStreamConnectionLost;
+        case StreamFailure::kEncoderUnavailable:
+            return kFailureEncoderUnavailable;
+        case StreamFailure::kEncodeFailed:
+            return kFailureEncodeFailed;
+        case StreamFailure::kDeviceLost:
+            return kFailureDeviceLost;
+    }
+    return kFailureEncodeFailed;
+}
+
+std::optional<StreamFailure> parse_stream_failure(std::string_view name) noexcept {
+    for (const auto failure :
+         {StreamFailure::kResolveFailed, StreamFailure::kConnectFailed, StreamFailure::kRejected,
+          StreamFailure::kConnectionLost, StreamFailure::kEncoderUnavailable,
+          StreamFailure::kEncodeFailed, StreamFailure::kDeviceLost}) {
+        if (name == stream_failure_name(failure)) {
+            return failure;
+        }
+    }
+    return std::nullopt;
+}
+
+bool needs_failure(StreamEvent event) noexcept {
+    return event == StreamEvent::kFailed || event == StreamEvent::kTestFailed;
+}
+
+void write_stream_target(Json& out, const StreamTarget& target) {
+    out[kFieldHost] = target.host;
+    out[kFieldPort] = target.port;
+    out[kFieldLatencyMs] = target.latency_ms;
+    out[kFieldKeyLength] = key_length_name(target.key_length);
+    out[kFieldStreamId] = target.stream_id;
+    out[kFieldPassphrase] = target.passphrase;
+}
+
+// 外部出力の宛先を読む。値の規則は is_valid_stream_target() で確かめる。
+std::optional<StreamTarget> read_stream_target(const Json& o) {
+    if (!has_exactly(o, {kFieldHost, kFieldPort, kFieldLatencyMs, kFieldKeyLength, kFieldStreamId,
+                         kFieldPassphrase})) {
+        return std::nullopt;
+    }
+    auto host = read_string(o, kFieldHost);
+    const auto port = read_unsigned<std::uint16_t>(o, kFieldPort);
+    const auto latency = read_unsigned<std::uint32_t>(o, kFieldLatencyMs);
+    const auto key_text = read_string(o, kFieldKeyLength);
+    const auto key_length = key_text ? parse_key_length(*key_text) : std::nullopt;
+    auto stream_id = read_string(o, kFieldStreamId);
+    auto passphrase = read_string(o, kFieldPassphrase);
+    if (!host || !port || !latency || !key_length || !stream_id || !passphrase) {
+        return std::nullopt;
+    }
+    StreamTarget target{std::move(*host), port.value(),          latency.value(),
+                        *key_length,      std::move(*stream_id), std::move(*passphrase)};
+    if (!is_valid_stream_target(target)) {
+        return std::nullopt;
+    }
+    return target;
+}
+
+// 外部出力の状態の知らせを読む。理由は失敗のときだけ持つ。
+Decoded<VideoStreamReport> read_stream_report(const Json& o) {
+    const auto event_text = read_string(o, kFieldEvent);
+    const auto event = event_text ? parse_stream_event(*event_text) : std::nullopt;
+    if (!event) {
+        return make_unexpected(LinkDecodeError::kInvalidField);
+    }
+    if (!needs_failure(*event)) {
+        if (!has_exactly(o, {kFieldEvent})) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        return VideoStreamReport{*event, std::nullopt};
+    }
+    const auto reason_text = read_string(o, kFieldReason);
+    const auto failure = reason_text ? parse_stream_failure(*reason_text) : std::nullopt;
+    if (!has_exactly(o, {kFieldEvent, kFieldReason}) || !failure) {
+        return make_unexpected(LinkDecodeError::kInvalidField);
+    }
+    return VideoStreamReport{*event, *failure};
 }
 
 // --- 番組の状態 ---
@@ -621,6 +784,13 @@ std::string encode_video_to_engine(const VideoToEngineMessage& message) {
                     out[kFieldReason] =
                         failure_name(m.failure.value_or(RecordingFailure::kEncodeFailed));
                 }
+            } else if constexpr (std::is_same_v<T, VideoStreamReport>) {
+                out[kFieldType] = kTypeStream;
+                out[kFieldEvent] = stream_event_name(m.event);
+                if (needs_failure(m.event)) {
+                    out[kFieldReason] =
+                        stream_failure_name(m.failure.value_or(StreamFailure::kConnectFailed));
+                }
             } else {
                 static_assert(std::is_same_v<T, VideoRecoveryReport>);
                 out[kFieldType] = kTypeRecovered;
@@ -696,6 +866,13 @@ common::Result<VideoToEngineMessage, LinkDecodeError> decode_video_to_engine(
         }
         return VideoToEngineMessage{VideoRecoveryReport{std::move(*path), *outcome}};
     }
+    if (type.value() == kTypeStream) {
+        auto report = read_stream_report(o);
+        if (!report) {
+            return make_unexpected(report.error());
+        }
+        return VideoToEngineMessage{report.value()};
+    }
     return make_unexpected(LinkDecodeError::kUnknownType);
 }
 
@@ -717,6 +894,14 @@ std::string encode_engine_to_video(const EngineToVideoMessage& message) {
             } else if constexpr (std::is_same_v<T, VideoRecoveryRequest>) {
                 out[kFieldType] = kTypeRecoverRecording;
                 out[kFieldPath] = m.path;
+            } else if constexpr (std::is_same_v<T, VideoStreamStart>) {
+                out[kFieldType] = kTypeStartStream;
+                write_stream_target(out, m.target);
+            } else if constexpr (std::is_same_v<T, VideoStreamTest>) {
+                out[kFieldType] = kTypeTestStream;
+                write_stream_target(out, m.target);
+            } else if constexpr (std::is_same_v<T, VideoStreamStop>) {
+                out[kFieldType] = kTypeStopStream;
             } else {
                 static_assert(std::is_same_v<T, VideoStateUpdate>);
                 out = write_state(m.state);
@@ -772,6 +957,22 @@ common::Result<EngineToVideoMessage, LinkDecodeError> decode_engine_to_video(
             return make_unexpected(LinkDecodeError::kInvalidField);
         }
         return EngineToVideoMessage{VideoRecordingStop{}};
+    }
+    if (type.value() == kTypeStartStream || type.value() == kTypeTestStream) {
+        auto target = read_stream_target(o);
+        if (!target) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        if (type.value() == kTypeStartStream) {
+            return EngineToVideoMessage{VideoStreamStart{std::move(*target)}};
+        }
+        return EngineToVideoMessage{VideoStreamTest{std::move(*target)}};
+    }
+    if (type.value() == kTypeStopStream) {
+        if (!has_exactly(o, {})) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        return EngineToVideoMessage{VideoStreamStop{}};
     }
     return make_unexpected(LinkDecodeError::kUnknownType);
 }

@@ -1,0 +1,1 @@
+{"type":"start_stream","host":"192.0.2.10","port":9000,"latency_ms":120,"key_length":"aes128","stream_id":"live/program","passphrase":"0123456789"}
