@@ -53,7 +53,8 @@ common::Result<std::unique_ptr<video::RecordingFile>, VideoIoError> Win32Recordi
         ::DeleteFileW(marker_path.c_str());
         return common::make_unexpected(VideoIoError::kWriteFailed);
     }
-    return std::make_unique<Win32RecordingFile>(std::move(file), file_path);
+    return std::unique_ptr<video::RecordingFile>{
+        std::make_unique<Win32RecordingFile>(std::move(file), file_path)};
 }
 
 common::Result<std::unique_ptr<video::RecordingFile>, VideoIoError> Win32RecordingStorage::open(
@@ -63,7 +64,8 @@ common::Result<std::unique_ptr<video::RecordingFile>, VideoIoError> Win32Recordi
     if (!file) {
         return common::make_unexpected(VideoIoError::kWriteFailed);
     }
-    return std::make_unique<Win32RecordingFile>(std::move(file), file_path);
+    return std::unique_ptr<video::RecordingFile>{
+        std::make_unique<Win32RecordingFile>(std::move(file), file_path)};
 }
 
 common::Result<void, VideoIoError> Win32RecordingStorage::clear_marker(const std::string& path) {
