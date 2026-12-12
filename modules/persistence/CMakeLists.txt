@@ -72,5 +72,7 @@ endif()
 if(VOCROZ_BUILD_FUZZERS)
   vocroz_add_fuzzer(persistence_settings_fuzz tests/fuzz/settings_fuzz.cpp)
   target_include_directories(persistence_settings_fuzz PRIVATE src)
-  target_link_libraries(persistence_settings_fuzz PRIVATE vocroz::persistence)
+  # 移行関数の列（src/settings_migration.h）が nlohmann/json の型を使うので、直接リンクする。
+  target_link_libraries(persistence_settings_fuzz PRIVATE vocroz::persistence
+    nlohmann_json::nlohmann_json)
 endif()
