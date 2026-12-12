@@ -88,12 +88,12 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | 送信スレッド | メディアと制御のパケットの暗号化と UDP の送信。子機は 1 本、親機は子機との接続ごとに 1 本（`docs/adr/0030-remote-pa-assembly.md`、`docs/adr/0036-return-monitor.md`） | ブロッキング I/O を含んでよい。オーディオスレッドからはエンコード済みのフレームを、コントロールスレッドからは制御パケットの平文を SPSC キューで受け取る |
 | JUCE のメッセージスレッド（`pa-engine`） | JUCE の MIDI 入力ポートの一覧、開閉、切断の通知と、プラグインのエディターのウィンドウ（`docs/adr/0039-pa-engine-juce-message-thread.md`） | JUCE の API を呼んでよい。コントロールスレッドとは分け、依頼は `MessageManager::callAsync` で受け、結果と通知はコントロールスレッドのキューへ戻す。子機は `remote-pa` の既存のメッセージループを使う |
 | プラグインのスキャンのスレッド（`pa-engine`） | `PluginCatalog` を持ち、ファイルごとにスキャン用ヘルパーを起動してスキャンし、記録を保存する（`docs/adr/0042-plugin-insert.md`） | ブロッキング I/O と子プロセスの待機を含んでよい。使えるプラグインの一覧はコントロールスレッドのキューへ戻す |
-
 | コントロールスレッド（`pa-video`） | `pa-engine` とのパイプの受信、状態の反映、パイプラインの組み立てと作り直し、`heartbeat`（`docs/adr/0046-video-architecture.md`） | 制約なし |
 | 合成スレッド（`pa-video`） | 出力のフレームの間隔ごとに、各ソースの最新のフレームを Direct3D 11 で合成し、エンコーダーとプレビューへ渡す（`docs/adr/0046-video-architecture.md`） | D3D11 の呼び出し。ほかのスレッドを待たず、待ち行列がいっぱいならフレームを捨てる |
 | エンコードスレッド（`pa-video`） | 映像と音声のエンコード。音声は `pa-engine` の共有メモリのリングから読む（`docs/adr/0046-video-architecture.md`） | Media Foundation の呼び出し。出力は録画と外部出力の待ち行列へ渡す |
 | 録画の書き出しスレッド（`pa-video`） | fragmented MP4 の組み立てとファイルへの書き出し（`docs/adr/0046-video-architecture.md`） | ブロッキングのファイル I/O |
 | 外部出力の送信スレッド（`pa-video`） | MPEG-TS の多重化と SRT の送信（`docs/adr/0046-video-architecture.md`） | ブロッキングのソケット I/O |
+
 スレッド間のデータの受け渡しは、6.1 のパターン（ロックフリー SPSC キュー、ダブルバッファリングによるグラフのスワップ）だけで行います。
 
 ## 3. 責務の分割

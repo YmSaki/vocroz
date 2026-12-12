@@ -45,5 +45,9 @@
 | [0043](0043-recording-and-media-player.md) | 録音とメディアプレイヤーの状態、ファイル、ディスク I/O スレッド、メディア画面 | 採用 |
 | [0044](0044-ui-instance-namespace.md) | UI のインスタンスごとに request_id と seq の名前空間を分ける | 採用 |
 | [0045](0045-audio-history-carry-over.md) | グラフの差し替えで音声の履歴を引き継ぐ | 採用 |
+| [0046](0046-video-architecture.md) | 映像の方式とモジュール構成（pa-video、キャプチャ、GPU 合成、エンコード、録画、外部出力、A/V 同期） | 採用（コーデックと外部出力の方式は PO の承認待ち） |
+| [0047](0047-win32-support-module.md) | 複数のアダプターが使う Win32 のヘルパーを win32-support に置く | 採用 |
+| [0048](0048-single-instance-forwarding.md) | remote-pa を単一インスタンスにし、2 つ目の起動の招待を既存のウィンドウに渡す | 採用 |
+| [0052](0052-engine-lost-and-unclean-exit.md) | エンジンの停止を画面で知らせ、前回の異常終了を通知する | 採用 |
 
 仕様書は RPC-SPEC-001（1.2-draft）。2026-11-07 にプロダクトオーナーが「UX を損なわない範囲で実装しやすい方法」を方針として承認した。
