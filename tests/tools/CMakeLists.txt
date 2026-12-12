@@ -50,6 +50,13 @@ vocroz_add_unit_test(av_sync_tests
   av-sync/mp4_timeline_test.cpp)
 target_link_libraries(av_sync_tests PRIVATE vocroz_av_sync)
 
+# アウトオブプロセスのプラグインの受け渡し（共有メモリと合図）の往復と取りこぼしの計測
+# （docs/adr/0063-plugin-out-of-process.md、docs/testing/plugin-out-of-process.md）。
+# 製品と同じ受け渡しの部品と OS の実装を使うので、Windows の実機でも同じ手順で計れる。
+add_executable(vocroz-plugin-ipc-latency plugin-ipc-latency/main.cpp)
+target_link_libraries(vocroz-plugin-ipc-latency PRIVATE vocroz::plugin_host)
+vocroz_set_warnings(vocroz-plugin-ipc-latency)
+
 # 落ちる、止まる、遅延を報告する試験用の VST3（Issue #170）。製品とインストーラーには含めない。
 # 設定ファイルのパーサーは JUCE を使わないので、Windows と Linux の両方でテストする。
 add_library(vocroz_bad_plugin_config STATIC vocroz-bad-plugin/bad_plugin_config.cpp)
