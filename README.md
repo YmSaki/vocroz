@@ -72,6 +72,12 @@ VOCROZ は起動モードを切り替えるだけで、メイン会場の**親�
 
 ---
 
+## 使い方
+
+親機と子機の使い方は、利用者向けの手引き [docs/user/ja/](docs/user/ja/README.md) にまとめています（English: [docs/user/en/](docs/user/en/README.md)）。
+
+---
+
 ## 開発に参加する
 
 ビルド方法やシステムの構成など、開発者向けの情報は [CONTRIBUTING.md](CONTRIBUTING.md) にまとめています。
