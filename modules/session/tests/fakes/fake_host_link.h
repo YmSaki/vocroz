@@ -28,6 +28,14 @@ public:
         sent_.emplace_back(message.begin(), message.end());
     }
 
+    bool send_midi(std::span<const std::uint8_t> message) override {
+        if (failing_midi_) {
+            return false;
+        }
+        sent_midi_.emplace_back(message.begin(), message.end());
+        return true;
+    }
+
     void apply_return_mute(bool muted, std::uint32_t epoch) override {
         return_mute_ = ReturnMute{muted, epoch};
     }
@@ -72,12 +80,28 @@ public:
         sent_.clear();
     }
 
+    /// MIDI レーンで送ったメッセージ（送った順）。
+    [[nodiscard]] const std::vector<std::vector<std::uint8_t>>& sent_midi() const noexcept {
+        return sent_midi_;
+    }
+
+    void clear_sent_midi() noexcept {
+        sent_midi_.clear();
+    }
+
+    /// true なら以後の send_midi() を失敗させる（接続がない、送信待ちが満杯の再現）。
+    void fail_midi(bool failing) noexcept {
+        failing_midi_ = failing;
+    }
+
 private:
     std::optional<HostEndpoint> connected_to_;
     bool open_ = false;
     int reconnect_count_ = 0;
     int close_count_ = 0;
     std::vector<std::vector<std::uint8_t>> sent_;
+    std::vector<std::vector<std::uint8_t>> sent_midi_;
+    bool failing_midi_ = false;
     std::optional<ReturnMute> return_mute_;
 };
 

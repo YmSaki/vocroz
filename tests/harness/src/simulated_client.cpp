@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <utility>
 
+#include "vocroz/audio_core/midi_message.h"
 #include "vocroz/test_harness/media_sender.h"
 #include "vocroz/test_harness/simulated_datagram_socket.h"
 #include "vocroz/transport/constants.h"
@@ -107,7 +108,7 @@ SimulatedClient::SimulatedClient(const common::Clock& clock, netsim::SimulatedNe
       keys_(generate_keys()) {
     settings_.client() = session::ClientSettings{config_.display_name, "harness-mic", 0.0};
     session_ = std::make_unique<session::ClientSession>(session::ClientSession::Ports{
-        ui_, *this, *this, outputs_, rendezvous_, settings_, clock_, logger_});
+        ui_, *this, *this, outputs_, *this, rendezvous_, settings_, clock_, logger_});
     session_->start();
     session_->on_input_devices_changed(
         {control_protocol::InputDevice{.id = "harness-mic", .name = "Harness mic"}});
@@ -145,8 +146,53 @@ void SimulatedClient::capture_input(control_protocol::InputSourceKind kind,
     stats_.media_frames_sent += sender->stats().frames_sent - before;
 }
 
+void SimulatedClient::play_midi(std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+    if (!midi_open_) {
+        return;
+    }
+    audio_core::TimestampedMidiMessage message;
+    message.timestamp = clock_.now();
+    message.data = {status, data1, data2};
+    message.size = static_cast<std::uint8_t>(audio_core::channel_message_size(status));
+    midi_sender_.on_midi_message(message);
+    midi_sender_.flush();
+}
+
+void SimulatedClient::unplug_midi() {
+    midi_plugged_ = false;
+    if (midi_open_) {
+        session_->on_midi_input_lost();
+    }
+}
+
+std::vector<control_protocol::MidiDevice> SimulatedClient::list_midi_inputs() {
+    if (!midi_plugged_) {
+        return {};
+    }
+    return {control_protocol::MidiDevice{.id = kHarnessMidiInputId, .name = "Harness MIDI"}};
+}
+
+bool SimulatedClient::open_midi_input(const std::string& device_id) {
+    close_midi_input();
+    midi_open_ = midi_plugged_ && device_id == kHarnessMidiInputId;
+    return midi_open_;
+}
+
+void SimulatedClient::close_midi_input() {
+    if (midi_open_) {
+        midi_open_ = false;
+        midi_sender_.release();
+    }
+}
+
+void SimulatedClient::set_midi_send_muted(bool muted) {
+    midi_sender_.set_muted(muted);
+}
+
 void SimulatedClient::step() {
     const auto now = clock_.now();
+    // 送れなかった Panic の送り直し（製品ではコントロールスレッドの周期の処理）。
+    midi_sender_.flush();
     if (handshake_ && now >= next_initiation_) {
         network_.send(address_, host_, initiation_);
         next_initiation_ = now + kHandshakeRetryInterval;
@@ -216,6 +262,13 @@ void SimulatedClient::send(std::span<const std::uint8_t> message) {
         // 送信待ちが満杯なら失われるが、信頼制御層の上限は session のメッセージの量より十分大きい。
         static_cast<void>(link_->control.send(transport::ControlLane::kControl, message));
     }
+}
+
+bool SimulatedClient::send_midi(std::span<const std::uint8_t> message) {
+    if (!link_ || link_request_ != LinkRequest::kNone) {
+        return false;  // 接続がないか、捨てることが決まっている（製品の HostConnection と同じ）
+    }
+    return link_->control.send(transport::ControlLane::kMidi, message).has_value();
 }
 
 void SimulatedClient::apply_return_mute(bool /*muted*/, std::uint32_t /*epoch*/) {

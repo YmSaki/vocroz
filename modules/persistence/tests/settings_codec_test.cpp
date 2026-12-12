@@ -74,6 +74,7 @@ session::ClientSettings sample_client() {
     s.send_level_db = 3.0;
     s.input_channels = 2;
     s.output_device_id = "{0.0.0.00000000}.{spk}";
+    s.midi_input_id = R"(\\?\usb#vid_0499&pid_1234#midi-keyboard)";
     return s;
 }
 
@@ -124,6 +125,30 @@ TEST(SettingsCodecTest, ReadsClientSettingsWithoutReturnOutputAsNone) {
         R"({"schema_version":1,"display_name":"Vo","selected_input_id":null,"send_level_db":0})");
     ASSERT_TRUE(decoded);
     EXPECT_FALSE(decoded->output_device_id);
+}
+
+TEST(SettingsCodecTest, ReadsClientSettingsWithoutMidiInputAsNone) {
+    // 子機の MIDI の前のファイルには midi_input_id がない。「MIDI
+    // なし」として読み、ほかは引き継ぐ。
+    const auto decoded = decode_client_settings(
+        R"({"schema_version":1,"display_name":"Vo","selected_input_id":null,"send_level_db":-3})");
+    ASSERT_TRUE(decoded);
+    EXPECT_FALSE(decoded->midi_input_id);
+    EXPECT_EQ(decoded->send_level_db, -3.0);
+}
+
+TEST(SettingsCodecTest, ClientSettingsRoundTripWithNoMidiInput) {
+    auto s = sample_client();
+    s.midi_input_id = std::nullopt;
+    const auto decoded = decode_client_settings(encode_client_settings(s));
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(*decoded, s);
+}
+
+TEST(SettingsCodecTest, RejectsClientSettingsWithMidiInputOfAnotherType) {
+    EXPECT_FALSE(decode_client_settings(
+        R"({"schema_version":1,"display_name":"Vo","selected_input_id":null,"send_level_db":0,)"
+        R"("midi_input_id":3})"));
 }
 
 TEST(SettingsCodecTest, RejectsClientSettingsWithReturnOutputOfAnotherType) {

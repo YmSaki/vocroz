@@ -59,6 +59,7 @@ export interface ClientScreenProps {
 /** select の「入力なし」と「鳴らさない」を表す値。デバイスの永続 ID と重ならない値にする。 */
 const kNoInputValue = "";
 const kNoOutputValue = "";
+const kNoMidiValue = "";
 
 /** 子機の画面。 */
 export function ClientScreen({
@@ -258,6 +259,42 @@ export function ClientScreen({
               <span>{t("client.app_audio")}</span>
             </label>
             <p class="client-note">{t("client.app_audio_hint")}</p>
+            <label class="client-field">
+              <span>{t("client.midi_input")}</span>
+              <select
+                value={state.selected_midi_input_id ?? kNoMidiValue}
+                disabled={busy}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  command.send(state.entity_id, state.revision, {
+                    type: "select_midi_input",
+                    device_id: value === kNoMidiValue ? null : value,
+                  });
+                  // 表示は ACK のあとのスナップショットで変える（エンジン主権）。
+                  event.currentTarget.value = state.selected_midi_input_id ?? kNoMidiValue;
+                }}
+              >
+                <option value={kNoMidiValue}>{t("client.no_midi_input")}</option>
+                {state.midi_inputs.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {device.name}
+                  </option>
+                ))}
+                {/* 抜けた機器は一覧から消えるが、選択は残すので名前の代わりに ID で出す。 */}
+                {state.selected_midi_input_id !== null &&
+                !state.midi_inputs.some((device) => device.id === state.selected_midi_input_id) ? (
+                  <option value={state.selected_midi_input_id}>
+                    {state.selected_midi_input_id}
+                  </option>
+                ) : null}
+              </select>
+            </label>
+            <p class="client-note">{t("client.midi_input_hint")}</p>
+            {state.midi_input_missing ? (
+              <p class="client-alert" role="alert">
+                {t("client.midi_input_missing")}
+              </p>
+            ) : null}
             {state.input_missing ? (
               <p class="client-alert" role="alert">
                 {t("client.input_missing")}

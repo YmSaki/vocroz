@@ -93,6 +93,15 @@ void HostConnection::send(std::span<const std::uint8_t> message) {
     }
 }
 
+bool HostConnection::send_midi(std::span<const std::uint8_t> message) {
+    if (!link_ || request_ != Request::kNone) {
+        // 接続がないか、捨てることが決まっている。親機は接続が切れたときに自分で Panic にする。
+        return false;
+    }
+    // 信頼制御層はその場で送信スレッドへ渡すので、コントロールスレッドの次の周期を待たない。
+    return link_->control.send(transport::ControlLane::kMidi, message).has_value();
+}
+
 void HostConnection::apply_return_mute(bool muted, std::uint32_t epoch) {
     // 返送のフレームの受け入れは受信スレッドで判定するので、通知をそこへ渡す。
     // 通知は今の接続で届いたものだけで、次の接続では親機が承認のあとに送り直す。

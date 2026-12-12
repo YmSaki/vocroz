@@ -22,6 +22,8 @@
 #include "fakes/fake_clock.h"
 #include "fakes/fake_logger.h"
 #include "fakes/fake_message_channel.h"
+#include "fakes/fake_midi_device_catalog.h"
+#include "fakes/fake_midi_input.h"
 #include "fakes/fake_network_environment.h"
 #include "fakes/fake_output_device_opener.h"
 #include "fakes/fake_random_source.h"
@@ -61,29 +63,40 @@ protected:
                              {audio_core::AudioDeviceInfo{.id = "spk-1", .name = "Headphones"}});
         outputs_.available = {"spk-1"};
         environment_.resolved = {kServer};
+        midi_devices_.set_devices({audio_core::MidiDeviceInfo{.id = "kb-1", .name = "Keyboard"}});
         settings_.client() = session::ClientSettings{"Alice", "mic-1", 0.0};
-        runtime_ =
-            ClientRuntime::create(ClientRuntime::Ports{.ui_channel = channel_,
-                                                       .endpoint = endpoint_,
-                                                       .router = router_,
-                                                       .inbox = inbox_,
-                                                       .path = path_,
-                                                       .returns = *returns_,
-                                                       .environment = environment_,
-                                                       .devices = devices_,
-                                                       .inputs = inputs_,
-                                                       .app_audio = app_audio_,
-                                                       .outputs = outputs_,
-                                                       .rendezvous = rendezvous_,
-                                                       .invites = invites_,
-                                                       .settings = settings_,
-                                                       .random = random_,
-                                                       .clock = clock_,
-                                                       .logger = logger_},
-                                  ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
-                                                        .rendezvous_port = kRendezvousUdpPort,
-                                                        .encoder = {}})
-                .value();
+        runtime_ = ClientRuntime::create(
+                       ClientRuntime::Ports{
+                           .ui_channel = channel_,
+                           .endpoint = endpoint_,
+                           .router = router_,
+                           .inbox = inbox_,
+                           .path = path_,
+                           .returns = *returns_,
+                           .environment = environment_,
+                           .devices = devices_,
+                           .inputs = inputs_,
+                           .app_audio = app_audio_,
+                           .outputs = outputs_,
+                           .midi_devices = midi_devices_,
+                           .midi_inputs =
+                               [this](const std::string& id) {
+                                   midi_opened_.push_back(id);
+                                   auto input = std::make_unique<audio_core::FakeMidiInput>();
+                                   midi_input_ = input.get();
+                                   return std::unique_ptr<audio_core::MidiInput>(std::move(input));
+                               },
+                           .midi_wakeup = [this] { ++midi_wakeups_; },
+                           .rendezvous = rendezvous_,
+                           .invites = invites_,
+                           .settings = settings_,
+                           .random = random_,
+                           .clock = clock_,
+                           .logger = logger_},
+                       ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
+                                             .rendezvous_port = kRendezvousUdpPort,
+                                             .encoder = {}})
+                       .value();
         runtime_->start();
     }
 
@@ -125,6 +138,10 @@ protected:
     FakeInputs inputs_;
     FakeInputs app_audio_;
     FakeOutputDeviceOpener outputs_;
+    audio_core::FakeMidiDeviceCatalog midi_devices_;
+    std::vector<std::string> midi_opened_;
+    audio_core::FakeMidiInput* midi_input_ = nullptr;
+    int midi_wakeups_ = 0;
     session::FakeRendezvousClient rendezvous_;
     InviteInbox invites_;
     session::FakeSettingsStore settings_;
@@ -343,6 +360,94 @@ TEST_F(ClientRuntimeTest, OpensTheSelectedReturnOutputAndReportsItsLoss) {
     EXPECT_EQ(snapshot.selected_output_id, "spk-1");
     EXPECT_TRUE(snapshot.output_missing);
     EXPECT_TRUE(snapshot.output_devices.empty());
+}
+
+TEST_F(ClientRuntimeTest, SelectsMidiInputAndWakesTheControlThreadOnlyWhenUnmuted) {
+    send_ui(cp::Hello{});
+    auto snapshot = latest_snapshot().value();
+    ASSERT_EQ(snapshot.midi_inputs.size(), 1U);
+    send_ui(cp::DiscreteCommand{.request_id = "r1",
+                                .entity_id = snapshot.entity_id,
+                                .expected_revision = snapshot.revision,
+                                .body = cp::SelectMidiInput{.device_id = "kb-1"}});
+    ASSERT_NE(midi_input_, nullptr);
+    EXPECT_TRUE(midi_input_->started());
+    EXPECT_EQ(settings_.client()->midi_input_id, "kb-1");
+    audio_core::TimestampedMidiMessage note;
+    note.data = {0x90, 60, 100};
+    note.size = 3;
+    // 初期ミュート: 送信ミュート中の打鍵では、コントロールスレッドを起こさない。
+    midi_input_->receive(note);
+    EXPECT_EQ(midi_wakeups_, 0);
+    snapshot = latest_snapshot().value();
+    send_ui(cp::DiscreteCommand{.request_id = "r2",
+                                .entity_id = snapshot.entity_id,
+                                .expected_revision = snapshot.revision,
+                                .body = cp::SetSendMute{.muted = false}});
+    midi_input_->receive(note);
+    EXPECT_EQ(midi_wakeups_, 1);
+    runtime_->flush_midi();  // 接続がないので送らない（落とさずに終わる）
+}
+
+TEST_F(ClientRuntimeTest, OpensTheSavedMidiInputAndReportsItsLoss) {
+    settings_.client()->midi_input_id = "kb-1";
+    // 保存した機器は、起動し直したときに開く。
+    runtime_.reset();
+    runtime_ = ClientRuntime::create(
+                   ClientRuntime::Ports{
+                       .ui_channel = channel_,
+                       .endpoint = endpoint_,
+                       .router = router_,
+                       .inbox = inbox_,
+                       .path = path_,
+                       .returns = *returns_,
+                       .environment = environment_,
+                       .devices = devices_,
+                       .inputs = inputs_,
+                       .app_audio = app_audio_,
+                       .outputs = outputs_,
+                       .midi_devices = midi_devices_,
+                       .midi_inputs =
+                           [this](const std::string& id) {
+                               midi_opened_.push_back(id);
+                               auto input = std::make_unique<audio_core::FakeMidiInput>();
+                               midi_input_ = input.get();
+                               return std::unique_ptr<audio_core::MidiInput>(std::move(input));
+                           },
+                       .midi_wakeup = {},
+                       .rendezvous = rendezvous_,
+                       .invites = invites_,
+                       .settings = settings_,
+                       .random = random_,
+                       .clock = clock_,
+                       .logger = logger_},
+                   ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
+                                         .rendezvous_port = kRendezvousUdpPort,
+                                         .encoder = {}})
+                   .value();
+    midi_opened_.clear();
+    runtime_->start();
+    ASSERT_EQ(midi_opened_, std::vector<std::string>{"kb-1"});
+    ASSERT_TRUE(midi_input_->started());
+    send_ui(cp::Hello{});
+    EXPECT_EQ(latest_snapshot().value().selected_midi_input_id, "kb-1");
+
+    midi_input_->simulate_device_lost();
+    runtime_->poll();
+    auto snapshot = latest_snapshot().value();
+    EXPECT_EQ(snapshot.selected_midi_input_id, "kb-1");
+    EXPECT_TRUE(snapshot.midi_input_missing);
+
+    // 一覧から消えて戻ったら、同じ機器を開き直す。
+    midi_devices_.set_devices({});
+    clock_.advance(kInputDeviceScanInterval);
+    runtime_->poll();
+    midi_devices_.set_devices({audio_core::MidiDeviceInfo{.id = "kb-1", .name = "Keyboard"}});
+    clock_.advance(kInputDeviceScanInterval);
+    runtime_->poll();
+    snapshot = latest_snapshot().value();
+    EXPECT_FALSE(snapshot.midi_input_missing);
+    EXPECT_EQ(midi_opened_.size(), 2U);
 }
 
 }  // namespace

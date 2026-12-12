@@ -48,6 +48,8 @@ inline constexpr std::string_view kMessageType<SelectInput> = "select_input";
 template <>
 inline constexpr std::string_view kMessageType<SetSendMute> = "set_send_mute";
 template <>
+inline constexpr std::string_view kMessageType<SelectMidiInput> = "select_midi_input";
+template <>
 inline constexpr std::string_view kMessageType<StageRouting> = "stage_routing";
 template <>
 inline constexpr std::string_view kMessageType<CommitRouting> = "commit_routing";

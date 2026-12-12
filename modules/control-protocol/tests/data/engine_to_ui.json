@@ -633,7 +633,15 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [
+        {
+          "id": "\\\\?\\usb#vid_0499&pid_1234#midi-keyboard",
+          "name": "Digital Piano"
+        }
+      ],
+      "selected_midi_input_id": "\\\\?\\usb#vid_0499&pid_1234#midi-keyboard",
+      "midi_input_missing": false
     }
   },
   {
@@ -659,7 +667,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -685,7 +696,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -711,7 +725,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -737,7 +754,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -763,7 +783,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -789,7 +812,10 @@
       "app_audio": true,
       "output_devices": [{ "id": "{0.0.0.00000000}.{spk-1}", "name": "Headphones" }],
       "selected_output_id": "{0.0.0.00000000}.{spk-1}",
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {
@@ -815,7 +841,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": "{0.0.0.00000000}.{spk-1}",
-      "output_missing": true
+      "output_missing": true,
+      "midi_inputs": [],
+      "selected_midi_input_id": "\\\\?\\usb#vid_0499&pid_1234#midi-keyboard",
+      "midi_input_missing": true
     }
   },
   {
@@ -836,7 +865,10 @@
       "app_audio": false,
       "output_devices": [],
       "selected_output_id": null,
-      "output_missing": false
+      "output_missing": false,
+      "midi_inputs": [],
+      "selected_midi_input_id": null,
+      "midi_input_missing": false
     }
   },
   {

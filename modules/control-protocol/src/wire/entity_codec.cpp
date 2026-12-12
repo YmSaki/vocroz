@@ -814,6 +814,9 @@ nlohmann::json write_json(const ClientSnapshot& snapshot) {
         {"output_devices", write_array(snapshot.output_devices)},
         {"selected_output_id", nullable(snapshot.selected_output_id)},
         {"output_missing", snapshot.output_missing},
+        {"midi_inputs", write_array(snapshot.midi_inputs)},
+        {"selected_midi_input_id", nullable(snapshot.selected_midi_input_id)},
+        {"midi_input_missing", snapshot.midi_input_missing},
     };
 }
 
@@ -836,6 +839,10 @@ common::Result<ClientSnapshot, DecodeError> read_client_snapshot(const nlohmann:
         snapshot.output_devices = r.list<OutputDevice>("output_devices", read_output_device);
         snapshot.selected_output_id = r.nullable_text("selected_output_id", kDeviceIdRule);
         snapshot.output_missing = r.boolean("output_missing");
+        snapshot.midi_inputs = r.list<MidiDevice>("midi_inputs", read_midi_device);
+        snapshot.selected_midi_input_id =
+            r.nullable_text("selected_midi_input_id", kMidiDeviceIdRule);
+        snapshot.midi_input_missing = r.boolean("midi_input_missing");
         return snapshot;
     });
 }

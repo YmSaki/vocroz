@@ -27,7 +27,8 @@ TEST(MidiMessageCodecTest, RoundTripsSeveralEvents) {
     EXPECT_EQ(bytes.size(), 1U + 7 + 6 + 7);
     const auto decoded = decode_midi(bytes);
     ASSERT_TRUE(decoded.has_value());
-    EXPECT_EQ(decoded.value(), events);
+    EXPECT_FALSE(decoded.value().panic);
+    EXPECT_EQ(decoded.value().events, events);
 }
 
 TEST(MidiMessageCodecTest, RejectsOtherTypesAndEmptyMessages) {
@@ -57,6 +58,22 @@ TEST(MidiMessageCodecTest, RejectsTruncatedAndRunningStatus) {
     // データバイトの最上位ビットが立っている。
     const std::vector<std::uint8_t> high{0x40, 0, 0, 0, 1, 0x90, 0x80, 100};
     EXPECT_EQ(decode_midi(high).error(), PeerMessageError::kMalformed);
+}
+
+TEST(MidiMessageCodecTest, RoundTripsPanicWithoutBody) {
+    const auto bytes = encode_midi_panic();
+    EXPECT_EQ(bytes.size(), 1U);
+    const auto decoded = decode_midi(bytes);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_TRUE(decoded.value().panic);
+    EXPECT_TRUE(decoded.value().events.empty());
+}
+
+TEST(MidiMessageCodecTest, RejectsPanicWithTrailingBytes) {
+    // Panic に本文は付かない。余分なバイトのあるメッセージは全体を捨てる（信頼境界）。
+    auto bytes = encode_midi_panic();
+    bytes.push_back(0x90);
+    EXPECT_EQ(decode_midi(bytes).error(), PeerMessageError::kMalformed);
 }
 
 }  // namespace

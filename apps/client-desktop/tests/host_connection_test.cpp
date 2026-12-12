@@ -162,6 +162,25 @@ TEST_F(HostConnectionTest, CarriesControlMessagesBothWays) {
     EXPECT_EQ(listener_.messages[0], approved);
 }
 
+TEST_F(HostConnectionTest, SendsMidiOnTheMidiLaneWithoutWaitingForPoll) {
+    EXPECT_FALSE(connection_.send_midi(std::vector<std::uint8_t>{0x40}));  // 接続の前は送らない
+    establish();
+    const std::vector<std::uint8_t> midi = {0x40, 0, 0, 0, 1, 0x90, 60, 100};
+    ASSERT_TRUE(connection_.send_midi(midi));
+    // 信頼制御層がその場で送信スレッドへ渡すので、poll() を待たずに送り出せる。
+    sender_.pump();
+    for (; delivered_ < endpoint_.sent.size(); ++delivered_) {
+        if (endpoint_.sent[delivered_].to == kHostAddress) {
+            host_.receive(endpoint_.sent[delivered_].datagram);
+        }
+    }
+    ASSERT_EQ(host_.midi_messages.size(), 1U);
+    EXPECT_EQ(host_.midi_messages[0], midi);
+    EXPECT_TRUE(host_.messages.empty());
+    connection_.close();
+    EXPECT_FALSE(connection_.send_midi(midi));
+}
+
 TEST_F(HostConnectionTest, ReportsLossWhenHostGoesSilent) {
     establish();
     // 親機から何も届かないまま 5 秒を超える。

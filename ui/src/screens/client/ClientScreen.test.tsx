@@ -2,6 +2,7 @@
 // 子機の画面の受け入れ。
 // - 送信はミュートから始まり、マイクを選んだだけでは送信を始めない。
 // - 招待の入力から承認待ちを経て接続でき、失敗は原因別の文言で表示する。
+// - MIDI: 機器を選んでも送信ミュートは変わらず、抜けたら選択を残したまま知らせる。
 // - 返送モニター: 出力デバイスを選べ、返送の ON と OFF は親機の状態のとおりに表示する。
 //   子機の画面には開発中のボタンが残っていない。
 // - 更新: 手動の確認と結果の通知、見つかった更新の適用（未接続のときだけ）。
@@ -142,6 +143,47 @@ describe("参加の流れ", () => {
     fireEvent.click(screen.getByRole("button", { name: "参加を申請" }));
     await advance(1000);
     expect(screen.getByRole("alert").textContent).toBe("招待の有効期限が切れています");
+  });
+});
+
+describe("MIDI", () => {
+  it("MIDI 機器を選んでも送信ミュートは変わらない", async () => {
+    const midi = engine.snapshot().midi_inputs[0]?.id;
+    fireEvent.change(screen.getByRole("combobox", { name: "MIDI 機器" }), {
+      target: { value: midi },
+    });
+    await advance(20);
+    expect(engine.snapshot().selected_midi_input_id).toBe(midi);
+    expect(engine.snapshot().send_muted).toBe(true);
+    expect((screen.getByRole("combobox", { name: "MIDI 機器" }) as HTMLSelectElement).value).toBe(
+      midi,
+    );
+  });
+
+  it("「MIDI なし」を選ぶと選択を外す", async () => {
+    const midi = engine.snapshot().midi_inputs[0]?.id ?? "";
+    const select = () => screen.getByRole("combobox", { name: "MIDI 機器" });
+    fireEvent.change(select(), { target: { value: midi } });
+    await advance(20);
+    fireEvent.change(select(), { target: { value: "" } });
+    await advance(20);
+    expect(engine.snapshot().selected_midi_input_id).toBeNull();
+  });
+
+  it("MIDI 機器が抜けたら、選択を残したまま知らせる", async () => {
+    const midi = engine.snapshot().midi_inputs[0]?.id ?? "";
+    fireEvent.change(screen.getByRole("combobox", { name: "MIDI 機器" }), {
+      target: { value: midi },
+    });
+    await advance(20);
+    act(() => engine.simulateMidiInputMissing());
+    await advance(20);
+    expect((screen.getByRole("combobox", { name: "MIDI 機器" }) as HTMLSelectElement).value).toBe(
+      midi,
+    );
+    expect(
+      screen.getByText("選んだ MIDI 機器が見つかりません。つなぎ直すと開き直します。"),
+    ).toBeTruthy();
   });
 });
 

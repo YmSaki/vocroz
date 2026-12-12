@@ -222,7 +222,7 @@ export interface OutputDevice {
   name: string;
 }
 
-/** 親機で選べる MIDI 入力ポート。 */
+/** MIDI 入力ポート。親機では MIDI の経路のソースに、子機では親機へ送る MIDI の入力に選ぶ。 */
 export interface MidiDevice {
   /** ポートの永続 ID。抜き差しや再起動をまたいで同じポートを指す。 */
   id: string;
@@ -732,6 +732,12 @@ export interface ClientSnapshot {
   selected_output_id: string | null;
   /** 選択中の出力デバイスが抜去されて、返送を鳴らしていない状態。 */
   output_missing: boolean;
+  /** 今つながっている MIDI 入力デバイス。 */
+  midi_inputs: MidiDevice[];
+  /** 親機へ送る MIDI 入力デバイス。null は「MIDI なし」。送るかどうかは send_muted に従う。 */
+  selected_midi_input_id: string | null;
+  /** 選択中の MIDI 入力デバイスが抜去されたか開けず、MIDI を送っていない状態。 */
+  midi_input_missing: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -758,6 +764,8 @@ export type DiscreteCommandBody =
   | { type: "join"; invite: string }
   | { type: "leave" }
   | { type: "select_input"; device_id: string | null }
+  /** 親機へ送る MIDI 入力デバイスを選ぶ（子機）。null は「MIDI なし」。 */
+  | { type: "select_midi_input"; device_id: string | null }
   | { type: "set_send_mute"; muted: boolean }
   | { type: "set_input_channels"; channels: 1 | 2 }
   | { type: "set_app_audio"; enabled: boolean }

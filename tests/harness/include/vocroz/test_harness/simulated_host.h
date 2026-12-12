@@ -7,6 +7,9 @@
 // 承認（admit）されるまで、その接続のメディアをミキサーへ流さない。承認後は、子機の入力の申告に
 // 従ってストリーム ID ごとに再生側を作り、それぞれのストリップへ流す。
 // UI、ランデブーサーバー、設定、乱数は session のフェイクを使い、テストから直接操作する。
+// 子機の MIDI（信頼制御層の MIDI レーン）は、pa-engine と同じく PeerMidiInbox で受け、承認した
+// 接続を先頭のストリップのキューに結び付ける。キューは midi_queue() でテストに渡し、テストが
+// audio-core のグラフの MIDI ソースにして音源（VSTi のフェイク）につなぐ。
 #pragma once
 
 #include <cstddef>
@@ -19,9 +22,11 @@
 #include <string>
 #include <vector>
 
+#include "vocroz/audio_core/midi_input_queue.h"
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/netsim/simulated_network.h"
 #include "vocroz/session/host_session.h"
+#include "vocroz/session/peer_midi_inbox.h"
 #include "vocroz/session/ports/peer_link.h"
 #include "vocroz/test_harness/harness_mixer.h"
 #include "vocroz/transport/playout_stream.h"
@@ -118,6 +123,19 @@ public:
         return it == strip_outputs_.end() ? nullptr : &it->second;
     }
 
+    /// ストリップの子機の MIDI のキュー（グラフの MIDI ソース）。
+    /// @param strip_id ストリップの entity_id
+    /// @return まだ一度も承認していないストリップなら nullptr
+    [[nodiscard]] std::shared_ptr<audio_core::MidiInputQueue> midi_queue(
+        const std::string& strip_id) {
+        return midi_inbox_.queue_for(strip_id);
+    }
+
+    /// 子機の MIDI のうち、受け付けずに捨てたメッセージの数（承認前、途絶中、不正な形式）。
+    [[nodiscard]] std::uint64_t rejected_midi_messages() const noexcept {
+        return midi_inbox_.rejected_count();
+    }
+
     /// 接続の数（閉じたものを除く）。
     [[nodiscard]] std::size_t peer_count() const noexcept;
 
@@ -172,6 +190,7 @@ private:
     session::FakeMidiInputControl midi_inputs_;
     session::FakeSecureRandom random_;
     common::FakeLogger logger_;
+    session::PeerMidiInbox midi_inbox_{clock_};
     std::unique_ptr<session::HostSession> session_;
     std::map<session::PeerHandle, std::unique_ptr<Peer>> peers_;
     session::PeerHandle next_handle_ = 1;

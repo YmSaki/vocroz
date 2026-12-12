@@ -7,6 +7,7 @@
 add_library(vocroz_client STATIC
   src/capture_processor.cpp
   src/client_capture.cpp
+  src/client_midi.cpp
   src/client_runtime.cpp
   src/host_connection.cpp
   src/host_receive_path.cpp
@@ -43,6 +44,7 @@ if(VOCROZ_BUILD_TESTS)
   vocroz_add_unit_test(client_tests
     tests/capture_processor_test.cpp
     tests/client_capture_test.cpp
+    tests/client_midi_test.cpp
     tests/client_runtime_test.cpp
     tests/host_connection_test.cpp
     tests/host_receive_path_test.cpp

@@ -4,6 +4,7 @@
 
 #include "composition_root.h"
 
+#include <string>
 #include <utility>
 
 #include <juce_events/juce_events.h>
@@ -43,6 +44,35 @@ private:
     ClientRuntime& runtime_;
 };
 
+/// MIDI の受信スレッドからコントロールスレッド（メッセージスレッド）を起こし、すぐに
+/// ClientRuntime::flush_midi() を呼ぶ。poll() の周期（10ms）を待つと、その分だけ打鍵が遅れるため
+/// （docs/adr/0059-client-midi-send.md）。AsyncUpdater は前もって確保したメッセージを使い回し、
+/// 何度呼んでも 1 回にまとまるので、受信スレッドでヒープを確保せずブロックもしない。
+class CompositionRoot::MidiFlushTrigger final : public juce::AsyncUpdater {
+public:
+    MidiFlushTrigger() = default;
+    ~MidiFlushTrigger() override {
+        cancelPendingUpdate();
+    }
+    MidiFlushTrigger(const MidiFlushTrigger&) = delete;
+    MidiFlushTrigger& operator=(const MidiFlushTrigger&) = delete;
+
+    /// 送り先を設定する。nullptr で外す。メッセージスレッドから呼ぶ。
+    void attach(ClientRuntime* runtime) noexcept {
+        runtime_ = runtime;
+    }
+
+    void handleAsyncUpdate() override {
+        if (runtime_ != nullptr) {
+            runtime_->flush_midi();
+        }
+    }
+
+private:
+    // メッセージスレッドだけが読み書きする。
+    ClientRuntime* runtime_ = nullptr;
+};
+
 common::Result<std::unique_ptr<CompositionRoot>, ClientAppError> CompositionRoot::create(
     ClientAppConfig config, common::Logger& logger) {
     auto root = std::make_unique<CompositionRoot>(ConstructionKey{}, std::move(config), logger);
@@ -67,6 +97,10 @@ CompositionRoot::~CompositionRoot() {
     if (runtime_) {
         runtime_->leave();
     }
+    // ClientRuntime の破棄より前に、起こした後の送り先を外す。
+    if (midi_flush_) {
+        midi_flush_->attach(nullptr);
+    }
 }
 
 common::Result<void, ClientAppError> CompositionRoot::start() {
@@ -77,6 +111,8 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
     }
     settings_ = persistence::make_json_settings_store(config_.data_dir, logger_);
     devices_ = device::make_wasapi_audio_device_catalog(logger_);
+    midi_devices_ = device::make_juce_midi_device_catalog();
+    midi_flush_ = std::make_unique<MidiFlushTrigger>();
     environment_ = network::make_win_network_environment();
     make_rendezvous_client();
 
@@ -115,23 +151,30 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
     }
 
     auto runtime = ClientRuntime::create(
-        ClientRuntime::Ports{.ui_channel = ui_channel_ ? *ui_channel_ : web_ui_->channel(),
-                             .endpoint = *endpoint_,
-                             .router = *router_,
-                             .inbox = peer_inbox_,
-                             .path = *receive_path_,
-                             .returns = *returns_,
-                             .environment = *environment_,
-                             .devices = *devices_,
-                             .inputs = inputs_,
-                             .app_audio = app_audio_,
-                             .outputs = outputs_,
-                             .rendezvous = *rendezvous_,
-                             .invites = invites_,
-                             .settings = *settings_,
-                             .random = random_,
-                             .clock = clock_,
-                             .logger = logger_},
+        ClientRuntime::Ports{
+            .ui_channel = ui_channel_ ? *ui_channel_ : web_ui_->channel(),
+            .endpoint = *endpoint_,
+            .router = *router_,
+            .inbox = peer_inbox_,
+            .path = *receive_path_,
+            .returns = *returns_,
+            .environment = *environment_,
+            .devices = *devices_,
+            .inputs = inputs_,
+            .app_audio = app_audio_,
+            .outputs = outputs_,
+            .midi_devices = *midi_devices_,
+            .midi_inputs =
+                [this](const std::string& id) {
+                    return device::make_juce_midi_input(id, clock_, logger_);
+                },
+            .midi_wakeup = [trigger = midi_flush_.get()] { trigger->triggerAsyncUpdate(); },
+            .rendezvous = *rendezvous_,
+            .invites = invites_,
+            .settings = *settings_,
+            .random = random_,
+            .clock = clock_,
+            .logger = logger_},
         ClientRuntime::Config{.rendezvous_host = rendezvous_host_,
                               .rendezvous_port = kRendezvousUdpPort,
                               .encoder = {}});
@@ -147,6 +190,7 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
         return common::make_unexpected(ClientAppError::kEncoderFailed);
     }
     runtime_ = std::move(runtime).value();
+    midi_flush_->attach(runtime_.get());
     runtime_->start();
     timer_ = std::make_unique<PollTimer>(*runtime_);
     logger_.log(common::LogLevel::kInfo, "子機モードを起動しました");

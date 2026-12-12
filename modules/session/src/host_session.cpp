@@ -19,6 +19,7 @@
 #include "vocroz/control_protocol/constants.h"
 #include "vocroz/session/invite_code.h"
 
+#include "detail/midi_device_utils.h"
 #include "detail/text_utils.h"
 #include "host_command_handler.h"
 #include "host_context.h"
@@ -404,14 +405,7 @@ void HostSession::on_plugin_loaded(
 
 void HostSession::on_midi_devices_listed(std::vector<cp::MidiDevice> devices) {
     auto& ctx = impl_->ctx;
-    // UI のデコーダーが受け付けない長さのものを載せると、セッションの状態ごと捨てられるので除く。
-    std::erase_if(devices, [](const cp::MidiDevice& device) {
-        return device.id.empty() || device.id.size() > cp::kMaxMidiDeviceIdBytes ||
-               device.name.size() > cp::kMaxTextBytes;
-    });
-    if (devices.size() > cp::kMaxMidiDevices) {
-        devices.resize(cp::kMaxMidiDevices);
-    }
+    devices = detail::limit_midi_devices(std::move(devices));
     if (devices == ctx.session.midi_devices) {
         return;
     }

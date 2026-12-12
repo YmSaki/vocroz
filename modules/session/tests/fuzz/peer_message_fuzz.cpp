@@ -41,7 +41,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
     auto midi = wire::decode_midi(bytes);
     if (midi) {
-        const auto encoded = wire::encode_midi(midi.value());
+        const auto encoded =
+            midi.value().panic ? wire::encode_midi_panic() : wire::encode_midi(midi.value().events);
         const auto again = wire::decode_midi(encoded);
         if (!again || again.value() != midi.value()) {
             std::abort();

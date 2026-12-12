@@ -67,6 +67,32 @@ TEST(PeerMidiInboxTest, MalformedMessagesAreRejected) {
     EXPECT_EQ(pull(*queue).count, 0U);
 }
 
+TEST(PeerMidiInboxTest, PanicMessageRequestsPanicAndKeepsAccepting) {
+    common::FakeClock clock;
+    PeerMidiInbox inbox(clock);
+    auto queue = inbox.admit(kPeer, kStrip);
+    inbox.on_midi_message(kPeer, note_on_message(60));
+    inbox.on_midi_message(kPeer, wire::encode_midi_panic());
+    const auto first = pull(*queue);
+    EXPECT_TRUE(first.panic);
+    EXPECT_EQ(first.count, 0U);  // Panic より前の Note On は鳴らさない
+    // 送信ミュートを解いて弾き直した音は鳴る。
+    inbox.on_midi_message(kPeer, note_on_message(62));
+    const auto second = pull(*queue);
+    EXPECT_FALSE(second.panic);
+    EXPECT_EQ(second.count, 1U);
+    EXPECT_EQ(inbox.rejected_count(), 0U);
+}
+
+TEST(PeerMidiInboxTest, PanicMessageFromPeerNotAdmittedIsRejected) {
+    common::FakeClock clock;
+    PeerMidiInbox inbox(clock);
+    auto queue = inbox.admit(kPeer, kStrip);
+    inbox.on_midi_message(kNewPeer, wire::encode_midi_panic());
+    EXPECT_EQ(inbox.rejected_count(), 1U);
+    EXPECT_FALSE(pull(*queue).panic);
+}
+
 TEST(PeerMidiInboxTest, SuspendRequestsPanicAndStopsAcceptingUntilResume) {
     common::FakeClock clock;
     PeerMidiInbox inbox(clock);

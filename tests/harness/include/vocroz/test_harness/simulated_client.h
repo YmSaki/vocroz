@@ -6,6 +6,9 @@
 // HostLink ポートで接続を張り、CaptureControl
 // ポートの送信ミュートが解けている間だけメディアを送る。 UI、ランデブーサーバー、設定は session
 // のフェイクを使い、テストから直接操作する。
+// MIDI は製品と同じ ClientMidiSender で MIDI レーンへ送る。MIDI 機器は 1
+// 台（kHarnessMidiInputId）を 模し、テストが play_midi()
+// で打鍵を渡す（docs/adr/0059-client-midi-send.md）。
 #pragma once
 
 #include <cstdint>
@@ -18,9 +21,11 @@
 
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/netsim/simulated_network.h"
+#include "vocroz/session/client_midi_sender.h"
 #include "vocroz/session/client_session.h"
 #include "vocroz/session/ports/capture_control.h"
 #include "vocroz/session/ports/host_link.h"
+#include "vocroz/session/ports/midi_send_control.h"
 #include "vocroz/transport/noise_ik_handshake.h"
 #include "vocroz/transport/opus_frame_encoder.h"
 #include "vocroz/transport/ports/control_message_listener.h"
@@ -34,6 +39,9 @@
 #include "fakes/fake_ui_event_sink.h"
 
 namespace vocroz::test_harness {
+
+/// 試験の子機が持つ MIDI 機器の ID。子機の UI から SelectMidiInput で選ぶ。
+inline constexpr const char* kHarnessMidiInputId = "harness-midi";
 
 /// 子機の設定。
 struct SimulatedClientConfig {
@@ -59,6 +67,7 @@ struct SimulatedClientStats {
 /// コントロールスレッド、ネットワーク受信スレッド、オーディオスレッドの役をすべてする）。
 class SimulatedClient final : private session::CaptureControl,
                               private session::HostLink,
+                              private session::MidiSendControl,
                               private transport::ControlMessageListener,
                               private transport::LivenessListener {
 public:
@@ -106,6 +115,17 @@ public:
     /// @param block キャプチャのブロック
     void capture_app_audio(std::span<const float> block);
 
+    /// MIDI 機器で 1 つ打鍵したことにする（MIDI の受信スレッドのコールバックの代わり）。
+    /// 子機が MIDI 機器を開いていれば、製品と同じく送り口に積み、すぐに送る（製品ではコントロール
+    /// スレッドを起こして送る）。送信ミュート中は送らない。
+    /// @param status ステータスバイト
+    /// @param data1  データバイト 1
+    /// @param data2  データバイト 2（2 バイトのメッセージなら無視する）
+    void play_midi(std::uint8_t status, std::uint8_t data1, std::uint8_t data2);
+
+    /// MIDI 機器が抜かれたことにする。製品と同じく session に知らせ、session が閉じる。
+    void unplug_midi();
+
     /// 時間を進めたあとの処理（ハンドシェイクの再送、信頼制御層の再送とキープアライブ、死活監視、
     /// 接続の張り直し、session の tick）。ネットワークの配送のあとに呼ぶ。
     void step();
@@ -126,10 +146,17 @@ private:
 
     void capture_input(control_protocol::InputSourceKind kind, std::span<const float> block);
 
+    // session::MidiSendControl
+    std::vector<control_protocol::MidiDevice> list_midi_inputs() override;
+    bool open_midi_input(const std::string& device_id) override;
+    void close_midi_input() override;
+    void set_midi_send_muted(bool muted) override;
+
     // session::HostLink
     void connect(const session::HostEndpoint& endpoint) override;
     void reconnect() override;
     void send(std::span<const std::uint8_t> message) override;
+    bool send_midi(std::span<const std::uint8_t> message) override;
     void apply_return_mute(bool muted, std::uint32_t epoch) override;
     void close() override;
 
@@ -163,6 +190,10 @@ private:
     session::FakeOutputDeviceControl outputs_;
     session::FakeSettingsStore settings_;
     common::FakeLogger logger_;
+    // MIDI の送り口は session より先に作る（session の start() が送信ミュートを反映する）。
+    session::ClientMidiSender midi_sender_{*this, {}};
+    bool midi_open_ = false;
+    bool midi_plugged_ = true;
     std::unique_ptr<session::ClientSession> session_;
     std::optional<transport::PublicKey> host_public_key_;
     // 応答を待っているハンドシェイク。応答が来るまで同じ 1 つ目を再送する。

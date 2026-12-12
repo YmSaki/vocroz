@@ -130,6 +130,10 @@ struct ClientSettings {
     std::uint8_t input_channels = 1;
     /// 最後に選んだ返送モニターの出力デバイスの永続 ID。std::nullopt は「出力なし」。
     std::optional<std::string> output_device_id;
+    /// 最後に選んだ、親機へ送る MIDI 入力デバイスの永続 ID。std::nullopt は「MIDI なし」。
+    /// 起動時に開くが、送るかどうかは送信ミュートに従うので、起動直後は送らない
+    /// （docs/adr/0059-client-midi-send.md）。
+    std::optional<std::string> midi_input_id;
 
     friend bool operator==(const ClientSettings&, const ClientSettings&) = default;
 };

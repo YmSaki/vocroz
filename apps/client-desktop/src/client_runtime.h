@@ -12,6 +12,8 @@
 // - オーディオスレッド: CaptureProcessor（エンコードまで）と、返送の出力デバイスの ReturnPlayer
 // - 送信スレッド: PacketSender（暗号化と送信）
 // - ネットワーク受信スレッド: ReceiveRouter と HostReceivePath（復号と返送のジッターバッファ）
+// - MIDI の受信スレッド: 選んだ MIDI 入力ポートのコールバック（ClientMidiSender のキューに積み、
+//   midi_wakeup でコントロールスレッドを起こす。docs/adr/0059-client-midi-send.md）
 #pragma once
 
 #include <cstdint>
@@ -21,6 +23,7 @@
 #include <vector>
 
 #include "vocroz/audio_core/ports/audio_device_catalog.h"
+#include "vocroz/audio_core/ports/midi_device_catalog.h"
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/common/result.h"
@@ -28,6 +31,7 @@
 #include "vocroz/network/ports/network_environment.h"
 #include "vocroz/network/ports/udp_endpoint.h"
 #include "vocroz/network/receive_router.h"
+#include "vocroz/session/client_midi_sender.h"
 #include "vocroz/session/client_session.h"
 #include "vocroz/session/ports/rendezvous_client.h"
 #include "vocroz/session/ports/settings_store.h"
@@ -39,6 +43,7 @@
 
 #include "capture_processor.h"
 #include "client_capture.h"
+#include "client_midi.h"
 #include "host_connection.h"
 #include "host_link_listener.h"
 #include "host_receive_path.h"
@@ -78,6 +83,11 @@ public:
         InputDeviceOpener& inputs;
         InputDeviceOpener& app_audio;  ///< アプリ音声（このプロセスの音を除くループバック）を開く
         OutputDeviceOpener& outputs;  ///< 返送モニターの出力デバイスを開く
+        audio_core::MidiDeviceCatalog& midi_devices;  ///< 親機へ送る MIDI 入力ポートの一覧
+        MidiInputOpener midi_inputs;                  ///< MIDI 入力ポートの作り方
+        /// MIDI が届いたときにコントロールスレッドを起こし、flush_midi() を呼ばせる関数。MIDI の
+        /// 受信スレッドから呼ぶ。ブロックしないこと。空なら poll() の周期で送る（遅れる）。
+        session::ClientMidiSender::Wakeup midi_wakeup;
         session::RendezvousClient& rendezvous;  ///< 招待の解決（結果は invites に入る）
         InviteInbox& invites;
         session::SettingsStore& settings;
@@ -126,6 +136,10 @@ public:
     /// 参加の手続き中か参加中（ウィンドウを閉じる前に確認が要る状態）なら true を返す。
     [[nodiscard]] bool in_session() const;
 
+    /// MIDI の受信スレッドから届いた MIDI を親機へ送る。midi_wakeup で起こされたときに呼ぶ。
+    /// poll() も毎回呼ぶので、起こせなかったときもその周期で送られる。
+    void flush_midi();
+
     /// 終了の前に、参加中なら退出を親機へ知らせる。ウィンドウを閉じるときに 1 回呼ぶ。
     void leave();
 
@@ -162,6 +176,10 @@ private:
     ReturnPlayer player_;
     ReturnOutputDevices return_outputs_;
     HostConnection connection_;
+    // MIDI の送り口は接続（HostLink）より後に作り、先に破棄する。MIDI の入力は送り口より後に作り、
+    // 先に破棄する（入力を止めてからでないと、受信スレッドが送り口を呼びうる）。
+    session::ClientMidiSender midi_sender_;
+    ClientMidi midi_;
     session::ClientSession session_;
     // 2 つ目の起動から最後に渡された招待。hello のたびに送り直す（show_invite()）。
     std::optional<std::string> forwarded_invite_;

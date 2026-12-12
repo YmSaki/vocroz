@@ -4,8 +4,10 @@
 # 参加者とチャンネルストリップの状態、コマンドの適用と認可、子機と親機の間の制御メッセージの形式。
 # OS の API を呼ばず、外部 I/O（ミキサー、接続、ランデブーサーバー、設定、UI）はポート経由で使う。
 add_library(vocroz_session STATIC
+  src/client_midi_sender.cpp
   src/client_session.cpp
   src/detail/file_name_utils.cpp
+  src/detail/midi_device_utils.cpp
   src/detail/text_utils.cpp
   src/external_output_book.cpp
   src/gain_sequence_gate.cpp
@@ -53,6 +55,7 @@ if(VOCROZ_BUILD_TESTS)
   target_link_libraries(vocroz_session_fakes INTERFACE vocroz::session)
 
   vocroz_add_unit_test(session_tests
+    tests/client_midi_sender_test.cpp
     tests/client_session_test.cpp
     tests/client_state_machine_test.cpp
     tests/connection_state_machine_test.cpp
@@ -66,6 +69,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/invite_book_test.cpp
     tests/invite_code_test.cpp
     tests/gain_sequence_gate_test.cpp
+    tests/midi_device_utils_test.cpp
     tests/midi_message_codec_test.cpp
     tests/midi_timeline_test.cpp
     tests/output_device_state_machine_test.cpp

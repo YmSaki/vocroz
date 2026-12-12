@@ -9,6 +9,8 @@
 //   同じストリップへの復帰
 // - 送信ミュート（初期ミュート、ミュートの世代番号）、入力デバイスの選択と「入力なし」の検知
 // - 返送モニターを鳴らす出力デバイスの選択と抜去の検知（docs/adr/0036-return-monitor.md）
+// - 親機へ送る MIDI 機器の選択、保存、抜去と挿し直し。MIDI も送信ミュートに従う
+//   （docs/adr/0059-client-midi-send.md）
 // - コマンドの適用（revision の競合の拒否、重複した request_id の無視）
 // 副作用（キャプチャ、親機への接続、ランデブーサーバー、設定、UI への通知）はポート経由で行う。
 #pragma once
@@ -27,6 +29,7 @@
 #include "vocroz/session/invite_code.h"
 #include "vocroz/session/ports/capture_control.h"
 #include "vocroz/session/ports/host_link.h"
+#include "vocroz/session/ports/midi_send_control.h"
 #include "vocroz/session/ports/output_device_control.h"
 #include "vocroz/session/ports/rendezvous_client.h"
 #include "vocroz/session/ports/settings_store.h"
@@ -45,6 +48,8 @@ public:
         HostLink& link;
         /// 返送モニターを鳴らす出力デバイス。
         OutputDeviceControl& outputs;
+        /// 親機へ送る MIDI の入力と送信ミュート。
+        MidiSendControl& midi;
         RendezvousClient& rendezvous;
         SettingsStore& settings;
         const common::Clock& clock;
@@ -58,8 +63,10 @@ public:
     ClientSession(const ClientSession&) = delete;
     ClientSession& operator=(const ClientSession&) = delete;
 
-    /// 設定を読み、初期状態（送信ミュート、未接続）をキャプチャへ反映する。
+    /// 設定を読み、初期状態（送信ミュート、未接続）をキャプチャと MIDI の送信へ反映する。
     /// 保存した返送の出力デバイスがあれば開き、開けなければ「出力なし」の表示にする。
+    /// 保存した MIDI 機器があれば開くが、送信ミュートなので MIDI は送らない。開けなければ
+    /// midi_input_missing にする。
     /// 設定が読めなくても既定値で始める。起動時に 1 回だけ呼ぶ。
     void start();
 
@@ -115,6 +122,15 @@ public:
     /// 返送を鳴らしていた出力デバイスが抜去された。出力を閉じ、ほかのデバイスへは切り替えない。
     /// 選択中の ID は残し、出演者が選び直すのを待つ。
     void on_output_device_lost();
+
+    /// MIDI 機器の一覧を数え直す。一覧が変わったときだけ UI に知らせ、選択中の機器が一覧に戻ったら
+    /// 開き直し、一覧から消えたら閉じる（親機に Panic を送る）。ほかの機器へは切り替えない。
+    /// 一覧が変わらなければ、開けなかった機器を開き直さない。1 秒程度の間隔で呼ぶ。
+    void refresh_midi_inputs();
+
+    /// 開いていた MIDI 機器が抜去された。閉じて（親機に Panic を送る）midi_input_missing にする。
+    /// 選択中の ID は残し、同じ機器が一覧に戻ったら refresh_midi_inputs() で開き直す。
+    void on_midi_input_lost();
 
     /// 時刻で決まる処理（再接続の猶予）を進める。100 ms〜1 s の間隔で呼ぶ。
     void tick();
