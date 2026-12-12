@@ -65,6 +65,12 @@ std::string_view screen_name(UiScreen screen) {
 /// UI を表示する WebBrowserComponent。
 /// ネイティブ連携を有効にしているので、埋め込んだ UI 以外のページには移動させない
 /// （外部のページに window.__JUCE__ を触らせないため）。
+///
+/// DevTools は、JUCE が JUCE_DEBUG でないビルド（Release と RelWithDebInfo。製品は Release）で
+/// WebView2 の AreDevToolsEnabled を false にするので、製品では F12 からも右クリックの「検査」から
+/// も開けない。Debug のビルドでは開けるので、開発ではそのまま使える。JUCE を更新するときは、
+/// この扱いが変わっていないことを確かめる（cmake/juce.cmake）。
+/// 既定のコンテキストメニューは UI が抑える（ui/src/utils/context-menu.ts）。
 class UiWebView final : public juce::WebBrowserComponent {
 public:
     explicit UiWebView(const Options& options) : juce::WebBrowserComponent(options) {}
@@ -90,6 +96,12 @@ public:
     void pageFinishedLoading(const juce::String& url) override {
         loaded_ = url.startsWith(getResourceProviderRoot());
     }
+
+    /// window.open や target="_blank" で新しいウィンドウを開こうとしたときに呼ばれる。
+    /// JUCE は WebView2 の NewWindowRequested でここを呼んだあと要求を処理済みにするので、
+    /// 何もしなければウィンドウは開かず、window.open は null を返す。新しいウィンドウは
+    /// pageAboutToLoad の確認を通らず外部のページを読み込めてしまうので、開き先を問わず開かない。
+    void newWindowAttemptingToLoad(const juce::String& /*url*/) override {}
 
 private:
     bool loaded_ = false;

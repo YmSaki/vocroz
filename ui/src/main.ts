@@ -29,6 +29,7 @@ import { OptimisticStore } from "./state/optimistic-store";
 import { PluginStore } from "./state/plugin-store";
 import { ToastStore } from "./state/toast-store";
 import { UpdateStore } from "./state/update-store";
+import { suppressDefaultContextMenu } from "./utils/context-menu";
 import "./theme.css";
 
 /**
@@ -49,6 +50,9 @@ async function main(): Promise<void> {
   const config = readLaunchConfig(juce?.initialisationData, window.location.search);
   setLocale(detectLocale(config.lang, navigator.languages));
   document.documentElement.dataset["mode"] = config.mode;
+  // WebView の中では既定のコンテキストメニューを出さない。ブラウザでの開発時は、検証ツールを
+  // 右クリックから開けるよう残す（Debug のビルドの WebView では F12 で DevTools を開ける）。
+  if (juce !== undefined) suppressDefaultContextMenu(document);
 
   const transport =
     juce !== undefined ? new JuceTransport(juce.backend) : await createFakeTransport(config.mode);

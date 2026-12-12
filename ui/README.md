@@ -36,3 +36,8 @@ npm run build      # 型検査と dist/ への出力
 | `vocrozFake.simulateReconnect()` | 子機の回線の途絶と再接続 |
 
 子機の招待に `expired`、`reject`、`unreachable` を含めると、それぞれ招待の期限切れ、参加の拒否、NAT 越えの不成立になります。
+
+## Content-Security-Policy
+
+`npm run build` の成果物の `index.html` には、Content-Security-Policy の `meta` が入ります（`vite.config.ts`）。スクリプトとスタイルはリソースプロバイダーのルートからだけ読み込み、インラインのスクリプトとスタイル、イベントハンドラー属性、`eval` と `new Function` は止まります。
+開発サーバー（`npm run dev`）は HMR のためにスタイルをインラインで差し込むので、CSP を入れません。インラインの `<script>` と `<style>`、`eval` を使うコードは、開発サーバーでは動いても WebView では止まるので書きません（Preact の `style={{ ... }}` は使えます）。
