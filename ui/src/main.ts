@@ -9,10 +9,13 @@ import { EngineClient } from "./ipc/engine-client";
 import { findJuce, JuceTransport } from "./ipc/juce-transport";
 import { JuceWindowControl } from "./ipc/juce-window";
 import { readLaunchConfig, type UiMode } from "./ipc/launch-config";
+import type { VideoLayerGeometry } from "./ipc/messages";
 import type { Transport } from "./ipc/transport";
 import { ClientScreen } from "./screens/client/ClientScreen";
 import { MixerScreen } from "./screens/mixer/MixerScreen";
 import { MediaScreen } from "./screens/media/MediaScreen";
+import { connectLayerGeometryFeedback } from "./screens/production/layer-feedback";
+import { ProductionScreen } from "./screens/production/ProductionScreen";
 import { RoutingScreen } from "./screens/routing/RoutingScreen";
 import {
   connectContinuousFeedback,
@@ -29,6 +32,7 @@ import { OptimisticStore } from "./state/optimistic-store";
 import { PluginStore } from "./state/plugin-store";
 import { ToastStore } from "./state/toast-store";
 import { UpdateStore } from "./state/update-store";
+import { VideoStore } from "./state/video-store";
 import { suppressDefaultContextMenu } from "./utils/context-menu";
 import "./theme.css";
 
@@ -98,15 +102,21 @@ async function main(): Promise<void> {
     const engineLink = new EngineLinkStore();
     const linkStats = new LinkStatsStore();
     const plugins = new PluginStore();
+    // 映像の状態は映像の画面（Production Editor）だけが使う（docs/adr/0046-video-architecture.md）。
+    const video = new VideoStore();
+    const layerDrags = new OptimisticStore<VideoLayerGeometry>();
+    connectLayerGeometryFeedback(client, layerDrags, toasts);
     client.subscribe((message) => {
       store.apply(message);
       engineLink.apply(message);
       plugins.apply(message);
+      video.apply(message);
       if (message.type === "link_stats") linkStats.apply(message);
     });
-    // JUCE 上では、ルーティング画面とメディア画面は別の窓で開く（docs/adr/0038-routing-window.md、
-    // docs/adr/0043-recording-and-media-player.md）。窓はネイティブ側が開き、その窓の UI は
-    // screen=routing か screen=media で起動して自分でエンジンの状態を受け取る。
+    // JUCE 上では、ルーティング画面、メディア画面、映像の画面は別の窓で開く
+    // （docs/adr/0038-routing-window.md、docs/adr/0043-recording-and-media-player.md、
+    // docs/adr/0046-video-architecture.md）。窓はネイティブ側が開き、その窓の UI は
+    // screen=routing、screen=media か screen=production で起動して自分でエンジンの状態を受け取る。
     const windows = juce !== undefined ? new JuceWindowControl(juce.backend) : undefined;
     if (windows !== undefined && config.screen === "media") {
       render(
@@ -114,6 +124,22 @@ async function main(): Promise<void> {
           client,
           store,
           engineLink,
+          toasts,
+          onClose: () => windows.close(),
+          inOwnWindow: true,
+        }),
+        root,
+      );
+      client.hello();
+      return;
+    }
+    if (windows !== undefined && config.screen === "production") {
+      render(
+        h(ProductionScreen, {
+          client,
+          video,
+          engineLink,
+          layerDrags,
           toasts,
           onClose: () => windows.close(),
           inOwnWindow: true,
@@ -166,6 +192,7 @@ async function main(): Promise<void> {
           plugins,
           onOpenRouting: windows !== undefined ? () => windows.openRouting() : showRouting,
           onOpenMedia: windows !== undefined ? () => windows.openMedia() : showMedia,
+          onOpenProduction: windows !== undefined ? () => windows.openProduction() : showProduction,
         }),
         root,
       );
@@ -177,6 +204,18 @@ async function main(): Promise<void> {
           engineLink,
           plugins,
           optimistic,
+          toasts,
+          onClose: showMixer,
+        }),
+        root,
+      );
+    const showProduction = (): void =>
+      render(
+        h(ProductionScreen, {
+          client,
+          video,
+          engineLink,
+          layerDrags,
           toasts,
           onClose: showMixer,
         }),

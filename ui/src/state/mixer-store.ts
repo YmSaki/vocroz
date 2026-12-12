@@ -90,7 +90,7 @@ export class MixerStore extends Store<MixerState> {
       case "link_stats":
       case "notice":
       case "invite_received":
-      // 映像の状態は映像の画面ができるまで保持しない（docs/adr/0046-video-architecture.md）。
+      // 映像の状態は映像の画面のストア（VideoStore）が保持する（docs/adr/0046-video-architecture.md）。
       case "video_updated":
       case "video_source_updated":
       case "video_source_removed":

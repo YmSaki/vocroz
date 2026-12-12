@@ -191,6 +191,7 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   set_program_scene: keysOf<UiMessageOf<"set_program_scene">>({ ...kDiscreteKeys, scene_id: true }),
   set_video_canvas: keysOf<UiMessageOf<"set_video_canvas">>({ ...kDiscreteKeys, canvas: true }),
   set_video_preview: keysOf<UiMessageOf<"set_video_preview">>({ ...kDiscreteKeys, enabled: true }),
+  restart_video_process: keysOf<UiMessageOf<"restart_video_process">>(kDiscreteKeys),
   set_video_layer_geometry: keysOf<UiMessageOf<"set_video_layer_geometry">>({
     type: true,
     entity_id: true,

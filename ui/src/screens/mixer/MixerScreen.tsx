@@ -2,7 +2,7 @@
 // 親機のミキサー画面（Container）。
 // ストアを購読して描画し、操作をコマンドにしてエンジンへ送る。
 //
-// レイアウト: 上部のステータス帯、ルーティング画面とメディア画面と外部出力と MIDI の Panic と開発中の機能のツールバー、
+// レイアウト: 上部のステータス帯、ルーティング画面とメディア画面と映像の画面と外部出力と MIDI の Panic と開発中の機能のツールバー、
 // 中央のチャンネル領域（横スクロール）、必要に応じて承認パネルと外部出力のパネルと通知履歴、右端に固定した Master。
 
 import { useState } from "preact/hooks";
@@ -57,6 +57,8 @@ export interface MixerScreenProps {
   onOpenRouting: () => void;
   /** メディア画面（録音とメディアプレイヤー）を開く。 */
   onOpenMedia: () => void;
+  /** 映像の画面（Production Editor）を開く。 */
+  onOpenProduction: () => void;
   /** クリップボードへの書き込み。テストで差し替えられるようにする。 */
   writeClipboard?: (text: string) => Promise<void>;
 }
@@ -65,7 +67,6 @@ export interface MixerScreenProps {
 export const kMixerPlannedFeatures: readonly MessageKey[] = [
   "feature.virtual_device",
   "feature.vst",
-  "feature.video",
 ];
 
 const defaultWriteClipboard = (text: string) => navigator.clipboard.writeText(text);
@@ -83,6 +84,7 @@ export function MixerScreen({
   plugins,
   onOpenRouting,
   onOpenMedia,
+  onOpenProduction,
   writeClipboard = defaultWriteClipboard,
 }: MixerScreenProps) {
   const state = useStore(store);
@@ -171,6 +173,9 @@ export function MixerScreen({
         </button>
         <button type="button" class="mixer-toolbar__button" onClick={onOpenMedia}>
           {t("feature.media")}
+        </button>
+        <button type="button" class="mixer-toolbar__button" onClick={onOpenProduction}>
+          {t("feature.video")}
         </button>
         {/* 音源（VSTi）と MIDI の経路はルーティング画面で編集する（docs/adr/0056-instrument-and-midi-routing.md）。 */}
         <button type="button" class="mixer-toolbar__button" onClick={onOpenRouting}>

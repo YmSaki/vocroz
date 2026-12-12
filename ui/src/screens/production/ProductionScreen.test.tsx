@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// 映像の画面。離散の操作は ACK を待って表示を変え、レイヤーのドラッグだけは操作中に手元の値を出す
+// （エンジン主権と楽観的更新）。プレビューは画面が出ている間だけ購読する。削除は確認してから送り、
+// 開発中の機能は「開発中」と知らせるだけで状態を変えない。
+import { act, fireEvent, render, screen, within } from "@testing-library/preact";
+import { beforeEach, describe, expect, it } from "vitest";
+import { EngineClient } from "../../ipc/engine-client";
+import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
+import type { UiToEngineMessage, VideoLayerGeometry } from "../../ipc/messages";
+import { EngineLinkStore } from "../../state/engine-link-store";
+import { OptimisticStore } from "../../state/optimistic-store";
+import { ToastStore } from "../../state/toast-store";
+import { VideoStore } from "../../state/video-store";
+import { FakeTimers } from "../../utils/fake-timers";
+import { connectNotices } from "../shared/feedback";
+import { connectLayerGeometryFeedback } from "./layer-feedback";
+import { ProductionScreen } from "./ProductionScreen";
+
+let timers: FakeTimers;
+let engine: FakeMixerEngine;
+let client: EngineClient;
+let toasts: ToastStore;
+let sent: UiToEngineMessage[];
+let closed: number;
+let unmount: () => void;
+
+async function advance(ms: number) {
+  await act(async () => timers.advance(ms));
+}
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const sentOf = (type: UiToEngineMessage["type"]) => sent.filter((m) => m.type === type);
+
+beforeEach(async () => {
+  timers = new FakeTimers();
+  engine = new FakeMixerEngine({ timers, meterIntervalMs: 50, latencyMs: 10, random: () => 0 });
+  // 画面が送ったメッセージを記録する。
+  sent = [];
+  const send = engine.send.bind(engine);
+  engine.send = (message: UiToEngineMessage) => {
+    sent.push(message);
+    send(message);
+  };
+  client = new EngineClient(engine, timers, "pv");
+  const video = new VideoStore();
+  const layerDrags = new OptimisticStore<VideoLayerGeometry>();
+  const engineLink = new EngineLinkStore();
+  toasts = new ToastStore(timers, () => 0);
+  client.subscribe((m) => {
+    engineLink.apply(m);
+    video.apply(m);
+  });
+  connectNotices(client, toasts);
+  connectLayerGeometryFeedback(client, layerDrags, toasts);
+  closed = 0;
+  ({ unmount } = render(
+    <ProductionScreen
+      client={client}
+      video={video}
+      engineLink={engineLink}
+      layerDrags={layerDrags}
+      toasts={toasts}
+      onClose={() => (closed += 1)}
+      inOwnWindow
+    />,
+  ));
+  client.hello();
+  await advance(20);
+});
+
+describe("映像の画面", () => {
+  it("シーン、ソース、編集中のシーンのレイヤーを出し、閉じるボタンで窓を閉じる", () => {
+    expect(screen.getByRole("listitem", { name: "メイン" })).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: "資料" })).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: "ロゴ" })).toBeTruthy();
+    // 番組のシーン（メイン）を編集している。
+    expect(screen.getByRole("button", { name: "ロゴ のレイヤー" })).toBeTruthy();
+    fireEvent.click(button("閉じる"));
+    expect(closed).toBe(1);
+  });
+
+  it("開いたらプレビューを購読し、閉じたら購読をやめる", async () => {
+    await advance(400);
+    expect(engine.video.previewEnabled()).toBe(true);
+    await advance(200);
+    expect(engine.video.processState()).toBe("RUNNING");
+    unmount();
+    await advance(20);
+    expect(engine.video.previewEnabled()).toBe(false);
+    const previews = sentOf("set_video_preview");
+    expect(previews.map((m) => ("enabled" in m ? m.enabled : undefined))).toEqual([true, false]);
+  });
+
+  it("ソースの追加は ACK が来てから一覧に出る", async () => {
+    fireEvent.click(button("ソースを追加"));
+    const form = screen.getByRole("form", { name: "ソースを追加" });
+    fireEvent.change(within(form).getByRole("combobox", { name: "種類" }), {
+      target: { value: "STILL_IMAGE" },
+    });
+    fireEvent.input(within(form).getByRole("textbox", { name: "名前" }), {
+      target: { value: "背景" },
+    });
+    fireEvent.input(
+      within(form).getByRole("textbox", { name: "画像のファイル（メディアフォルダからのパス）" }),
+      { target: { value: "images/bg.png" } },
+    );
+    fireEvent.click(within(form).getByRole("button", { name: "追加" }));
+    expect(screen.queryByRole("listitem", { name: "背景" })).toBeNull();
+    await advance(20);
+    expect(screen.getByRole("listitem", { name: "背景" })).toBeTruthy();
+    const added = sentOf("add_video_source")[0];
+    expect(added).toMatchObject({ entity_id: "video", config: { kind: "STILL_IMAGE" } });
+    if (added === undefined || !("source_id" in added)) throw new Error("unreachable");
+    expect(added.source_id.startsWith("src-")).toBe(true);
+  });
+
+  it("ソースを編集中のシーンに追加すると、レイヤーが手前に加わる", async () => {
+    fireEvent.click(button("発表資料 を編集中のシーンに追加"));
+    await advance(20);
+    const layers = engine.video.scene("scene-main")?.config.layers ?? [];
+    expect(layers.at(-1)?.source_id).toBe("src-slides");
+    expect(screen.getByRole("button", { name: "発表資料 のレイヤー" })).toBeTruthy();
+  });
+
+  it("Z-order を変えると ACK の後に並びが変わる", async () => {
+    fireEvent.click(button("メイン画面 を手前へ"));
+    await advance(20);
+    const layers = engine.video.scene("scene-main")?.config.layers ?? [];
+    expect(layers.map((l) => l.layer_id)).toEqual(["layer-main-logo", "layer-main-display"]);
+  });
+
+  it("レイヤーの移動は操作中に表示を変え、ACK で確定する", async () => {
+    const logo = button("ロゴ のレイヤー");
+    const before = logo.style.left;
+    fireEvent.keyDown(logo, { key: "ArrowRight" });
+    // 楽観的更新なので、ACK の前に表示が動く。
+    expect(button("ロゴ のレイヤー").style.left).not.toBe(before);
+    await advance(50);
+    const layer = engine.video
+      .scene("scene-main")
+      ?.config.layers.find((l) => l.layer_id === "layer-main-logo");
+    expect(layer?.geometry.x).toBeCloseTo(0.83, 5);
+    expect(sentOf("set_video_layer_geometry").length).toBeGreaterThan(0);
+    // ドラッグは revision を進めない。
+    expect(engine.video.scene("scene-main")?.revision).toBe(1);
+  });
+
+  it("レイヤーの移動に ACK が来なければ、エンジンの値の表示に戻して知らせる", async () => {
+    engine.setDropAcks(true);
+    fireEvent.keyDown(button("ロゴ のレイヤー"), { key: "ArrowRight" });
+    await advance(600);
+    // 手元の値を捨て、エンジンから届いた配置を出す。
+    const x = engine.video
+      .scene("scene-main")
+      ?.config.layers.find((l) => l.layer_id === "layer-main-logo")?.geometry.x;
+    expect(button("ロゴ のレイヤー").style.left).toBe(`${(x ?? 0) * 100}%`);
+    expect(
+      screen.getByText("レイヤーの配置がエンジンに反映されなかったため、表示を戻しました。"),
+    ).toBeTruthy();
+  });
+
+  it("番組に出していないシーンを番組に出す", async () => {
+    fireEvent.click(button("資料 を番組に出す"));
+    expect(engine.video.video().program_scene_id).toBe("scene-main");
+    await advance(20);
+    expect(engine.video.video().program_scene_id).toBe("scene-slides");
+    expect(within(screen.getByRole("listitem", { name: "資料" })).getByText("番組")).toBeTruthy();
+  });
+
+  it("番組に出ているシーンは削除できない", () => {
+    expect(button("メイン を削除").disabled).toBe(true);
+  });
+
+  it("ソースの削除は確認してから送る", async () => {
+    fireEvent.click(button("ロゴ を削除"));
+    const dialog = screen.getByRole("alertdialog");
+    expect(engine.video.source("src-logo")).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "削除" }));
+    await advance(20);
+    expect(engine.video.source("src-logo")).toBeUndefined();
+    expect(screen.queryByRole("listitem", { name: "ロゴ" })).toBeNull();
+  });
+
+  it("映像の処理が繰り返し落ちたら、起動し直すボタンを出す", async () => {
+    await act(async () => engine.video.simulateProcessFailed());
+    expect(screen.getByText("映像の処理: 停止（繰り返し失敗）")).toBeTruthy();
+    fireEvent.click(button("映像の処理を起動し直す"));
+    await advance(400);
+    expect(engine.video.processState()).toBe("RUNNING");
+    expect(screen.queryByRole("button", { name: "映像の処理を起動し直す" })).toBeNull();
+  });
+
+  it("ソースを見失ったらレイヤーと一覧に示す", async () => {
+    await act(async () => engine.video.simulateSourceLost("src-logo"));
+    const item = screen.getByRole("listitem", { name: "ロゴ" });
+    expect(within(item).getByText("見失いました")).toBeTruthy();
+  });
+
+  it("録画、外部出力、一覧から選ぶは開発中と知らせるだけで、コマンドを送らない", async () => {
+    const before = sent.length;
+    fireEvent.click(button("録画"));
+    fireEvent.click(button("映像の外部出力"));
+    fireEvent.click(button("ソースを追加"));
+    fireEvent.click(button("一覧から選ぶ"));
+    await advance(20);
+    expect(sent.slice(before).filter((m) => m.type !== "hello")).toEqual([]);
+    expect(screen.getAllByText(/は現在開発中です/).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("映像の画面（エンジンにつながる前）", () => {
+  it("状態が届くまでは待っている表示を出し、コマンドを送らない", () => {
+    const fresh = new FakeMixerEngine({ timers, meterIntervalMs: 0 });
+    const freshSent: UiToEngineMessage[] = [];
+    const send = fresh.send.bind(fresh);
+    fresh.send = (m: UiToEngineMessage) => {
+      freshSent.push(m);
+      send(m);
+    };
+    unmount();
+    render(
+      <ProductionScreen
+        client={new EngineClient(fresh, timers, "pv")}
+        video={new VideoStore()}
+        engineLink={new EngineLinkStore()}
+        layerDrags={new OptimisticStore<VideoLayerGeometry>()}
+        toasts={toasts}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "ソースを追加" })).toBeNull();
+    expect(freshSent).toEqual([]);
+  });
+});

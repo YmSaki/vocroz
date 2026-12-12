@@ -24,6 +24,7 @@ import { FakeMedia } from "./fake-media";
 import { FakePlugins, type PluginSlot } from "./fake-plugins";
 import { FakeRouting } from "./fake-routing";
 import { FakeUpdate } from "./fake-update";
+import { FakeVideo, isVideoCommand } from "./fake-video";
 
 /** フェイクエンジンの初期状態の種類。demo は画面を一通り確かめられる参加者をあらかじめ置く。 */
 export type MixerScenario = "demo" | "empty";
@@ -182,6 +183,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   private stopped = false;
   /** 更新の確認と適用（本物では remote-pa が受け持つ）。 */
   readonly updates: FakeUpdate;
+  /** 映像（Production Editor の相手）。デモではソースとシーンを置いておく。 */
+  readonly video: FakeVideo;
 
   constructor(options: FakeMixerEngineOptions = {}) {
     super(options);
@@ -189,6 +192,7 @@ export class FakeMixerEngine extends FakeEngineBase {
     this.state = initialSnapshot(scenario);
     this.nextIndex = 9;
     // デモでは更新が見つかっている状態から始め、セッション中の適用の拒否を確かめられるようにする。
+    this.video = new FakeVideo((message) => this.emit(message), this.timers, scenario === "demo");
     this.updates = new FakeUpdate(
       this.timers,
       (message) => this.emit(message),
@@ -252,6 +256,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   simulateEngineRestart(): void {
     this.stopped = false;
     this.state = initialSnapshot("empty");
+    // 映像の番組は保存した値から戻り、映像のプロセスとプレビューの購読はなくなる。
+    this.video.restartEngine();
     this.sendFullState();
   }
 
@@ -329,6 +335,7 @@ export class FakeMixerEngine extends FakeEngineBase {
   }
 
   protected override onMeterTick(intervalMs: number): void {
+    this.video.tick(intervalMs);
     const tick = this.media.tick(intervalMs);
     if (tick.recorder) this.emitRecorder();
     if (tick.player) this.emitMediaPlayer();
@@ -394,7 +401,6 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_app_audio":
         this.reject(message, "INVALID_STATE");
         return;
-      // 映像はまだフェイクエンジンで模擬しない。映像の画面ができたら状態を持たせる。
       case "add_video_source":
       case "set_video_source":
       case "remove_video_source":
@@ -404,9 +410,11 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_program_scene":
       case "set_video_canvas":
       case "set_video_preview":
-        this.reject(message, "INVALID_STATE");
+      case "restart_video_process":
+        this.applyCommand(message);
         return;
       case "set_video_layer_geometry":
+        this.video.setLayerGeometry(message, !this.dropAcks);
         return;
     }
   }
@@ -438,6 +446,8 @@ export class FakeMixerEngine extends FakeEngineBase {
     // プラグインの状態と一覧はスナップショットに入らないので、続けて送る（pa-engine と同じ順）。
     this.emitPlugins();
     this.emitPluginCatalog();
+    // 映像のソースとシーンも 1 つずつのイベントで続けて送る（pa-engine と同じ順）。
+    this.video.sendAll();
     // 本物では remote-pa が hello に応えて送る。
     this.emit({ type: "update_updated", update: this.updates.info() });
   }
@@ -651,6 +661,23 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "refresh_media_library":
         this.applyMedia(command);
         return;
+      case "add_video_source":
+      case "set_video_source":
+      case "remove_video_source":
+      case "add_video_scene":
+      case "set_video_scene":
+      case "remove_video_scene":
+      case "set_program_scene":
+      case "set_video_canvas":
+      case "set_video_preview":
+      case "restart_video_process": {
+        if (!isVideoCommand(command)) return;
+        const change = this.video.apply(command);
+        // pa-engine と同じく、状態の知らせ（apply の中で送る）の後に ACK を返す。
+        if (!change.ok) return this.reject(command, change.error);
+        this.ack(command, change.revision);
+        return;
+      }
       case "join":
       case "leave":
       case "select_input":
@@ -715,6 +742,8 @@ export class FakeMixerEngine extends FakeEngineBase {
     if (entityId === kPluginsId) return this.plugins.revision();
     if (entityId === kRecorderId) return this.media.recorder().revision;
     if (entityId === kMediaPlayerId) return this.media.player().revision;
+    const video = this.video.revisionOf(entityId);
+    if (video !== undefined) return video;
     return (
       this.state.channels.find((c) => c.entity_id === entityId)?.revision ??
       this.state.pending.find((p) => p.entity_id === entityId)?.revision ??

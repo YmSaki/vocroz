@@ -7,6 +7,8 @@
 // 連続値（フェーダーなど）はドラッグ中に大量に発生するため、entity ごとに 60 Hz に間引いて送る。
 // 送ってから 500 ms 以内に ACK が来なければ、エンジンに届いていないとみなして呼び出し側に知らせる。
 // 呼び出し側は楽観的に更新した表示を元に戻し、警告を出す。
+// 映像のレイヤーの配置のドラッグ（set_video_layer_geometry）も同じ規則で送り、
+// video_layer_geometry_ack で適用を知る（docs/adr/0046-video-architecture.md）。
 //
 // request_id と seq はクライアントごとに 1 から数えるので、画面を開き直すと同じ番号をもう一度使う。
 // エンジンは UI の再表示にまたがって動き続け、前の画面の request_id と seq を覚えているため、
@@ -19,6 +21,7 @@ import type {
   ErrorCode,
   GainDb,
   UiToEngineMessage,
+  VideoLayerGeometry,
 } from "./messages";
 import type { MessageListener, Transport } from "./transport";
 import { kBrowserTimers, type Timers } from "../utils/timers";
@@ -61,12 +64,21 @@ export function newInstanceId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 連続値の種類ごとの値。種類で送るメッセージ（set_gain か set_video_layer_geometry）が決まる。 */
+type ContinuousValue =
+  { kind: "gain"; value: GainDb } | { kind: "geometry"; value: VideoLayerGeometry };
+
+/** 連続値の種類。 */
+type ContinuousKind = ContinuousValue["kind"];
+
 /** entity ごとの連続値の送信状態。 */
 interface ContinuousChannel {
+  /** 値の種類。entity ごとに 1 つ（音量の entity とレイヤーの ID は重ならない）。 */
+  kind: ContinuousKind;
   /** 次に送るシーケンス番号。 */
   nextSeq: number;
   /** 間引きのために送らずに保留している最新値。 */
-  pendingValue: GainDb | undefined;
+  pendingValue: ContinuousValue | undefined;
   /** 最後に送った時刻。 */
   lastSentAt: number;
   /** 保留中の値を送るタイマー。 */
@@ -90,7 +102,10 @@ export class EngineClient {
   private nextRequestId = 1;
   private readonly pending = new Map<string, PendingRequest>();
   private readonly continuous = new Map<string, ContinuousChannel>();
-  private readonly continuousListeners = new Set<ContinuousListener>();
+  private readonly continuousListeners: Record<ContinuousKind, Set<ContinuousListener>> = {
+    gain: new Set(),
+    geometry: new Set(),
+  };
 
   /**
    * @param transport エンジンとの通信経路
@@ -157,7 +172,21 @@ export class EngineClient {
    * @param value 新しい値
    */
   setContinuous(entityId: string, value: GainDb): void {
-    const channel = this.channelFor(entityId);
+    this.setContinuousValue(entityId, { kind: "gain", value });
+  }
+
+  /**
+   * レイヤーの配置のドラッグを送る。setContinuous と同じく 60 Hz に間引き、最新値だけを後で送る。
+   * 終わったら flush() で残りを送る。
+   * @param layerId レイヤーの ID
+   * @param geometry 新しい配置
+   */
+  setLayerGeometry(layerId: string, geometry: VideoLayerGeometry): void {
+    this.setContinuousValue(layerId, { kind: "geometry", value: geometry });
+  }
+
+  private setContinuousValue(entityId: string, value: ContinuousValue): void {
+    const channel = this.channelFor(entityId, value.kind);
     const elapsed = this.timers.now() - channel.lastSentAt;
     if (elapsed >= kContinuousSendIntervalMs && channel.flushTimer === undefined) {
       this.sendContinuousNow(entityId, channel, value);
@@ -195,14 +224,24 @@ export class EngineClient {
    * @returns 購読を解除する関数
    */
   onContinuousOutcome(listener: ContinuousListener): () => void {
-    this.continuousListeners.add(listener);
-    return () => this.continuousListeners.delete(listener);
+    this.continuousListeners.gain.add(listener);
+    return () => this.continuousListeners.gain.delete(listener);
   }
 
-  private channelFor(entityId: string): ContinuousChannel {
+  /**
+   * レイヤーの配置のドラッグの送信の結果を購読する。
+   * @returns 購読を解除する関数
+   */
+  onLayerGeometryOutcome(listener: ContinuousListener): () => void {
+    this.continuousListeners.geometry.add(listener);
+    return () => this.continuousListeners.geometry.delete(listener);
+  }
+
+  private channelFor(entityId: string, kind: ContinuousKind): ContinuousChannel {
     let channel = this.continuous.get(entityId);
     if (channel === undefined) {
       channel = {
+        kind,
         nextSeq: 1,
         pendingValue: undefined,
         lastSentAt: Number.NEGATIVE_INFINITY,
@@ -215,19 +254,33 @@ export class EngineClient {
     return channel;
   }
 
-  private sendContinuousNow(entityId: string, channel: ContinuousChannel, value: GainDb): void {
+  private sendContinuousNow(
+    entityId: string,
+    channel: ContinuousChannel,
+    value: ContinuousValue,
+  ): void {
     const seq = channel.nextSeq++;
     const now = this.timers.now();
     channel.lastSentAt = now;
     channel.unacked.push({ seq, sentAt: now });
     if (channel.timeoutTimer === undefined) this.scheduleTimeout(entityId, channel);
-    this.transport.send({
-      type: "set_gain",
-      entity_id: entityId,
-      seq,
-      gain_db: value,
-      origin: this.origin,
-    });
+    if (value.kind === "gain") {
+      this.transport.send({
+        type: "set_gain",
+        entity_id: entityId,
+        seq,
+        gain_db: value.value,
+        origin: this.origin,
+      });
+    } else {
+      this.transport.send({
+        type: "set_video_layer_geometry",
+        entity_id: entityId,
+        seq,
+        geometry: value.value,
+        origin: this.origin,
+      });
+    }
   }
 
   /** 最も古い未 ACK の送信の期限にタイマーを合わせる。 */
@@ -256,7 +309,7 @@ export class EngineClient {
       channel.flushTimer = undefined;
     }
     channel.pendingValue = undefined;
-    this.emitContinuous(entityId, "timeout");
+    this.emitContinuous(entityId, channel.kind, "timeout");
   }
 
   private handle(message: EngineToUiMessage): void {
@@ -268,6 +321,7 @@ export class EngineClient {
         this.settle(message.request_id, { ok: false, error_code: message.error_code });
         return;
       case "gain_ack":
+      case "video_layer_geometry_ack":
         // 接続を共有するほかの窓が送った値への応答は、このクライアントの seq とは関係がない。
         if (message.origin !== this.origin) return;
         this.acknowledgeContinuous(message.entity_id, message.seq);
@@ -291,10 +345,8 @@ export class EngineClient {
       case "video_source_removed":
       case "video_scene_updated":
       case "video_scene_removed":
-      // レイヤーのドラッグはまだこのクライアントから送らないので、応答も待っていない。
-      case "video_layer_geometry_ack":
       case "video_process_updated":
-      // プレビューを描く画面（Production Editor）は V6 で作る。それまでは受け取っても使わない。
+      // プレビューは Production Editor の画面が直接購読して描く。
       case "video_preview":
       case "engine_lost":
       case "update_updated":
@@ -317,11 +369,11 @@ export class EngineClient {
     channel.unacked = channel.unacked.filter((entry) => entry.seq > seq);
     this.scheduleTimeout(entityId, channel);
     if (channel.unacked.length === 0 && channel.pendingValue === undefined) {
-      this.emitContinuous(entityId, "settled");
+      this.emitContinuous(entityId, channel.kind, "settled");
     }
   }
 
-  private emitContinuous(entityId: string, outcome: ContinuousOutcome): void {
-    for (const listener of this.continuousListeners) listener(entityId, outcome);
+  private emitContinuous(entityId: string, kind: ContinuousKind, outcome: ContinuousOutcome): void {
+    for (const listener of this.continuousListeners[kind]) listener(entityId, outcome);
   }
 }

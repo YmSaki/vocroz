@@ -70,6 +70,7 @@ beforeEach(async () => {
       plugins={new PluginStore()}
       onOpenRouting={() => {}}
       onOpenMedia={() => {}}
+      onOpenProduction={() => {}}
       writeClipboard={(text) => {
         copied.push(text);
         return Promise.resolve();

@@ -2,9 +2,9 @@
 // 起動時にネイティブ側から受け取る設定（モード、表示言語、招待）を読む。
 //
 // JUCE 上では WebBrowserComponent の初期化データ（window.__JUCE__.initialisationData）で受け取る。
-// 親機モードでは、ミキサー、ルーティング、メディアの窓を別の WebView で開くので、どの画面かと、
-// コマンドの request_id の接頭辞も受け取る（docs/adr/0038-routing-window.md、
-// docs/adr/0043-recording-and-media-player.md）。
+// 親機モードでは、ミキサー、ルーティング、メディア、映像（Production Editor）の窓を別の WebView で
+// 開くので、どの画面かと、コマンドの request_id の接頭辞も受け取る（docs/adr/0038-routing-window.md、
+// docs/adr/0043-recording-and-media-player.md、docs/adr/0046-video-architecture.md）。
 // remote-pa は起動引数（--mode、--lang、--join）を検証してからここに渡す（docs/adr/0007-launch-interface.md）。
 // ブラウザでの開発時は、同じ名前の URL のクエリ（?mode=client&lang=en&join=...）で指定する。
 
@@ -12,7 +12,7 @@
 export type UiMode = "host" | "client";
 
 /** 窓に表示する画面。 */
-export type UiScreen = "main" | "routing" | "media";
+export type UiScreen = "main" | "routing" | "media" | "production";
 
 /** 起動時の設定。 */
 export interface LaunchConfig {
@@ -38,7 +38,7 @@ function readString(value: unknown): string | undefined {
 
 /** 画面の指定を読む。知らない値は主画面にする。 */
 function screenOf(value: string | undefined): UiScreen {
-  return value === "routing" || value === "media" ? value : "main";
+  return value === "routing" || value === "media" || value === "production" ? value : "main";
 }
 
 /**

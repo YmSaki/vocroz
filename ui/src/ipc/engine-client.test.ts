@@ -8,7 +8,13 @@ import {
   kDiscreteAckTimeoutMs,
   type ContinuousOutcome,
 } from "./engine-client";
-import type { EngineToUiMessage, SetGainCommand, UiToEngineMessage } from "./messages";
+import type {
+  EngineToUiMessage,
+  SetGainCommand,
+  SetVideoLayerGeometryCommand,
+  UiToEngineMessage,
+  VideoLayerGeometry,
+} from "./messages";
 import type { MessageListener, Transport } from "./transport";
 
 /** 送ったメッセージを記録し、テストから任意のメッセージを届けられる Transport。 */
@@ -206,5 +212,80 @@ describe("EngineClient の連続値", () => {
       ["ch1", 1],
       ["master", 1],
     ]);
+  });
+});
+
+describe("EngineClient のレイヤーの配置", () => {
+  const geometry = (x: number): VideoLayerGeometry => ({
+    x,
+    y: 0,
+    width: 0.5,
+    height: 0.5,
+    crop_left: 0,
+    crop_top: 0,
+    crop_right: 0,
+    crop_bottom: 0,
+    opacity: 1,
+  });
+  const layerMessages = (): SetVideoLayerGeometryCommand[] =>
+    transport.sent.filter(
+      (m): m is SetVideoLayerGeometryCommand => m.type === "set_video_layer_geometry",
+    );
+
+  it("ドラッグの値を間引き、seq と送り元を付けて set_video_layer_geometry で送る", () => {
+    client.setLayerGeometry("layer-a", geometry(0.1));
+    client.setLayerGeometry("layer-a", geometry(0.2));
+    client.setLayerGeometry("layer-a", geometry(0.3));
+    timers.advance(kContinuousSendIntervalMs);
+    expect(layerMessages()).toEqual([
+      {
+        type: "set_video_layer_geometry",
+        entity_id: "layer-a",
+        seq: 1,
+        geometry: geometry(0.1),
+        origin: "r-a1",
+      },
+      {
+        type: "set_video_layer_geometry",
+        entity_id: "layer-a",
+        seq: 2,
+        geometry: geometry(0.3),
+        origin: "r-a1",
+      },
+    ]);
+    expect(transport.gains()).toEqual([]);
+  });
+
+  it("video_layer_geometry_ack は配置の購読者にだけ settled を知らせ、ほかの送り元の ACK は無視する", () => {
+    const layerOutcomes: [string, ContinuousOutcome][] = [];
+    client.onLayerGeometryOutcome((id, outcome) => layerOutcomes.push([id, outcome]));
+    client.setLayerGeometry("layer-a", geometry(0.1));
+    transport.deliver({
+      type: "video_layer_geometry_ack",
+      entity_id: "layer-a",
+      seq: 1,
+      applied_revision: 3,
+      origin: "pv-zz",
+    });
+    expect(layerOutcomes).toEqual([]);
+    transport.deliver({
+      type: "video_layer_geometry_ack",
+      entity_id: "layer-a",
+      seq: 1,
+      applied_revision: 3,
+      origin: "r-a1",
+    });
+    expect(layerOutcomes).toEqual([["layer-a", "settled"]]);
+    // ゲインの購読者（ミキサーのフェーダー）には届かない。
+    expect(outcomes).toEqual([]);
+  });
+
+  it("ACK が来なければ配置の購読者に timeout を知らせる", () => {
+    const layerOutcomes: [string, ContinuousOutcome][] = [];
+    client.onLayerGeometryOutcome((id, outcome) => layerOutcomes.push([id, outcome]));
+    client.setLayerGeometry("layer-a", geometry(0.1));
+    timers.advance(kContinuousAckTimeoutMs);
+    expect(layerOutcomes).toEqual([["layer-a", "timeout"]]);
+    expect(outcomes).toEqual([]);
   });
 });

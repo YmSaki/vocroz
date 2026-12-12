@@ -38,6 +38,13 @@ describe("readLaunchConfig", () => {
     expect(readLaunchConfig(undefined, "?screen=media").screen).toBe("media");
   });
 
+  it("映像の窓（Production Editor）の画面と request_id の接頭辞を読む", () => {
+    const config = readLaunchConfig({ screen: "production", request_prefix: "pv" }, "");
+    expect(config.screen).toBe("production");
+    expect(config.requestPrefix).toBe("pv");
+    expect(readLaunchConfig(undefined, "?screen=production").screen).toBe("production");
+  });
+
   it("不正なモードは親機モードにする", () => {
     expect(readLaunchConfig(undefined, "?mode=other").mode).toBe("host");
   });

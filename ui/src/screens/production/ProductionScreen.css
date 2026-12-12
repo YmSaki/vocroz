@@ -1,0 +1,299 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 映像の画面（Production Editor）のレイアウト。上に閉じる操作、題、映像の処理の状態、出力の設定、
+   開発中の機能。その下に、左からシーンとソースの列、レイヤーの台と配置の欄、番組のプレビューを並べる。
+   窓の最小の大きさは remote-pa の kProductionWindowMinWidth と kProductionWindowMinHeight。 */
+.production-screen {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    min-width: 960px;
+    min-height: 600px;
+}
+
+.production-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    padding: 0 12px;
+    flex-shrink: 0;
+    background: var(--color-panel-raised);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.production-header__title {
+    margin: 0;
+    font-size: 16px;
+}
+
+.production-header__spacer {
+    flex: 1;
+}
+
+.production-screen button,
+.production-screen select,
+.production-screen input {
+    font: inherit;
+    color: var(--color-text);
+}
+
+.production-screen button {
+    padding: 4px 10px;
+    background: var(--color-button);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.production-screen button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.production-screen button[aria-pressed="true"] {
+    border-color: var(--color-focus);
+}
+
+.production-screen select,
+.production-screen input[type="text"],
+.production-screen input[type="number"] {
+    padding: 3px 6px;
+    background: var(--color-field);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+}
+
+.process-state {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--color-button);
+    color: var(--color-text-dim);
+}
+
+.process-state--running {
+    background: var(--color-live);
+    color: var(--color-text);
+}
+
+.process-state--failed {
+    background: var(--color-mute);
+    color: var(--color-text);
+}
+
+.production-body {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr) 500px;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    padding: 12px;
+}
+
+.production-column,
+.production-center,
+.production-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.production-center__title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: normal;
+    color: var(--color-text-dim);
+}
+
+.production-panel,
+.source-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 12px 12px;
+    background: var(--color-panel);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+}
+
+.production-panel h2 {
+    margin: 0;
+    font-size: 14px;
+}
+
+.production-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.production-empty,
+.production-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-dim);
+}
+
+.production-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.production-list__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+}
+
+.production-list__item--editing {
+    border-color: var(--color-focus);
+}
+
+.production-list__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.production-list__name {
+    font-weight: bold;
+}
+
+.production-list__sub {
+    font-size: 12px;
+    color: var(--color-text-dim);
+}
+
+.production-list__actions {
+    display: flex;
+    gap: 4px;
+}
+
+.production-screen .production-list__select {
+    background: none;
+    border: none;
+    padding: 2px 0;
+    font-weight: bold;
+    text-align: left;
+}
+
+.program-badge {
+    padding: 1px 6px;
+    font-size: 11px;
+    border-radius: 3px;
+    background: var(--color-mute);
+}
+
+.source-status {
+    font-size: 11px;
+    color: var(--color-text-dim);
+}
+
+.source-status--active {
+    color: var(--color-live);
+}
+
+.source-status--lost,
+.source-status--unsupported {
+    color: var(--color-warning);
+}
+
+.production-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+}
+
+.production-field--inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+
+.production-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.source-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.geometry-editor {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 10px;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+}
+
+.geometry-editor legend {
+    font-size: 12px;
+    color: var(--color-text-dim);
+}
+
+.geometry-editor__field input[type="number"] {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.program-preview {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.program-preview__title {
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.program-preview__frame {
+    position: relative;
+    width: 480px;
+    height: 270px;
+    background: #000;
+    border: 2px solid var(--color-mute);
+}
+
+.program-preview__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.program-preview__status {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 12px;
+    text-align: center;
+    color: var(--color-text-dim);
+}

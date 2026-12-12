@@ -721,6 +721,11 @@ export type DiscreteCommandBody =
    * 開いたら購読し、閉じたらやめる。revision は進まず、ack は今の revision を返す。
    */
   | { type: "set_video_preview"; enabled: boolean }
+  /**
+   * entity_id は "video"。自動の再起動の上限を超えて止めた（FAILED の）映像のプロセスを、回数を数え直して
+   * 起動し直す。revision は進まず、ack は今の revision を返す。
+   */
+  | { type: "restart_video_process" }
   | { type: "check_update" }
   | { type: "apply_update" };
 
