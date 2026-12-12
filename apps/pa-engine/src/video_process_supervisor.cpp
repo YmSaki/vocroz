@@ -100,6 +100,31 @@ void VideoProcessSupervisor::recover_recording(const std::string& path) {
     }
 }
 
+void VideoProcessSupervisor::start_stream(const video::StreamTarget& target) {
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoStreamStart{target});
+    } else {
+        pending_streams_.emplace_back(video::VideoStreamStart{target});
+    }
+}
+
+void VideoProcessSupervisor::stop_stream() {
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoStreamStop{});
+    } else if (!pending_streams_.empty()) {
+        // 覚えている開始の求めの後に送る。何も覚えていなければ、止める外部出力はない。
+        pending_streams_.emplace_back(video::VideoStreamStop{});
+    }
+}
+
+void VideoProcessSupervisor::test_stream(const video::StreamTarget& target) {
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoStreamTest{target});
+    } else {
+        pending_streams_.emplace_back(video::VideoStreamTest{target});
+    }
+}
+
 std::optional<std::string> VideoProcessSupervisor::take_preview() {
     return std::exchange(latest_preview_, std::nullopt);
 }
@@ -119,6 +144,10 @@ void VideoProcessSupervisor::send_all() {
     }
     for (auto& path : std::exchange(pending_recoveries_, {})) {
         send(video::VideoRecoveryRequest{std::move(path)});
+    }
+    // 外部出力も番組の状態（キャンバス）の後に送る。録画と同じく、キャンバスが届いてから始められる。
+    for (const auto& message : std::exchange(pending_streams_, {})) {
+        send(message);
     }
 }
 
@@ -183,6 +212,10 @@ void VideoProcessSupervisor::on_link_message(std::string_view message) {
     } else if (const auto* recovery = std::get_if<video::VideoRecoveryReport>(&decoded.value())) {
         if (listener_.on_recovery_report) {
             listener_.on_recovery_report(*recovery);
+        }
+    } else if (const auto* stream = std::get_if<video::VideoStreamReport>(&decoded.value())) {
+        if (listener_.on_stream_report) {
+            listener_.on_stream_report(*stream);
         }
     }
 }
@@ -251,6 +284,7 @@ void VideoProcessSupervisor::handle_failure(std::string_view reason) {
         // 起動し直さないので、接続を待っていた求めは届かない。録画は session が失敗として
         // 扱い、復旧は次に起動したとき（restart() か pa-engine の次の起動）に任せる。
         pending_recording_start_.reset();
+        pending_streams_.clear();
         set_state(VideoProcessState::kFailed);
         if (listener_.on_failed) {
             listener_.on_failed();

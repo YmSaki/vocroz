@@ -32,6 +32,11 @@ public:
     }
     void stop_recording() override {}
     void recover_recording(const std::string& /*path*/) override {}
+    // 映像のプロセスがないので外部出力もできない。session は起動を求めても STOPPED のままなのを見て
+    // 求めを送らない。
+    void start_stream(const video::StreamTarget& /*target*/) override {}
+    void stop_stream() override {}
+    void test_stream(const video::StreamTarget& /*target*/) override {}
 };
 
 }  // namespace vocroz::engine

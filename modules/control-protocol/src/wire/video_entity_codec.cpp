@@ -230,4 +230,61 @@ common::Result<VideoRecorder, DecodeError> read_video_recorder(const nlohmann::j
     });
 }
 
+nlohmann::json write_json(const VideoOutputConfig& config) {
+    return {
+        {"host", config.host},
+        {"port", config.port},
+        {"latency_ms", config.latency_ms},
+        {"key_length", enum_json(config.key_length)},
+        {"stream_id", config.stream_id},
+    };
+}
+
+common::Result<VideoOutputConfig, DecodeError> read_video_output_config(
+    const nlohmann::json& value) {
+    return read_object<VideoOutputConfig>(value, [](ObjectReader& r) {
+        VideoOutputConfig config;
+        config.host = r.text("host", kVideoOutputHostRule);
+        const std::uint64_t port = r.counter("port");
+        if (port < 1 || port > std::numeric_limits<std::uint16_t>::max()) {
+            r.fail(DecodeErrorCode::kOutOfRange, "port");
+        } else {
+            config.port = static_cast<std::uint16_t>(port);
+        }
+        const std::uint64_t latency = r.counter("latency_ms");
+        if (latency < kMinVideoOutputLatencyMs || latency > kMaxVideoOutputLatencyMs) {
+            r.fail(DecodeErrorCode::kOutOfRange, "latency_ms");
+        } else {
+            config.latency_ms = static_cast<std::uint32_t>(latency);
+        }
+        config.key_length = r.enumeration<VideoOutputKeyLength>("key_length");
+        config.stream_id = r.text("stream_id", kStreamIdRule);
+        return config;
+    });
+}
+
+nlohmann::json write_json(const VideoOutput& output) {
+    return {
+        {"entity_id", output.entity_id},
+        {"revision", output.revision},
+        {"config", write_json(output.config)},
+        {"passphrase_configured", output.passphrase_configured},
+        {"state", enum_json(output.state)},
+        {"last_result", enum_json(output.last_result)},
+    };
+}
+
+common::Result<VideoOutput, DecodeError> read_video_output(const nlohmann::json& value) {
+    return read_object<VideoOutput>(value, [](ObjectReader& r) {
+        VideoOutput output;
+        output.entity_id = r.text("entity_id", kIdentifierRule);
+        output.revision = r.counter("revision");
+        output.config = r.nested<VideoOutputConfig>("config", read_video_output_config);
+        output.passphrase_configured = r.boolean("passphrase_configured");
+        output.state = r.enumeration<VideoOutputState>("state");
+        output.last_result = r.nullable_enumeration<VideoOutputResult>("last_result");
+        return output;
+    });
+}
+
 }  // namespace vocroz::control_protocol::wire

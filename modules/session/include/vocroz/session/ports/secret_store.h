@@ -23,6 +23,9 @@ enum class SecretSlot {
     /// SRTP 外部出力の鍵（SDES の inline: の形式の文字列）。受信機の鍵と同じ値を使い続けるため
     /// 保存する（docs/adr/0040-srtp-external-output.md）。
     kExternalOutputKey,
+    /// 映像の外部出力の SRT の passphrase（UTF-8 の文字列）。受信側と同じ値を使い続けるため保存する
+    /// （docs/adr/0046-video-architecture.md）。
+    kVideoOutputPassphrase,
 };
 
 /// 秘密情報を読み書きできなかった理由。

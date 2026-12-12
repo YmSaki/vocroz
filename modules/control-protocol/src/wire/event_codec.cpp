@@ -373,6 +373,13 @@ void read_fields(ObjectReader& r, VideoRecorderUpdated& event) {
     event.recorder = r.nested<VideoRecorder>("recorder", read_video_recorder);
 }
 
+void write_fields(nlohmann::json& out, const VideoOutputUpdated& event) {
+    out["output"] = write_json(event.output);
+}
+void read_fields(ObjectReader& r, VideoOutputUpdated& event) {
+    event.output = r.nested<VideoOutput>("output", read_video_output);
+}
+
 void write_fields(nlohmann::json& out, const VideoPreview& event) {
     out["jpeg"] = event.jpeg_base64;
 }

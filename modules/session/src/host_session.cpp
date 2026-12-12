@@ -78,6 +78,7 @@ public:
         // ポートは、適用したときに開く。
         ctx.sync_midi_devices();
         ctx.restore_external_output();
+        ctx.restore_video_output();
         // 録る対象のバスを確かめるので、ルーティングを戻した後で戻す。録音も再生も止めたまま。
         ctx.media.restore(ctx.settings.recorder,
                           [this](const std::string& id) { return ctx.recording_label(id); });
@@ -252,6 +253,11 @@ void HostSession::on_video_recovery_report(const video::VideoRecoveryReport& rep
 
 void HostSession::on_video_process_state(control_protocol::VideoProcessState state) {
     impl_->ctx.video_recorder.on_process_state(state);
+    impl_->ctx.video_output.on_process_state(state);
+}
+
+void HostSession::on_video_stream_report(const video::VideoStreamReport& report) {
+    impl_->ctx.video_output.on_report(report);
 }
 
 std::string HostSession::media_folder() const {

@@ -21,6 +21,8 @@ namespace vocroz::control_protocol::wire {
 [[nodiscard]] nlohmann::json write_json(const VideoScene& scene);
 [[nodiscard]] nlohmann::json write_json(const VideoInfo& video);
 [[nodiscard]] nlohmann::json write_json(const VideoRecorder& recorder);
+[[nodiscard]] nlohmann::json write_json(const VideoOutputConfig& config);
+[[nodiscard]] nlohmann::json write_json(const VideoOutput& output);
 
 [[nodiscard]] common::Result<VideoCanvas, DecodeError> read_video_canvas(
     const nlohmann::json& value);
@@ -36,6 +38,10 @@ namespace vocroz::control_protocol::wire {
 [[nodiscard]] common::Result<VideoScene, DecodeError> read_video_scene(const nlohmann::json& value);
 [[nodiscard]] common::Result<VideoInfo, DecodeError> read_video_info(const nlohmann::json& value);
 [[nodiscard]] common::Result<VideoRecorder, DecodeError> read_video_recorder(
+    const nlohmann::json& value);
+[[nodiscard]] common::Result<VideoOutputConfig, DecodeError> read_video_output_config(
+    const nlohmann::json& value);
+[[nodiscard]] common::Result<VideoOutput, DecodeError> read_video_output(
     const nlohmann::json& value);
 
 }  // namespace vocroz::control_protocol::wire

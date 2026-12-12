@@ -58,6 +58,8 @@ private:
     CommandResult set_external_output_key(const std::string& text);
     CommandResult set_external_output_running(bool running);
     CommandResult test_external_output();
+    CommandResult set_video_output_config(const control_protocol::VideoOutputConfig& config);
+    CommandResult set_video_output_passphrase(const std::string& passphrase);
     // プラグイン（docs/adr/0042-plugin-insert.md）。
     CommandResult rescan_plugins();
     CommandResult midi_panic();

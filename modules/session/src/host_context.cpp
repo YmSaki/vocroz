@@ -51,7 +51,8 @@ HostContext::HostContext(HostSession::Config config_value, HostSession::Ports po
                              ports_value.logger},
             config.default_media_folder),
       video(ports_value.ui, ports_value.video_process),
-      video_recorder(ports_value.ui, ports_value.video_process) {
+      video_recorder(ports_value.ui, ports_value.video_process),
+      video_output(ports_value.ui, ports_value.video_process) {
     session.entity_id = kSessionEntityId;
     session.revision = 1;
     master.entity_id = kMasterEntityId;
@@ -194,6 +195,22 @@ void HostContext::restore_external_output() {
             "外部出力の鍵を読めなかったため、鍵を未設定にして起動します");
     }
     external_output.restore(settings.external_output, std::move(key));
+}
+
+void HostContext::restore_video_output() {
+    std::optional<std::string> passphrase;
+    if (auto stored = ports.secrets.load(SecretSlot::kVideoOutputPassphrase)) {
+        auto& bytes = stored.value();
+        passphrase.emplace(bytes.begin(), bytes.end());
+        std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
+    } else if (stored.error() != SecretError::kNotFound) {
+        log(common::LogLevel::kWarning,
+            "映像の外部出力の passphrase を読めなかったため、未設定にして起動します");
+    }
+    if (video_output.restore(settings.video_output, std::move(passphrase))) {
+        log(common::LogLevel::kWarning,
+            "保存した映像の外部出力の設定か passphrase が正しくないため、未設定にして起動します");
+    }
 }
 
 void HostContext::stop_external_output_without_source() {

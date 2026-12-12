@@ -2146,5 +2146,175 @@
   {
     "type": "video_preview",
     "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 1,
+      "config": {
+        "host": "",
+        "port": 9000,
+        "latency_ms": 120,
+        "key_length": "AES_128",
+        "stream_id": ""
+      },
+      "passphrase_configured": false,
+      "state": "STOPPED",
+      "last_result": null
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 2,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 2000,
+        "key_length": "AES_256",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "CONNECTING",
+      "last_result": "OK"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 3,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 120,
+        "key_length": "AES_128",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "RUNNING",
+      "last_result": "RESOLVE_FAILED"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 4,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 2000,
+        "key_length": "AES_256",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "TESTING",
+      "last_result": "CONNECT_FAILED"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 5,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 120,
+        "key_length": "AES_128",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "REJECTED"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 6,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 2000,
+        "key_length": "AES_256",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "CONNECTION_LOST"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 7,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 120,
+        "key_length": "AES_128",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "ENCODER_UNAVAILABLE"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 8,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 2000,
+        "key_length": "AES_256",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "ENCODE_FAILED"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 9,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 120,
+        "key_length": "AES_128",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "DEVICE_LOST"
+    }
+  },
+  {
+    "type": "video_output_updated",
+    "output": {
+      "entity_id": "video_output",
+      "revision": 10,
+      "config": {
+        "host": "obs.example.net",
+        "port": 9000,
+        "latency_ms": 2000,
+        "key_length": "AES_256",
+        "stream_id": "#!::r=live/stage,m=publish"
+      },
+      "passphrase_configured": true,
+      "state": "STOPPED",
+      "last_result": "PROCESS_FAILED"
+    }
   }
 ]

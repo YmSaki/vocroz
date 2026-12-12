@@ -28,6 +28,7 @@
 #include "state/output_device_state_machine.h"
 #include "state/session_state_machine.h"
 #include "video_desk.h"
+#include "video_output_desk.h"
 #include "video_recorder_desk.h"
 #include "wire/peer_messages.h"
 
@@ -204,6 +205,8 @@ struct HostContext {
     void sync_media_with_routing();
     /// 保存した SRTP 外部出力の設定と鍵を戻す。送信は止めたまま。起動時に 1 回だけ呼ぶ。
     void restore_external_output();
+    /// 保存した映像の外部出力の設定と passphrase を戻す（起動時に 1 回）。止めたまま。
+    void restore_video_output();
     /// SRTP 外部出力の送り出すバスがルーティングから消えていたら、送信を止めて知らせる。
     /// 適用中のルーティングが変わるたびに呼ぶ。
     void stop_external_output_without_source();
@@ -251,6 +254,8 @@ struct HostContext {
     VideoDesk video;
     /// 番組の映像の録画。
     VideoRecorderDesk video_recorder;
+    /// 映像の外部出力。
+    VideoOutputDesk video_output;
 };
 
 }  // namespace vocroz::session

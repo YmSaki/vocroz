@@ -10,6 +10,10 @@
 // 実装は最新の値を覚えておき、pa-video が起動し直したら送り直す（pa-video は状態を持たない）。
 // 録画の開始、停止、復旧もこのポートで pa-video へ求める。録画のファイルを置くテイクのフォルダは
 // 実装が作る（音声の録音の RecorderControl と同じく、ファイルシステムは pa-engine が扱う）。
+// 外部出力の開始、停止、接続テストもこのポートで求める。結果は pa-video から外部出力の知らせ
+// （VideoStreamReport）で届く。pa-video は開始の求め 1 つに必ず 1 つの終わりの知らせ（kStopped か
+// kFailed）を、接続テストの求め 1 つに必ず 1 つの結果を返す。動いていた pa-video が止まったときと、
+// FAILED になって求めを捨てたときだけは届かない。
 #pragma once
 
 #include <string>
@@ -17,6 +21,7 @@
 #include "vocroz/common/result.h"
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/video/program_state.h"
+#include "vocroz/video/stream_output.h"
 
 namespace vocroz::session {
 
@@ -74,6 +79,20 @@ public:
     /// 届く。
     /// @param path 録画のファイルの絶対パス（UTF-8）
     virtual void recover_recording(const std::string& path) = 0;
+
+    /// pa-video に外部出力を始めさせる。動いていればすぐに求め、起動中なら接続したときに、ほかの
+    /// 外部出力の求めと同じ順に求める（起動し直しをまたいで覚え、FAILED になったら捨てる）。
+    /// 起動はしない（呼び出し側が先に ensure_started() を呼ぶ）。
+    /// @param target 宛先（is_valid_stream_target() を満たす）。passphrase を含むので記録しない
+    virtual void start_stream(const video::StreamTarget& target) = 0;
+
+    /// pa-video に外部出力を止めさせる。起動中なら、覚えている開始の求めの後に送る（取り消さない。
+    /// pa-video が開始の求めごとに終わりの知らせを返すため）。
+    virtual void stop_stream() = 0;
+
+    /// pa-video に外部出力の接続テストをさせる。送り方は start_stream() と同じ。起動はしない。
+    /// @param target 宛先（is_valid_stream_target() を満たす）。passphrase を含むので記録しない
+    virtual void test_stream(const video::StreamTarget& target) = 0;
 };
 
 }  // namespace vocroz::session

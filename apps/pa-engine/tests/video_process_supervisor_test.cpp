@@ -100,6 +100,9 @@ protected:
                   },
                   [this](const video::VideoRecoveryReport& report) {
                       recovery_reports_.push_back(report);
+                  },
+                  [this](const video::VideoStreamReport& report) {
+                      stream_reports_.push_back(report);
                   }}) {}
 
     void hello(std::uint32_t version = video::kLinkProtocolVersion) {
@@ -143,6 +146,7 @@ protected:
     std::optional<cp::VideoRecorderResult> target_error_;
     std::vector<video::VideoRecordingReport> recording_reports_;
     std::vector<video::VideoRecoveryReport> recovery_reports_;
+    std::vector<video::VideoStreamReport> stream_reports_;
     VideoProcessSupervisor supervisor_;
 };
 
@@ -516,6 +520,67 @@ TEST_F(VideoProcessSupervisorTest, PassesRecordingAndRecoveryReportsToListener) 
     supervisor_.on_link_message(video::encode_video_to_engine(recovered));
     EXPECT_EQ(recording_reports_, std::vector<video::VideoRecordingReport>{failed});
     EXPECT_EQ(recovery_reports_, std::vector<video::VideoRecoveryReport>{recovered});
+}
+
+video::StreamTarget stream_target() {
+    video::StreamTarget target;
+    target.host = "obs.example";
+    target.port = 9000;
+    target.passphrase = "correct horse battery";
+    return target;
+}
+
+TEST_F(VideoProcessSupervisorTest, StreamRequestsAreSentWhileRunningAndReportsForwarded) {
+    start_running();
+    supervisor_.start_stream(stream_target());
+    supervisor_.test_stream(stream_target());
+    supervisor_.stop_stream();
+    EXPECT_EQ(sent_of<video::VideoStreamStart>(link_),
+              std::vector<video::VideoStreamStart>{{stream_target()}});
+    EXPECT_EQ(sent_of<video::VideoStreamTest>(link_).size(), 1U);
+    EXPECT_EQ(sent_of<video::VideoStreamStop>(link_).size(), 1U);
+    supervisor_.on_link_message(video::encode_video_to_engine(
+        video::VideoStreamReport{video::StreamEvent::kFailed, video::StreamFailure::kRejected}));
+    ASSERT_EQ(stream_reports_.size(), 1U);
+    EXPECT_EQ(stream_reports_[0].failure, video::StreamFailure::kRejected);
+    // 宛先の passphrase はログに出さない。
+    for (const auto& entry : logger_.entries()) {
+        EXPECT_EQ(entry.message.find("correct horse"), std::string::npos) << entry.message;
+    }
+}
+
+TEST_F(VideoProcessSupervisorTest, StreamRequestsWhileStartingAreSentInOrderAfterState) {
+    supervisor_.ensure_started();
+    supervisor_.update_state(program_with_source("src-a"));
+    // 何も始めていなければ、止める求めは覚えない。
+    supervisor_.stop_stream();
+    supervisor_.start_stream(stream_target());
+    supervisor_.stop_stream();
+    supervisor_.test_stream(stream_target());
+    EXPECT_TRUE(link_.sent().empty());
+
+    hello();
+    const auto sent = link_.sent();
+    ASSERT_EQ(sent.size(), 4U);
+    // 番組の状態（キャンバス）を先に、外部出力の求めを受けた順に送る。開始を止めで取り消さない
+    // （pa-video は開始ごとに終わりの知らせを返し、session はそれを数える）。
+    const auto at = [&](std::size_t i) { return video::decode_engine_to_video(sent[i]).value(); };
+    EXPECT_TRUE(std::holds_alternative<video::VideoStateUpdate>(at(0)));
+    EXPECT_TRUE(std::holds_alternative<video::VideoStreamStart>(at(1)));
+    EXPECT_TRUE(std::holds_alternative<video::VideoStreamStop>(at(2)));
+    EXPECT_TRUE(std::holds_alternative<video::VideoStreamTest>(at(3)));
+}
+
+TEST_F(VideoProcessSupervisorTest, PendingStreamRequestsAreDroppedWhenProcessFails) {
+    supervisor_.ensure_started();
+    supervisor_.start_stream(stream_target());
+    for (std::size_t i = 0; i <= kVideoMaxRestarts; ++i) {
+        crash_current();
+    }
+    ASSERT_EQ(supervisor_.state(), VideoProcessState::kFailed);
+    supervisor_.restart();
+    hello();
+    EXPECT_TRUE(sent_of<video::VideoStreamStart>(link_).empty());
 }
 
 }  // namespace

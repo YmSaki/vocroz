@@ -59,6 +59,11 @@ session::HostSettings sample_host() {
                        cp::VideoLayerGeometry{0.8, 0.05, 0.15, 0.1, 0.0, 0.0, 0.1, 0.2, 0.75}});
     s.video.scenes = {{"scene-1", scene}};
     s.video.program_scene_id = "scene-1";
+    s.video_output.host = "obs.example";
+    s.video_output.port = 10080;
+    s.video_output.latency_ms = 2000;
+    s.video_output.key_length = cp::VideoOutputKeyLength::kAes256;
+    s.video_output.stream_id = "#!::r=live/stage,m=publish";
     return s;
 }
 
@@ -244,6 +249,29 @@ TEST(SettingsCodecTest, RejectsMalformedVideo) {
     EXPECT_FALSE(decode_host_settings(
         head + "{" + canvas +
         R"(,"sources":[],"scenes":[{"id":"scene-1","name":"","layers":[{"layer_id":"layer-1","source_id":"src-1","x":"0","y":0,"width":1,"height":1,"crop_left":0,"crop_top":0,"crop_right":0,"crop_bottom":0,"opacity":1}]}],"program_scene_id":null}})"));
+}
+
+TEST(SettingsCodecTest, ReadsHostSettingsSavedBeforeVideoOutputAsUnset) {
+    const auto decoded = decode_host_settings(
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3})");
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(decoded->video_output, control_protocol::VideoOutputConfig{});
+}
+
+TEST(SettingsCodecTest, RejectsMalformedVideoOutput) {
+    const std::string head =
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3,"video_output":)";
+    const std::string valid =
+        R"({"host":"192.0.2.1","port":9000,"latency_ms":120,"key_length":"aes128","stream_id":""})";
+    EXPECT_TRUE(decode_host_settings(head + valid + "}"));
+    EXPECT_FALSE(decode_host_settings(head + R"("x"})"));
+    // ポートが 0、latency が範囲の外、知らない鍵長。
+    for (const auto& [from, to] :
+         {std::pair{"9000", "0"}, std::pair{"120", "10"}, std::pair{"aes128", "aes192"}}) {
+        std::string broken = valid;
+        broken.replace(broken.find(from), std::string(from).size(), to);
+        EXPECT_FALSE(decode_host_settings(head + broken + "}")) << broken;
+    }
 }
 
 TEST(SettingsCodecTest, RejectsLatencyTargetOfWrongType) {

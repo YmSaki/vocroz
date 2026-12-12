@@ -44,6 +44,14 @@ inline constexpr TextRule kHostRule{0, kMaxExternalOutputHostBytes, Charset::kAn
 /// SRTP 外部出力の鍵。形式の検証は session が行う（transport の parse_srtp_master_key()）。
 inline constexpr TextRule kSrtpKeyRule{1, kMaxSrtpKeyBytes, Charset::kAny};
 
+/// 映像の外部出力の宛先のホスト名か IP アドレス。未設定は空。制御文字は session が確かめる。
+inline constexpr TextRule kVideoOutputHostRule{0, kMaxVideoOutputHostBytes, Charset::kAny};
+/// 映像の外部出力の SRT の stream ID。空は送らない。制御文字は session が確かめる。
+inline constexpr TextRule kStreamIdRule{0, kMaxVideoOutputStreamIdBytes, Charset::kAny};
+/// 映像の外部出力の SRT の passphrase。制御文字は session が確かめる。
+inline constexpr TextRule kPassphraseRule{kMinVideoOutputPassphraseBytes,
+                                          kMaxVideoOutputPassphraseBytes, Charset::kAny};
+
 /// メディアフォルダのパス。存在するかの確かめはエンジンが行う。未設定は空。
 inline constexpr TextRule kMediaFolderRule{0, kMaxMediaFolderBytes, Charset::kAny};
 /// メディアのライブラリの相対パス。ライブラリにあるかはエンジンが確かめる。空はファイルを外す。

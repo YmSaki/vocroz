@@ -134,4 +134,37 @@ struct VideoRecorder {
     friend bool operator==(const VideoRecorder&, const VideoRecorder&) = default;
 };
 
+/// 映像の外部出力（SRT）の設定。passphrase は秘密情報なので含めない（SetVideoOutputPassphrase で
+/// 別に渡す）。
+struct VideoOutputConfig {
+    /// 受信側のホスト名か IP アドレス。空なら未設定。
+    std::string host;
+    /// 受信側の UDP ポート。
+    std::uint16_t port = kDefaultVideoOutputPort;
+    /// SRT の latency（ms）。kMinVideoOutputLatencyMs〜kMaxVideoOutputLatencyMs。
+    std::uint32_t latency_ms = kDefaultVideoOutputLatencyMs;
+    VideoOutputKeyLength key_length = VideoOutputKeyLength::kAes128;
+    /// SRT の stream ID。空なら送らない。配信の鍵を入れる受信側があるので、ログには出さない。
+    std::string stream_id;
+
+    friend bool operator==(const VideoOutputConfig&, const VideoOutputConfig&) = default;
+};
+
+/// 映像の外部出力。entity_id は "video_output"。revision は設定、passphrase の設定、送信の開始と
+/// 停止、接続テストの開始と、映像のプロセスから届いた状態と結果の変化で進む
+/// （docs/adr/0046-video-architecture.md）。
+struct VideoOutput {
+    std::string entity_id;
+    Revision revision = 0;
+    VideoOutputConfig config;
+    /// passphrase が設定済みなら true。passphrase そのものは UI に返さない。
+    bool passphrase_configured = false;
+    /// 初期ミュートと同じ考え方で、既定値は STOPPED。
+    VideoOutputState state = VideoOutputState::kStopped;
+    /// 直前の開始、送信、接続テストの結果。まだなければ std::nullopt。
+    std::optional<VideoOutputResult> last_result;
+
+    friend bool operator==(const VideoOutput&, const VideoOutput&) = default;
+};
+
 }  // namespace vocroz::control_protocol

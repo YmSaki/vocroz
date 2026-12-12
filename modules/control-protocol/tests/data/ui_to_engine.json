@@ -547,6 +547,59 @@
     "recording": false
   },
   {
+    "type": "set_video_output_config",
+    "request_id": "vo-1",
+    "entity_id": "video_output",
+    "expected_revision": 1,
+    "config": {
+      "host": "192.0.2.10",
+      "port": 9000,
+      "latency_ms": 120,
+      "key_length": "AES_128",
+      "stream_id": ""
+    }
+  },
+  {
+    "type": "set_video_output_config",
+    "request_id": "vo-2",
+    "entity_id": "video_output",
+    "expected_revision": 2,
+    "config": {
+      "host": "obs.example.net",
+      "port": 10080,
+      "latency_ms": 2000,
+      "key_length": "AES_256",
+      "stream_id": "#!::r=live/stage,m=publish"
+    }
+  },
+  {
+    "type": "set_video_output_passphrase",
+    "request_id": "vo-3",
+    "entity_id": "video_output",
+    "expected_revision": 3,
+    "passphrase": "correct horse battery"
+  },
+  {
+    "type": "test_video_output",
+    "request_id": "vo-4",
+    "entity_id": "video_output",
+    "expected_revision": 4
+  },
+  {
+    "type": "set_video_output_running",
+    "request_id": "vo-5",
+    "entity_id": "video_output",
+    "expected_revision": 5,
+    "running": true
+  },
+  {
+    "type": "set_video_output_running",
+    "request_id": "vo-6",
+    "entity_id": "video_output",
+    "expected_revision": 6,
+    "running": false
+  },
+  {
     "type": "set_video_layer_geometry",
     "entity_id": "layer-2",
     "seq": 12,

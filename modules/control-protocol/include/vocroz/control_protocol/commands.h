@@ -356,6 +356,42 @@ struct SetVideoRecording {
     friend bool operator==(const SetVideoRecording&, const SetVideoRecording&) = default;
 };
 
+/// 映像の外部出力の設定を変える（親機）。対象は "video_output"。止めている間だけ変えられ、
+/// 接続中、送信中、接続テスト中は INVALID_STATE で拒否する。ホスト名か stream ID に制御文字が
+/// あれば INVALID_STATE
+/// で拒否する。設定はエンジンが保存する（docs/adr/0046-video-architecture.md）。
+struct SetVideoOutputConfig {
+    VideoOutputConfig config;
+    friend bool operator==(const SetVideoOutputConfig&, const SetVideoOutputConfig&) = default;
+};
+
+/// 映像の外部出力の SRT の passphrase を設定する（親機）。対象は "video_output"。
+/// 長さは kMinVideoOutputPassphraseBytes〜kMaxVideoOutputPassphraseBytes で、制御文字があれば
+/// INVALID_STATE で拒否する。止めている間だけ変えられる。passphrase はエンジンが DPAPI で保存し、
+/// スナップショットとイベントには設定済みかどうかだけを載せる。ログにも出さない。
+struct SetVideoOutputPassphrase {
+    std::string passphrase;
+    friend bool operator==(const SetVideoOutputPassphrase&,
+                           const SetVideoOutputPassphrase&) = default;
+};
+
+/// 映像の外部出力を開始か停止する（親機）。対象は "video_output"。今と同じ状態を求めたら何もせず、
+/// 今の revision を返す。宛先か passphrase が未設定なら、開始は INVALID_STATE で拒否する（平文では
+/// 送らない）。接続テスト中の開始も INVALID_STATE。開始は映像のプロセスを起動し（止まっていれば）、
+/// CONNECTING にして接続を求める。接続の結果は VideoOutput の state と last_result
+/// と通知で知らせる。
+struct SetVideoOutputRunning {
+    bool running = false;
+    friend bool operator==(const SetVideoOutputRunning&, const SetVideoOutputRunning&) = default;
+};
+
+/// 映像の外部出力の接続テストを始める（親機）。対象は "video_output"。止めている間だけ行え、
+/// 宛先か passphrase が未設定なら INVALID_STATE で拒否する。SRT の接続の確立までを確かめて何も
+/// 送らずに切り、結果を VideoOutput::last_result と通知で知らせる。
+struct TestVideoOutput {
+    friend bool operator==(const TestVideoOutput&, const TestVideoOutput&) = default;
+};
+
 /// 更新を今すぐ確認する。対象は "update"。親機モードと子機モードの両方で使える。
 /// remote-pa が受け取り、pa-engine と子機ロジックには渡さない。確認中か適用中なら INVALID_STATE
 /// で拒否する。結果は UpdateUpdated
@@ -373,17 +409,17 @@ struct ApplyUpdate {
 };
 
 /// 離散コマンドの種類ごとの本体。
-using DiscreteCommandBody =
-    std::variant<CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant,
-                 RejectParticipant, RemoveStrip, Join, Leave, SelectInput, SetSendMute,
-                 StageRouting, CommitRouting, DiscardRouting, SetRouteMute, SelectOutput,
-                 SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
-                 SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning,
-                 TestExternalOutput, RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig,
-                 SetRecording, LoadMedia, SetMediaTransport, SeekMedia, SetMediaTarget,
-                 RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
-                 RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
-                 SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording, CheckUpdate, ApplyUpdate>;
+using DiscreteCommandBody = std::variant<
+    CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant, RejectParticipant,
+    RemoveStrip, Join, Leave, SelectInput, SetSendMute, StageRouting, CommitRouting, DiscardRouting,
+    SetRouteMute, SelectOutput, SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
+    SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning, TestExternalOutput,
+    RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig, SetRecording, LoadMedia,
+    SetMediaTransport, SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource,
+    SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
+    SetProgramScene, SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording,
+    CheckUpdate, ApplyUpdate, SetVideoOutputConfig, SetVideoOutputPassphrase, SetVideoOutputRunning,
+    TestVideoOutput>;
 
 /// 離散コマンド。
 struct DiscreteCommand {
