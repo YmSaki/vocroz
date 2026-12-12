@@ -12,6 +12,10 @@ namespace vocroz::ipc {
 /// pa-engine のパイプの名前の前半。後ろに SID とデータフォルダのハッシュが続く。
 inline constexpr std::string_view kEnginePipePrefix = R"(\\.\pipe\vocroz-engine-)";
 
+/// pa-engine と pa-video の間の制御のパイプの名前の前半。後ろに SID とデータフォルダのハッシュが
+/// 続く（docs/adr/0046-video-architecture.md）。
+inline constexpr std::string_view kVideoPipePrefix = R"(\\.\pipe\vocroz-video-)";
+
 /// 1 接続の送信キューに積める未送信のバイト数の上限。
 /// 超えたら相手が受信していないとみなして接続を切る（docs/adr/0020-ipc-pipe-and-webui-bridge.md）。
 /// 最大のメッセージ（64 KiB）を 16 個積める大きさで、通常の送信では届かない。

@@ -102,7 +102,8 @@ jobs:
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh 20
           sudo apt-get install -y libclang-rt-20-dev
-      # 検査の対象は audio-core のテストだけなので、そのターゲットだけをビルドする。
+      # 検査の対象は audio-core と video（オーディオスレッドが書く共有メモリのリング）のテストだけなので、
+      # そのターゲットだけをビルドする。
       # -Wno-function-effects: [[clang::nonblocking]] のコンパイル時の解析は、標準ライブラリの関数を
       # 呼ぶたびに警告を出す。違反の判定は実行時の検査で行うので、ログが読めるよう警告を外す。
       - name: Configure
@@ -112,9 +113,11 @@ jobs:
           "-DCMAKE_CXX_FLAGS=-fsanitize=realtime -Wno-function-effects"
           -DVOCROZ_WITH_JUCE=OFF
       - name: Build
-        run: cmake --build build -j --target audio_core_tests
+        run: cmake --build build -j --target audio_core_tests video_tests
       - name: Test
-        run: ctest --test-dir build/modules/audio-core --output-on-failure
+        run: |
+          ctest --test-dir build/modules/audio-core --output-on-failure
+          ctest --test-dir build/modules/video --output-on-failure
 
   fuzz:
     # 信頼境界のパーサー（AGENTS.md 6.3）を libFuzzer で決めた時間だけ回し、不正な入力でクラッシュや

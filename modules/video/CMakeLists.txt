@@ -2,9 +2,16 @@
 #
 # video: 映像のドメイン（docs/adr/0046-video-architecture.md）。ソース、レイヤー、シーンの値型と
 # 編集の規則、合成の幾何計算、ソースの喪失、サンプルクロックへの写像、フレームを捨てる規則と、
-# キャプチャ、合成、エンコード、録画ファイル、外部出力のポートを持つ。OS の API も GPU も使わない
-# ので、Linux の CI でビルドしてテストする。
+# キャプチャ、合成、エンコード、録画ファイル、外部出力のポートを持つ。
+# pa-engine と pa-video の間で共有する、録画と外部出力の音声のリング（AudioFeedRing）と、
+# 制御のパイプのメッセージ（src/wire/link_message_codec）も持つ。OS の API も GPU も使わない
+# ので、Linux の CI でビルドしてテストし、RealtimeSanitizer の検査も行う。
+# nlohmann/json は pa-engine と pa-video の間のメッセージだけに使い、公開ヘッダーには出さない。
+# ソースの一覧は 1 行に 1 ファイルで書く（並行する WP の追記が衝突しにくいように）。
 add_library(vocroz_video STATIC
+  src/audio_feed_reader.cpp
+  src/audio_feed_ring.cpp
+  src/audio_feed_writer.cpp
   src/composition_plan.cpp
   src/frame_drop_policy.cpp
   src/production_rules.cpp
@@ -12,13 +19,16 @@ add_library(vocroz_video STATIC
   src/source_status.cpp
   src/state/source_state_machine.cpp
   src/video_canvas.cpp
-  src/video_production.cpp)
+  src/video_production.cpp
+  src/wire/link_message_codec.cpp
+)
 add_library(vocroz::video ALIAS vocroz_video)
 target_include_directories(vocroz_video
   PUBLIC include
   PRIVATE src)
 target_link_libraries(vocroz_video
-  PUBLIC vocroz::common)
+  PUBLIC vocroz::audio_core vocroz::common
+  PRIVATE nlohmann_json::nlohmann_json)
 vocroz_set_warnings(vocroz_video)
 
 if(VOCROZ_BUILD_TESTS)
@@ -30,17 +40,29 @@ if(VOCROZ_BUILD_TESTS)
   target_link_libraries(vocroz_video_fakes INTERFACE vocroz::video)
 
   vocroz_add_unit_test(video_tests
+    tests/audio_feed_concurrency_test.cpp
+    tests/audio_feed_ring_test.cpp
     tests/composition_plan_test.cpp
     tests/fakes_test.cpp
     tests/frame_drop_policy_test.cpp
+    tests/link_message_codec_test.cpp
     tests/production_rules_test.cpp
     tests/sample_clock_mapper_test.cpp
     tests/source_state_machine_test.cpp
     tests/video_canvas_test.cpp
-    tests/video_production_test.cpp)
-  # 単体テストは src/ の内部の型（状態機械、編集の規則）も直接確かめる。
+    tests/video_production_test.cpp
+  )
+  # 単体テストは src/ の内部の型（状態機械、編集の規則、共有メモリの配置）も直接確かめる。
   target_include_directories(video_tests PRIVATE src)
   target_link_libraries(video_tests PRIVATE
     vocroz::video
-    vocroz::video_fakes)
+    vocroz::video_fakes
+    vocroz::audio_core_fakes
+    vocroz::common_fakes)
+endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(video_link_codec_fuzz tests/fuzz/link_codec_fuzz.cpp)
+  target_link_libraries(video_link_codec_fuzz PRIVATE vocroz::video)
 endif()

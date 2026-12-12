@@ -21,6 +21,9 @@
 // - JUCE の MIDI の受信スレッド: MIDI デバイスのメッセージをキューに積むだけ
 // - 自動ポート開放の作業用のスレッド: PCP、NAT-PMP、UPnP-IGD でゲートウェイの応答を待つ。
 //   結果はループに積んで渡す（docs/adr/0028-engine-assembly.md）
+// - pa-video とのパイプの受信スレッド: 映像のプロセスからのメッセージをループに積んで渡す。
+//   起動、死活監視、再起動はコントロールスレッドの VideoProcessSupervisor が行う
+//   （docs/adr/0046-video-architecture.md）
 #pragma once
 
 #include <chrono>
@@ -47,6 +50,7 @@
 #include "vocroz/session/ports/settings_store.h"
 #include "vocroz/transport/crypto_random_source.h"
 #include "vocroz/transport/static_key_pair.h"
+#include "vocroz/video/audio_feed_ring.h"
 
 #include "control_loop.h"
 #include "crypto_secure_random.h"
@@ -80,8 +84,13 @@
 #include "thread_peer_send_scheduler.h"
 #include "ui_event_publisher.h"
 #include "ui_message_receiver.h"
+#include "video_link_receiver.h"
+#include "video_process_supervisor.h"
 #include "win/execution_state_sleep_inhibitor.h"
+#include "win/qpc_performance_counter.h"
 #include "win/win32_named_mutex.h"
+#include "win/win32_shared_memory.h"
+#include "win/win32_video_process_launcher.h"
 #if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
 #include "vocroz/audio_core/ports/midi_device_catalog.h"
 
@@ -130,6 +139,12 @@ private:
     // MIDI デバイスを閉じ、プラグインを破棄して、メッセージスレッドを止める。
     // オーディオ出力を閉じてから呼ぶ（グラフが持つプラグインの処理をもう呼ばせないため）。
     void stop_juce();
+    // 映像のプロセスとのパイプ、録画と外部出力の音声の共有メモリ、起動と監視を用意する。
+    // pa-video の起動はしない（映像のプロセスを必要とするコマンドで起動する）。用意できなければ
+    // 記録して映像なしで続ける。音声の処理には影響しないため。
+    void create_video_process();
+    // 映像のプロセスの状態の変化を、音声のストリームタップと UI に反映する。
+    void on_video_process_state(control_protocol::VideoProcessState state);
 
     LaunchOptions options_;
     // 絶対パスにそろえた --data-dir。決められなければ空（start() が終了コード 1 で終わる）。
@@ -180,6 +195,9 @@ private:
     session::RendezvousClient* rendezvous_ = &offline_rendezvous_;
     // session に渡す RendezvousClient。登録の要求に載ったランデブー ID で UDP の登録を始める。
     std::unique_ptr<RendezvousIdTap> rendezvous_tap_;
+    // エンジンのサンプルクロックと組にする QPC。オーディオスレッドが読むので mixer_ より前に
+    // 宣言する（後に破棄する）。
+    win::QpcPerformanceCounter performance_counter_;
     CryptoSecureRandom random_;
     transport::CryptoRandomSource network_random_;
     std::optional<transport::StaticKeyPair> host_keys_;
@@ -232,6 +250,16 @@ private:
     std::unique_ptr<EngineMediaPlayer> media_player_;
     FilesystemMediaLibrary media_library_;
     std::unique_ptr<UiEventPublisher> ui_publisher_;
+    // --- 映像のプロセス（docs/adr/0046-video-architecture.md） ---
+    // 共有メモリはグラフのストリームタップ（AudioFeedWriter）も持つので、最後の参照はグラフの
+    // 破棄で外れる。Supervisor は破棄で pa-video を止め、ランチャーの破棄でジョブを閉じる。
+    // ランチャーとパイプは Supervisor が使うので、それより前に宣言する（後に破棄する）。
+    std::shared_ptr<win::Win32SharedMemory> video_feed_memory_;
+    std::optional<video::AudioFeedRing> video_feed_ring_;
+    std::unique_ptr<control_protocol::MessageChannel> video_link_;
+    std::unique_ptr<win::Win32VideoProcessLauncher> video_launcher_;
+    std::unique_ptr<VideoProcessSupervisor> video_supervisor_;
+    std::unique_ptr<VideoLinkReceiver> video_link_receiver_;
     std::unique_ptr<session::HostSession> session_;
     std::unique_ptr<UiMessageReceiver> ui_receiver_;
 

@@ -41,6 +41,15 @@ enum class PipeError {
 [[nodiscard]] common::Result<std::wstring, PipeError> engine_pipe_name(
     const std::filesystem::path& data_dir);
 
+/// ログイン中ユーザーの、pa-engine と pa-video の間の制御のパイプの名前を返す
+/// （docs/adr/0046-video-architecture.md）。pa-engine（サーバー）と pa-video（クライアント）が
+/// 同じ --data-dir から同じ名前を導く。
+/// @param data_dir --data-dir の絶対パス
+/// @return パイプの名前。ユーザーの SID を取得できなければ kSystemError
+/// スレッド安全性: どのスレッドからも呼び出し可能。
+[[nodiscard]] common::Result<std::wstring, PipeError> video_pipe_name(
+    const std::filesystem::path& data_dir);
+
 /// pa-engine 側のパイプを作り、UI の接続の待ち受けを始める。
 /// 返す MessageChannel は UI の再接続にまたがって同じもので、UI が切断したら次の接続を待つ。
 /// UI の切断は on_closed() で知らせない。on_closed() は、待ち受けを続けられない OS のエラーが

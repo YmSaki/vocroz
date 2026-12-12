@@ -56,5 +56,15 @@ TEST(PipeNameTest, DataDirKeyIsTheHashOfTheEnginePipeName) {
     EXPECT_EQ(make_data_dir_key(""), "cbf29ce484222325");
 }
 
+TEST(PipeNameTest, VideoPipePairsWithEnginePipeOfSameDataDir) {
+    const std::string dir = R"(C:\Users\a\VOCROZ)";
+    const std::string name = make_video_pipe_name(kSid, dir);
+    const std::string prefix = std::string{R"(\\.\pipe\vocroz-video-)"} + std::string{kSid} + "-";
+    ASSERT_EQ(name.substr(0, prefix.size()), prefix);
+    EXPECT_EQ(name.substr(prefix.size()), make_data_dir_key(dir));
+    EXPECT_NE(name, make_engine_pipe_name(kSid, dir));
+    EXPECT_EQ(make_video_pipe_name(kSid, "c:/users/A/vocroz/"), name);
+}
+
 }  // namespace
 }  // namespace vocroz::ipc

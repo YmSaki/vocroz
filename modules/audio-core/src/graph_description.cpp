@@ -105,4 +105,12 @@ NodeSpec NodeSpec::make_stream_tap(NodeId id, std::shared_ptr<AudioStreamSink> s
     return spec;
 }
 
+NodeSpec NodeSpec::make_timed_stream_tap(NodeId id, std::shared_ptr<TimedAudioStreamSink> sink) {
+    NodeSpec spec;
+    spec.id = id;
+    spec.kind = NodeKind::kStreamTap;
+    spec.timed_stream_sink = std::move(sink);
+    return spec;
+}
+
 }  // namespace vocroz::audio_core

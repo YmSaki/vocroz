@@ -37,6 +37,7 @@
 #include "vocroz/audio_core/ports/audio_source.h"
 #include "vocroz/audio_core/ports/audio_stream_sink.h"
 #include "vocroz/audio_core/ports/midi_source.h"
+#include "vocroz/audio_core/ports/timed_audio_stream_sink.h"
 #include "vocroz/audio_core/recording_track.h"
 #include "vocroz/control_protocol/entities.h"
 #include "vocroz/session/ports/mixer_control.h"
@@ -94,6 +95,15 @@ struct ExternalStreamAssignment {
     std::shared_ptr<audio_core::AudioStreamSink> sink;
 };
 
+/// 映像のプロセスへ録画と外部出力の音声を渡すストリームタップの割り当て
+/// （docs/adr/0046-video-architecture.md）。
+struct VideoFeedAssignment {
+    /// 送り出すバスの entity_id（Master か、構成のバス）。見つからなければタップを置かない。
+    std::string source_id;
+    /// 送り出す音の渡し先（null にしない）。
+    std::shared_ptr<audio_core::TimedAudioStreamSink> sink;
+};
+
 /// 録音トラック 1 本の録音タップの割り当て（docs/adr/0043-recording-and-media-player.md）。
 struct RecordTapAssignment {
     /// 録る対象（ストリップ、Master、バスの entity_id）。見つからなければタップを置くが、
@@ -124,6 +134,8 @@ struct MixerAssignments {
     std::vector<MidiSourceAssignment> midi_sources;
     /// SRTP 外部出力。送っていなければ std::nullopt。
     std::optional<ExternalStreamAssignment> external_stream;
+    /// 映像のプロセスへの音声。映像のプロセスを起動していなければ std::nullopt。
+    std::optional<VideoFeedAssignment> video_feed;
     /// 録音中の録音タップ。録音していなければ空。
     std::vector<RecordTapAssignment> record_taps;
     /// メディアプレイヤー。ファイルを読み込んでいなければ std::nullopt。

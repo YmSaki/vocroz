@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "vocroz/audio_core/constants.h"
@@ -50,8 +51,10 @@ float sanitize(float sample) noexcept {
 
 class Mixer::Impl {
 public:
-    Impl(const MixerConfig& config, const common::Clock* midi_clock)
+    Impl(const MixerConfig& config, const common::Clock* midi_clock,
+         const PerformanceCounter* counter)
         : midi_clock_(midi_clock),
+          counter_(counter),
           faders_(config.fader_capacity, ramp_samples_of(config.ramp_duration_ms)),
           meters_(config.meter_capacity),
           safety_gate_(ramp_samples_of(config.ramp_duration_ms)) {
@@ -114,6 +117,10 @@ public:
         return exchange_.is_settled();
     }
 
+    [[nodiscard]] std::uint64_t sample_clock() const noexcept {
+        return published_samples_.load(std::memory_order_acquire);
+    }
+
     void render(InterleavedBuffer out) noexcept VOCROZ_NONBLOCKING {
         apply_pending_changes();
         if (safety_muted_.load(std::memory_order_acquire)) {
@@ -133,6 +140,12 @@ public:
             midi_clock.has_anchor = true;
             midi_clock.anchor_time = midi_clock_->now();
         }
+        // サンプル位置とカウンターの組も、MIDI と同じくコールバックの先頭で 1 回だけ読む。
+        // 分けたブロックごとに読むと、同じ時刻に複数の位置が対応して写像が乱れるため。
+        std::optional<SampleClockAnchor> anchor;
+        if (counter_ != nullptr) {
+            anchor = SampleClockAnchor{rendered_samples_, counter_->now()};
+        }
 
         const std::size_t frames = out.frames();
         for (std::size_t offset = 0; offset < frames; offset += kBlockSize) {
@@ -140,11 +153,12 @@ public:
             midi_clock.first_sample = rendered_samples_ + offset;
             midi_clock.frames = block;
             const std::span<const OutputBlock> outputs =
-                graph != nullptr ? graph->process(block, faders_, meters_, midi_clock)
+                graph != nullptr ? graph->process(block, faders_, meters_, midi_clock, anchor)
                                  : std::span<const OutputBlock>();
             write_block(out, offset, block, outputs);
         }
         rendered_samples_ += frames;
+        published_samples_.store(rendered_samples_, std::memory_order_release);
     }
 
 private:
@@ -192,6 +206,7 @@ private:
     }
 
     const common::Clock* midi_clock_;  // null なら MIDI のタイムスタンプを使わない
+    const PerformanceCounter* counter_;  // null ならサンプルクロックとカウンターの組を作らない
     FaderBank faders_;
     MeterBank meters_;
     GainRamp safety_gate_;  // オーディオスレッドだけが触る
@@ -199,12 +214,18 @@ private:
     common::SpscQueue<ParameterChange, kParameterQueueCapacity> changes_;
     std::atomic<bool> safety_muted_{false};
     std::uint64_t rendered_samples_ = 0;  // 出力した累計サンプル数。オーディオスレッドだけが触る
+    // rendered_samples_ をほかのスレッドへ見せる写し。コールバックの終わりに書く。
+    std::atomic<std::uint64_t> published_samples_{0};
 };
 
-Mixer::Mixer(const MixerConfig& config) : impl_(std::make_unique<Impl>(config, nullptr)) {}
+Mixer::Mixer(const MixerConfig& config) : impl_(std::make_unique<Impl>(config, nullptr, nullptr)) {}
 
 Mixer::Mixer(const MixerConfig& config, const common::Clock& midi_clock)
-    : impl_(std::make_unique<Impl>(config, &midi_clock)) {}
+    : impl_(std::make_unique<Impl>(config, &midi_clock, nullptr)) {}
+
+Mixer::Mixer(const MixerConfig& config, const common::Clock& midi_clock,
+             const PerformanceCounter& counter)
+    : impl_(std::make_unique<Impl>(config, &midi_clock, &counter)) {}
 
 Mixer::~Mixer() = default;
 
@@ -261,6 +282,10 @@ void Mixer::collect_garbage() noexcept {
 
 bool Mixer::is_graph_settled() noexcept {
     return impl_->is_graph_settled();
+}
+
+std::uint64_t Mixer::sample_clock() const noexcept {
+    return impl_->sample_clock();
 }
 
 void Mixer::render(InterleavedBuffer out) noexcept VOCROZ_NONBLOCKING {

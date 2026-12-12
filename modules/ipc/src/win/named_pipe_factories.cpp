@@ -25,7 +25,12 @@ common::Result<std::string, PipeError> current_user_sid_utf8() {
     return win::to_utf8(*sid);
 }
 
-common::Result<std::wstring, PipeError> engine_pipe_name(const std::filesystem::path& data_dir) {
+namespace {
+
+// SID とデータフォルダの絶対パスから、make_name の規則でパイプの名前を作る。
+template <typename MakeName>
+common::Result<std::wstring, PipeError> pipe_name_for(const std::filesystem::path& data_dir,
+                                                      MakeName make_name) {
     const auto sid = win::current_user_sid();
     if (!sid) {
         return common::make_unexpected(PipeError::kSystemError);
@@ -36,9 +41,22 @@ common::Result<std::wstring, PipeError> engine_pipe_name(const std::filesystem::
     if (error) {
         return common::make_unexpected(PipeError::kSystemError);
     }
-    const std::string name =
-        make_engine_pipe_name(win::to_utf8(*sid), win::to_utf8(absolute.native()));
+    const std::string name = make_name(win::to_utf8(*sid), win::to_utf8(absolute.native()));
     return win::to_wide(name);
+}
+
+}  // namespace
+
+common::Result<std::wstring, PipeError> engine_pipe_name(const std::filesystem::path& data_dir) {
+    return pipe_name_for(data_dir, [](std::string_view sid, std::string_view dir) {
+        return make_engine_pipe_name(sid, dir);
+    });
+}
+
+common::Result<std::wstring, PipeError> video_pipe_name(const std::filesystem::path& data_dir) {
+    return pipe_name_for(data_dir, [](std::string_view sid, std::string_view dir) {
+        return make_video_pipe_name(sid, dir);
+    });
 }
 
 common::Result<std::unique_ptr<MessageChannel>, PipeError> make_pipe_server(

@@ -24,6 +24,16 @@ namespace vocroz::ipc {
 [[nodiscard]] std::string make_engine_pipe_name(std::string_view user_sid,
                                                 std::string_view data_dir_utf8);
 
+/// pa-engine と pa-video の間の制御のパイプの名前を作る（docs/adr/0046-video-architecture.md）。
+/// 形式は `\\.\pipe\vocroz-video-<SID>-<データフォルダのハッシュ>`。ハッシュは
+/// make_engine_pipe_name() と同じ規則で作るので、同じデータフォルダのエンジンと組になる。
+/// @param user_sid      ログイン中ユーザーの SID の文字列（例: `S-1-5-21-...`）
+/// @param data_dir_utf8 --data-dir の絶対パス（UTF-8）
+/// @return パイプの名前（UTF-8）
+/// スレッド安全性: 状態を持たないので、どのスレッドからも同時に呼び出し可能。
+[[nodiscard]] std::string make_video_pipe_name(std::string_view user_sid,
+                                               std::string_view data_dir_utf8);
+
 /// データフォルダを識別する鍵（make_engine_pipe_name() の末尾のハッシュと同じ値）を作る。
 /// 同じフォルダを指す表記（大文字と小文字、`/` と `\`、末尾の区切り文字）の違いで別の値に
 /// ならないよう、make_engine_pipe_name() と同じ規則でそろえてからハッシュする。
