@@ -79,10 +79,16 @@ func runNotices(root string, check bool) error {
 	path := filepath.Join(root, noticesPath)
 	if check {
 		current, err := os.ReadFile(path)
-		if err != nil || string(current) != text {
+		if err != nil || !noticesMatch(current, text) {
 			return fmt.Errorf("%s が一覧と合っていません。tools/release で go run . notices を実行してください", noticesPath)
 		}
 		return nil
 	}
 	return os.WriteFile(path, []byte(text), 0o644)
+}
+
+// noticesMatch は、チェックアウトした生成物が生成し直した内容と同じかを返す。リリースの Windows の
+// ランナーは core.autocrlf で改行を CRLF にしてチェックアウトするので、改行の違いだけでは食い違いとしない。
+func noticesMatch(current []byte, want string) bool {
+	return strings.ReplaceAll(string(current), "\r\n", "\n") == want
 }
