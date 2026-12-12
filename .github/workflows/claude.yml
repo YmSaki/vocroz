@@ -37,6 +37,9 @@ jobs:
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))
       )
     runs-on: ubuntu-24.04
+    # Claude の作業（ビルドとテストを含む）が終わらないまま、既定の上限の 6 時間まで
+    # 費用と権限を使い続けないよう、ふだんの作業時間に余裕を見た時間で打ち切る。
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:

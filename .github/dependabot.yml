@@ -11,3 +11,13 @@ updates:
     schedule:
       interval: monthly
     labels: ["type: build", "area: infra"]
+  - package-ecosystem: gomod
+    directory: /tools/release
+    schedule:
+      interval: monthly
+    labels: ["type: build", "area: release"]
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: monthly
+    labels: ["type: build", "area: ui"]

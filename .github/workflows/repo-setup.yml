@@ -12,6 +12,9 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-24.04
+    # ラベルとマイルストーンを数十件同期するだけなので数分で終わる。GitHub の API が
+    # 応答しないときに、既定の上限の 6 時間まで待ち続けないよう打ち切る。
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
