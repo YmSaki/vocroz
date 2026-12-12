@@ -8,7 +8,7 @@
 - セマンティックバージョンのパースと比較（`semantic_version.h`）
 - 署名付き更新マニフェストの検証（`manifest_verifier.h`）。Ed25519 と SHA-256 は libsodium
 - 更新を適用してよいかの判断。セッションの稼働中は適用しない（`update_policy.h`）
-- 更新の確認とダウンロードの検証（`update_checker.h`）
+- 更新の確認とダウンロードの検証（`update_checker.h`）。期限切れのマニフェストでは更新を判断しない
 - 更新トランザクションの実行とロールバック（`update_applier.h`、遷移表は `src/state/`）
 - 現行版のポインターファイルの形式とバージョン別フォルダの名前（`install_pointer.h`）
 - 起動スタブが起動するバージョンの選択（`launch_selection.h`）
@@ -28,6 +28,7 @@
 | `SessionMonitor` | セッションの稼働の判定 | `apps/updater/src/win/` |
 | `UpdateSource` | マニフェストとパッケージの取得（HTTPS） | `apps/updater/src/win/` |
 | `UpdaterLauncher` | `remote-pa` からの `pa-updater --check` と `--apply --restart` の起動 | `apps/pa-desktop/src/win/` |
+| `WallClock` | マニフェストの有効期限の判定に使う現在の UTC の日時（`docs/adr/0057-update-manifest-expiry.md`） | `system_wall_clock.h`（`std::chrono::system_clock`） |
 
 ## 依存してよいモジュール
 

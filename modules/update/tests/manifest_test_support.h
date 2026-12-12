@@ -64,16 +64,21 @@ inline std::string sha256_hex(std::span<const std::uint8_t> bytes) {
     return text;
 }
 
+/// テストのマニフェストの既定の有効期限。テストの時計（FakeWallClock）はこれより前に合わせる。
+inline constexpr std::string_view kTestExpires = "2027-01-11T00:00:00Z";
+
 /// 正しい形式の本文を組み立てる。
 inline std::string manifest_body(std::string_view version, std::string_view sha256,
                                  std::uint64_t size, std::string_view publisher = "",
-                                 std::string_view url = "https://example.invalid/pkg.zip") {
-    std::string body = "format=1\nproduct=vocroz\n";
+                                 std::string_view url = "https://example.invalid/pkg.zip",
+                                 std::string_view expires = kTestExpires) {
+    std::string body = "format=2\nproduct=vocroz\n";
     body += "version=" + std::string{version} + '\n';
     body += "url=" + std::string{url} + '\n';
     body += "sha256=" + std::string{sha256} + '\n';
     body += "size=" + std::to_string(size) + '\n';
     body += "publisher=" + std::string{publisher} + '\n';
+    body += "expires=" + std::string{expires} + '\n';
     return body;
 }
 

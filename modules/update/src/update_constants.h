@@ -9,7 +9,8 @@
 namespace vocroz::update {
 
 /// マニフェストの形式の版。キーの追加や意味の変更をしたら上げ、古い updater に誤読させない。
-inline constexpr std::string_view kManifestFormat = "1";
+/// 2 で有効期限（expires）を加えた（docs/adr/0057-update-manifest-expiry.md）。
+inline constexpr std::string_view kManifestFormat = "2";
 
 /// マニフェストの product に書く値。別製品の署名付きマニフェストの流用を防ぐ。
 inline constexpr std::string_view kProductId = "vocroz";

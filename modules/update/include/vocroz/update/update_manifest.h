@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -29,6 +30,10 @@ struct UpdateManifest {
     /// 空なら Authenticode を検証しない（署名証明書が届くまでの期間）。
     /// マニフェストの署名の対象なので、攻撃者が空に書き換えることはできない。
     std::string publisher;
+    /// マニフェストの有効期限（UTC、秒の精度）。この日時を過ぎたマニフェストでは更新を判断しない。
+    /// 過去の正規のマニフェストを配り続けて更新を止める攻撃（freeze）を、期限までに限るため
+    /// （docs/adr/0057-update-manifest-expiry.md）。
+    std::chrono::sys_seconds expires{};
 };
 
 }  // namespace vocroz::update

@@ -4,6 +4,7 @@
 
 #include "vocroz/update/manifest_verifier.h"
 
+#include <chrono>
 #include <string>
 #include <variant>
 
@@ -42,6 +43,8 @@ TEST_F(ManifestVerifierTest, AcceptsSignedManifestAndExposesFields) {
     EXPECT_EQ(manifest.package_size, 1234U);
     EXPECT_EQ(manifest.package_sha256[0], 0xAA);
     EXPECT_EQ(manifest.publisher, "VOCROZ");
+    using namespace std::chrono;
+    EXPECT_EQ(manifest.expires, sys_days{2027y / January / 11});
 }
 
 TEST_F(ManifestVerifierTest, AcceptsManifestSignedByReleaseTool) {
@@ -51,12 +54,12 @@ TEST_F(ManifestVerifierTest, AcceptsManifestSignedByReleaseTool) {
         parse_public_key_hex("03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8");
     ASSERT_TRUE(public_key.has_value());
     const std::string text =
-        "format=1\nproduct=vocroz\nversion=0.1.0-alpha.2\n"
+        "format=2\nproduct=vocroz\nversion=0.1.0-alpha.2\n"
         "url=https://example.invalid/vocroz-0.1.0-alpha.2.zip\n"
         "sha256=abababababababababababababababababababababababababababababababab\n"
-        "size=1234\npublisher=\n"
-        "signature=49d614e5f674d3fe7789a9489d590b743f9c6db729892b19e95d0e6a7f96e282"
-        "23fe90a3e722ce5908b7eb2de6d4b7ac6be131f2651b74cebc2d98416b41bb09\n";
+        "size=1234\npublisher=\nexpires=2027-01-11T00:00:00Z\n"
+        "signature=654f841033300ffdd074a4f1360943c3e5cca59f5ae6a6d9eb1906b0f5c4ecd9"
+        "14403c000c0c7a29ef1c00cf60e96547de2b67d576de96b0a5341dc39142040d\n";
     EXPECT_TRUE(std::holds_alternative<UpdateManifest>(ManifestVerifier{public_key}.verify(text)));
 }
 
@@ -93,9 +96,9 @@ TEST_F(ManifestVerifierTest, RejectsMissingOrMalformedSignatureLine) {
 
 TEST_F(ManifestVerifierTest, RejectsReorderedKeysEvenWhenSigned) {
     const std::string body =
-        "product=vocroz\nformat=1\nversion=1.0.0\nurl=https://e.invalid/p\n"
+        "product=vocroz\nformat=2\nversion=1.0.0\nurl=https://e.invalid/p\n"
         "sha256=" +
-        kSha + "\nsize=1\npublisher=\n";
+        kSha + "\nsize=1\npublisher=\nexpires=2027-01-11T00:00:00Z\n";
     EXPECT_EQ(error_of(verifier_.verify(sign_manifest(body, key_))), ManifestError::kMalformed);
 }
 
@@ -107,13 +110,51 @@ TEST_F(ManifestVerifierTest, RejectsCarriageReturnInBody) {
 
 TEST_F(ManifestVerifierTest, RejectsUnsupportedFormatAndOtherProduct) {
     std::string body = manifest_body("1.0.0", kSha, 1);
-    body.replace(0, 8, "format=2");
+    body.replace(0, 8, "format=3");
     EXPECT_EQ(error_of(verifier_.verify(sign_manifest(body, key_))),
               ManifestError::kUnsupportedFormat);
 
     body = manifest_body("1.0.0", kSha, 1);
     body.replace(body.find("vocroz"), 6, "other!");
     EXPECT_EQ(error_of(verifier_.verify(sign_manifest(body, key_))), ManifestError::kWrongProduct);
+}
+
+TEST_F(ManifestVerifierTest, RejectsFormatOneWithoutExpires) {
+    // 有効期限のない旧形式は、過去の正規のマニフェストとして freeze 攻撃に使えるので受け付けない。
+    const std::string body =
+        "format=1\nproduct=vocroz\nversion=1.0.0\nurl=https://e.invalid/p\n"
+        "sha256=" +
+        kSha + "\nsize=1\npublisher=\n";
+    EXPECT_EQ(error_of(verifier_.verify(sign_manifest(body, key_))), ManifestError::kMalformed);
+
+    std::string with_expires = manifest_body("1.0.0", kSha, 1);
+    with_expires.replace(0, 8, "format=1");
+    EXPECT_EQ(error_of(verifier_.verify(sign_manifest(with_expires, key_))),
+              ManifestError::kUnsupportedFormat);
+}
+
+TEST_F(ManifestVerifierTest, ReadsExpiresWithSecondPrecision) {
+    const auto result = verifier_.verify(sign_manifest(
+        manifest_body("1.0.0", kSha, 1, "", "https://e.invalid/p", "2028-02-29T23:59:59Z"), key_));
+    ASSERT_TRUE(std::holds_alternative<UpdateManifest>(result));
+    using namespace std::chrono;
+    EXPECT_EQ(std::get<UpdateManifest>(result).expires,
+              sys_days{2028y / February / 29} + hours{23} + minutes{59} + seconds{59});
+}
+
+TEST_F(ManifestVerifierTest, RejectsMalformedExpires) {
+    // 署名する側と読む側の解釈を一致させるため、"YYYY-MM-DDTHH:MM:SSZ" 以外の表記は拒否する。
+    for (const std::string_view expires :
+         {"", "2027-01-11", "2027-01-11T00:00:00", "2027-01-11T00:00:00+09:00",
+          "2027-01-11T00:00:00.5Z", "2027-01-11t00:00:00z", "2027-1-11T00:00:00Z",
+          "2027-13-01T00:00:00Z", "2027-02-29T00:00:00Z", "2027-01-11T24:00:00Z",
+          "2027-01-11T00:60:00Z", "2027-01-11T00:00:60Z", "+027-01-11T00:00:00Z",
+          "2027-01-11 00:00:00Z"}) {
+        const auto body = manifest_body("1.0.0", kSha, 1, "", "https://e.invalid/p", expires);
+        EXPECT_EQ(error_of(verifier_.verify(sign_manifest(body, key_))),
+                  ManifestError::kInvalidField)
+            << expires;
+    }
 }
 
 TEST_F(ManifestVerifierTest, RejectsPlainHttpUrl) {

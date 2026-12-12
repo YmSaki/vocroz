@@ -5,6 +5,7 @@
 #include "wire/manifest_codec.h"
 
 #include <charconv>
+#include <chrono>
 #include <vector>
 
 #include "detail/text_utils.h"
@@ -16,7 +17,7 @@ namespace {
 constexpr std::string_view kHttpsScheme = "https://";
 
 // 本文の行の数。キーを追加するときは kManifestFormat も上げる。
-constexpr std::size_t kBodyLineCount = 7;
+constexpr std::size_t kBodyLineCount = 8;
 
 [[nodiscard]] bool contains_control_char(std::string_view text) noexcept {
     for (const char c : text) {
@@ -37,6 +38,48 @@ constexpr std::size_t kBodyLineCount = 7;
         return std::nullopt;
     }
     return value;
+}
+
+// "YYYY-MM-DDTHH:MM:SSZ" の文字数。
+constexpr std::size_t kUtcTimestampLength = 20;
+
+[[nodiscard]] std::optional<unsigned> parse_fixed_digits(std::string_view text) {
+    if (!detail::is_all_digits(text)) {
+        return std::nullopt;
+    }
+    unsigned value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// UTC の日時を "YYYY-MM-DDTHH:MM:SSZ" の形だけで読む。タイムゾーンのオフセットや小数秒を
+// 許さないのは、署名対象のテキストで同じ日時に複数の表記を許さず、署名する側
+// （tools/release）と読む側の解釈を一致させるため。
+[[nodiscard]] std::optional<std::chrono::sys_seconds> parse_utc_timestamp(std::string_view text) {
+    if (text.size() != kUtcTimestampLength || text[4] != '-' || text[7] != '-' || text[10] != 'T' ||
+        text[13] != ':' || text[16] != ':' || text[19] != 'Z') {
+        return std::nullopt;
+    }
+    const auto year = parse_fixed_digits(text.substr(0, 4));
+    const auto month = parse_fixed_digits(text.substr(5, 2));
+    const auto day = parse_fixed_digits(text.substr(8, 2));
+    const auto hour = parse_fixed_digits(text.substr(11, 2));
+    const auto minute = parse_fixed_digits(text.substr(14, 2));
+    const auto second = parse_fixed_digits(text.substr(17, 2));
+    if (!year || !month || !day || !hour || !minute || !second) {
+        return std::nullopt;
+    }
+    const std::chrono::year_month_day date{std::chrono::year{static_cast<int>(*year)},
+                                           std::chrono::month{*month}, std::chrono::day{*day}};
+    // うるう秒（60 秒）は system_clock で表せないので受け付けない。
+    if (!date.ok() || *hour > 23 || *minute > 59 || *second > 59) {
+        return std::nullopt;
+    }
+    return std::chrono::sys_days{date} + std::chrono::hours{*hour} + std::chrono::minutes{*minute} +
+           std::chrono::seconds{*second};
 }
 
 }  // namespace
@@ -86,7 +129,8 @@ ManifestResult decode_manifest_body(std::string_view body) {
     const auto sha256 = detail::value_of(lines[4], "sha256");
     const auto size = detail::value_of(lines[5], "size");
     const auto publisher = detail::value_of(lines[6], "publisher");
-    if (!format || !product || !version || !url || !sha256 || !size || !publisher) {
+    const auto expires = detail::value_of(lines[7], "expires");
+    if (!format || !product || !version || !url || !sha256 || !size || !publisher || !expires) {
         return ManifestError::kMalformed;
     }
 
@@ -105,7 +149,8 @@ ManifestResult decode_manifest_body(std::string_view body) {
     UpdateManifest manifest;
     const auto parsed_version = parse_semantic_version(*version);
     const auto parsed_size = parse_size(*size);
-    if (!parsed_version || !parsed_size ||
+    const auto parsed_expires = parse_utc_timestamp(*expires);
+    if (!parsed_version || !parsed_size || !parsed_expires ||
         !detail::decode_lower_hex(*sha256, manifest.package_sha256)) {
         return ManifestError::kInvalidField;
     }
@@ -116,6 +161,7 @@ ManifestResult decode_manifest_body(std::string_view body) {
     manifest.package_url = std::string{*url};
     manifest.package_size = *parsed_size;
     manifest.publisher = std::string{*publisher};
+    manifest.expires = *parsed_expires;
     return manifest;
 }
 

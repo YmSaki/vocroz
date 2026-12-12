@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testSeed は modules/update/tests/manifest_verifier_test.cpp の kGoSignedManifest を
@@ -27,6 +28,7 @@ func testManifest() Manifest {
 		URL:     "https://example.invalid/vocroz-0.1.0-alpha.2.zip",
 		SHA256:  strings.Repeat("ab", 32),
 		Size:    1234,
+		Expires: time.Date(2027, time.January, 11, 0, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -35,9 +37,10 @@ func TestBodyUsesFixedKeyOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "format=1\nproduct=vocroz\nversion=0.1.0-alpha.2\n" +
+	want := "format=2\nproduct=vocroz\nversion=0.1.0-alpha.2\n" +
 		"url=https://example.invalid/vocroz-0.1.0-alpha.2.zip\n" +
-		"sha256=" + strings.Repeat("ab", 32) + "\nsize=1234\npublisher=\n"
+		"sha256=" + strings.Repeat("ab", 32) + "\nsize=1234\npublisher=\n" +
+		"expires=2027-01-11T00:00:00Z\n"
 	if body != want {
 		t.Fatalf("body = %q, want %q", body, want)
 	}
@@ -59,6 +62,71 @@ func TestBodyRejectsNewlineInValue(t *testing.T) {
 	}
 }
 
+func TestBodyRequiresExpires(t *testing.T) {
+	m := testManifest()
+	m.Expires = time.Time{}
+	if _, err := m.Body(); err == nil {
+		t.Fatal("有効期限のないマニフェストを作った")
+	}
+}
+
+func TestBodyWritesExpiresInUTCWithoutFraction(t *testing.T) {
+	m := testManifest()
+	m.Expires = time.Date(2027, time.January, 11, 9, 30, 15, 999, time.FixedZone("JST", 9*60*60))
+	body, err := m.Body()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(body, "expires=2027-01-11T00:30:15Z\n") {
+		t.Fatalf("expires の表記が違う: %q", body)
+	}
+}
+
+func TestResolveExpiresDefaultsToThirtyDays(t *testing.T) {
+	now := time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC)
+	got, err := resolveExpires(now, defaultValidDays, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := now.Add(30 * 24 * time.Hour); !got.Equal(want) {
+		t.Fatalf("expires = %v, want %v", got, want)
+	}
+}
+
+func TestResolveExpiresRejectsOutOfRangeDays(t *testing.T) {
+	now := time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC)
+	for _, days := range []int{0, -1, maxValidDays + 1} {
+		if _, err := resolveExpires(now, days, true, ""); err == nil {
+			t.Fatalf("-valid-days %d を受け付けた", days)
+		}
+	}
+}
+
+func TestResolveExpiresAcceptsExplicitTimeIncludingPast(t *testing.T) {
+	now := time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC)
+	// 期限切れのマニフェストで拒否を確かめるため、過去の日時も作れる。
+	got, err := resolveExpires(now, defaultValidDays, false, "2026-01-01T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("expires = %v, want %v", got, want)
+	}
+}
+
+func TestResolveExpiresRejectsTooFarOrMalformedOrBothFlags(t *testing.T) {
+	now := time.Date(2026, time.December, 12, 0, 0, 0, 0, time.UTC)
+	if _, err := resolveExpires(now, defaultValidDays, false, "2027-12-31T00:00:00Z"); err == nil {
+		t.Fatal("上限より先の期限を受け付けた")
+	}
+	if _, err := resolveExpires(now, defaultValidDays, false, "2027-01-01T00:00:00+09:00"); err == nil {
+		t.Fatal("UTC 以外の表記を受け付けた")
+	}
+	if _, err := resolveExpires(now, 10, true, "2027-01-01T00:00:00Z"); err == nil {
+		t.Fatal("-valid-days と -expires の同時指定を受け付けた")
+	}
+}
+
 func TestSignAppendsVerifiableSignature(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(testSeed())
 	body, err := testManifest().Body()
@@ -73,8 +141,8 @@ func TestSignAppendsVerifiableSignature(t *testing.T) {
 		t.Fatal("署名を検証できない")
 	}
 	// Ed25519 は決定的なので、C++ のテストに埋め込んだ値と一致し続けることを確かめる。
-	const want = "49d614e5f674d3fe7789a9489d590b743f9c6db729892b19e95d0e6a7f96e282" +
-		"23fe90a3e722ce5908b7eb2de6d4b7ac6be131f2651b74cebc2d98416b41bb09"
+	const want = "654f841033300ffdd074a4f1360943c3e5cca59f5ae6a6d9eb1906b0f5c4ecd9" +
+		"14403c000c0c7a29ef1c00cf60e96547de2b67d576de96b0a5341dc39142040d"
 	if !strings.HasSuffix(signed, "signature="+want+"\n") {
 		t.Fatalf("C++ のテストベクターと署名が違う: %q", signed)
 	}
