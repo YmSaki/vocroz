@@ -118,6 +118,7 @@ apps/          実行ファイル（エントリポイントとコンポジシ�
   client-desktop/  子機モード（remote-pa にリンクする静的ライブラリ）
   pa-engine/       pa-engine  : 親機のオーディオエンジン
   updater/         pa-updater : アップデーター
+                   vocroz-uninstall-actions.dll : アンインストールの確認（MSI のカスタムアクション。利用者の PC には置かない）
   launcher/        vocroz     : 現行版の remote-pa を起動する起動スタブ
   plugin-scanner/  pa-plugin-scanner : VST3 のスキャン用ヘルパー（Beta4）
   plugin-host/     pa-plugin-host : アウトオブプロセスで動かす VST3 の処理のホスト（Beta4）
@@ -174,7 +175,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `persistence` | アダプター | 設定のアトミックな永続化、ログファイルへの出力、DPAPI による秘密情報の保護 | 設定値の意味づけ（`session`） |
 | `plugin-host` | アダプター | JUCE による VST3 のスキャン、読み込み、処理、状態の保存と復元、エディターのウィンドウ（`PluginProcessor`、`PluginLoader`、`PluginScanner`、`PluginEditorHost` の実装）。`pa-plugin-scanner` との間のメッセージのスキーマ（Beta、`docs/adr/0009-beta-module-layout.md`）。アウトオブプロセス実行の共有メモリの形と受け渡し（`IsolatedPluginProcessor`、`IsolatedBlockServer`）、名前付きの共有メモリと合図（`SharedBlockMemory`、`BlockSignal` のポートと実装）、`pa-plugin-host` との間の制御メッセージのスキーマ、ホストの起動（`HostLauncher`）とアウトオブプロセスの `PluginLoader`、ホストの中身（`IsolatedHostService`）（`docs/adr/0063-plugin-out-of-process.md`） | グラフへの組み込みと PDC（`audio-core`）、挿入位置と状態の保存の判断（`session`） |
 | `media` | アダプター | JUCE による音声ファイルの書き出し（WAV、FLAC）と、読み込みとデコード（`AudioFileWriter`、`AudioFileReader` の実装）（Beta、`docs/adr/0009-beta-module-layout.md`） | リングバッファとオーディオスレッドとの受け渡し（`audio-core`）、録音の状態と失敗の扱い（`session`） |
-| `update` | ドメイン | セマンティックバージョン、更新マニフェストの検証（Ed25519、SHA-256）、更新の適用可否の判断（本番中のブロック）、更新トランザクションのステートマシンとロールバックの判定、現行版のポインターファイルの形式、起動するバージョンの選択。インストール先、起動確認、Authenticode、設定のバックアップのポート | ダウンロードとファイル操作の実装（`apps/updater/src/win/`）、セッションの状態（`session`） |
+| `update` | ドメイン | セマンティックバージョン、更新マニフェストの検証（Ed25519、SHA-256）、更新の適用可否の判断（本番中のブロック）、更新トランザクションのステートマシンとロールバックの判定、現行版のポインターファイルの形式、起動するバージョンの選択。インストール先、起動確認、Authenticode、設定のバックアップのポート。セッションの稼働中のアンインストールの判断（`UninstallGuard`）と、利用者に終了を確かめる `UninstallPrompt` のポート（`docs/adr/0013-installer-and-updater.md`） | ダウンロードとファイル操作の実装（`apps/updater/src/win/`）、セッションの状態（`session`） |
 | `video` | ドメイン | 映像のソース、レイヤー、シーンの値型と編集の規則、合成の幾何計算、ソースの喪失の扱い、エンジンのサンプルクロックへの写像、フレームを捨てる規則、`pa-video` の中のパイプライン（`VideoPipeline`）。録画と外部出力の音声を渡す共有メモリのリング（`AudioFeedRing`）、`pa-engine` と `pa-video` の間のメッセージ、fragmented MP4 の書き出しと復旧の切り詰め、MPEG-TS の多重化（`src/wire/`）。キャプチャ、合成、エンコード、録画ファイル、外部出力、プレビューのポート（`docs/adr/0046-video-architecture.md`） | キャプチャ、GPU、エンコーダー、ソケットの実装（`video-io`）、コマンドの適用と保存（`session`） |
 | `video-io` | アダプター | Windows Graphics Capture によるウィンドウと画面のキャプチャ、WIC による静止画の読み込みとプレビューの JPEG、Direct3D 11 による合成と NV12 への変換、Media Foundation による H.264 と AAC のエンコード、libsrt による SRT の送信、録画ファイルの書き出し（`video` のポートの実装。`docs/adr/0046-video-architecture.md`） | 映像の状態と規則、フレームを捨てる判断（`video`） |
 | `win32-support` | アダプター | 複数のアダプターが同じ知識として使う Win32 のヘルパー（COM の初期化と解除、CoTaskMem とハンドルの RAII、MMCSS への登録）。ポートは実装しない（`docs/adr/0047-win32-support-module.md`） | WASAPI の HRESULT の分類などモジュールごとに規則が違うもの（各アダプター）、ポートの実装（各アダプター） |

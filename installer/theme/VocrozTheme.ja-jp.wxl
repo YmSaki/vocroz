@@ -3,8 +3,9 @@
   SPDX-License-Identifier: AGPL-3.0-only
 
   インストーラーの画面の文字列（日本語）。VocrozTheme.xml の #(loc.*) から参照する。
-  英語は未訳。WixStdBA は 1 つの LocalizationFile を全言語で使うので、英語版を用意するときは
-  言語ごとの .wxl を Payload として追加する。
+  Bundle.wxs が 1041\thm.wxl のペイロードとして入れ、表示言語が日本語の Windows では WixStdBA が
+  こちらを選ぶ。それ以外の言語では英語（VocrozTheme.en-us.wxl）を使う。
+  キーを足すときは、英語の .wxl にも同じキーを足す（片方にしかないと、その言語の画面で表示が抜ける）。
 -->
 <WixLocalization Culture="ja-jp" Language="1041" xmlns="http://wixtoolset.org/schemas/v4/wxl">
   <String Id="Caption" Value="[WixBundleName] セットアップ" />
@@ -42,6 +43,10 @@
   <String Id="UninstallOptionsMessage" Value="アプリを削除します。設定とログは、既定では残します。再インストールすると、同じ設定で使えます。" />
   <String Id="DeleteUserDataCheckbox" Value="すべてのアプリデータ（設定、ログ、キャッシュ）も削除する(&amp;D)" />
   <String Id="DeleteUserDataWarning" Value="削除したデータは元に戻せません。自分で指定した録音の保存先フォルダーと、他のアプリと共有する WebView2 ランタイムは削除しません。" />
+  <String Id="UninstallNextButton" Value="次へ(&amp;N)" />
+  <String Id="UninstallConfirmHeader" Value="削除の確認" />
+  <String Id="UninstallConfirmKeepMessage" Value="[WixBundleName] を削除します。設定とログは残します。" />
+  <String Id="UninstallConfirmDeleteMessage" Value="[WixBundleName] と、すべてのアプリデータ（設定、ログ、キャッシュ）を削除します。この操作は取り消せません。&#xA;&#xA;自分で指定した録音の保存先フォルダーと WebView2 ランタイムは削除しません。" />
   <String Id="UninstallButton" Value="削除する(&amp;U)" />
   <String Id="UninstallBackButton" Value="戻る(&amp;B)" />
   <String Id="SuccessHeader" Value="セットアップが完了しました" />

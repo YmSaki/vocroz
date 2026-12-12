@@ -8,6 +8,11 @@
   - 使用許諾の同意のチェックボックスを置かない。AGPL は利用に同意を求めないので、リンクだけを出す
   - アンインストールの前に「設定とログを保持する / すべてのアプリデータを削除する」を選ぶページ
     （UninstallOptions）を足す。チェックボックスの名前 DeleteUserData が、そのまま Burn の変数になる
+  - 選んだ内容を示す確認のページ（UninstallConfirm）を経てから削除する。全削除は取り消せないので、
+    選んだページとは別の画面で「何を消すか」を示してから実行する（docs/adr/0013-installer-and-updater.md）。
+    確認のページの本文は、ページを表示するときの DeleteUserData で切り替える。選ぶページを離れた後の値を
+    使うので、表示した内容と実行する内容がずれない
+  文字列は言語ごとの .wxl（VocrozTheme.ja-jp.wxl と VocrozTheme.en-us.wxl）にある。
   インストール先は固定（docs/adr/0013-installer-and-updater.md）なので、オプションのページは置かない。
 -->
 <Theme xmlns="http://wixtoolset.org/schemas/v4/thmutil">
@@ -64,11 +69,30 @@
             <Label X="11" Y="115" Width="-11" Height="34" FontId="3" DisablePrefix="yes">#(loc.UninstallOptionsMessage)</Label>
             <Checkbox Name="DeleteUserData" X="11" Y="155" Width="-11" Height="17" TabStop="yes" FontId="3">#(loc.DeleteUserDataCheckbox)</Checkbox>
             <Label X="29" Y="176" Width="-11" Height="51" FontId="3" DisablePrefix="yes">#(loc.DeleteUserDataWarning)</Label>
-            <Button Name="UninstallButton" X="-91" Y="-11" Width="75" Height="23" TabStop="yes" FontId="0">#(loc.UninstallButton)</Button>
+            <Button Name="UninstallNextButton" X="-91" Y="-11" Width="75" Height="23" TabStop="yes" FontId="0">
+                <Text>#(loc.UninstallNextButton)</Text>
+                <ChangePageAction Page="UninstallConfirm" />
+            </Button>
             <Button Name="UninstallBackButton" X="-11" Y="-11" Width="75" Height="23" TabStop="yes" FontId="0">
                 <Text>#(loc.UninstallBackButton)</Text>
                 <ChangePageAction Page="Modify" Cancel="yes" />
             </Button>
+        </Page>
+        <!--
+          「戻る」を「削除する」より先に置き、Tab の順で先に来るようにする。取り消せない操作の確認では、
+          既定の選択を取り消す側にする（仕様のモーダルの規則と同じ考え方）。
+        -->
+        <Page Name="UninstallConfirm">
+            <Label X="11" Y="80" Width="-11" Height="30" FontId="2" DisablePrefix="yes">#(loc.UninstallConfirmHeader)</Label>
+            <Label X="11" Y="115" Width="-11" Height="85" FontId="3" DisablePrefix="yes">
+                <Text>#(loc.UninstallConfirmKeepMessage)</Text>
+                <Text Condition="DeleteUserData = 1">#(loc.UninstallConfirmDeleteMessage)</Text>
+            </Label>
+            <Button Name="UninstallConfirmBackButton" X="-11" Y="-11" Width="75" Height="23" TabStop="yes" FontId="0">
+                <Text>#(loc.UninstallBackButton)</Text>
+                <ChangePageAction Page="UninstallOptions" Cancel="yes" />
+            </Button>
+            <Button Name="UninstallButton" X="-91" Y="-11" Width="75" Height="23" TabStop="yes" FontId="0">#(loc.UninstallButton)</Button>
         </Page>
         <Page Name="Success">
             <Label X="11" Y="80" Width="-11" Height="30" FontId="2" DisablePrefix="yes">

@@ -15,6 +15,7 @@
 - セッションの稼働を伝える名前付きミューテックスの名前（`session_lock.h`）
 - `pa-updater` の終了コード（`updater_exit_code.h`。`pa-updater` と `remote-pa` の契約）
 - `remote-pa` から見た確認と適用の判断。起動時と 24 時間ごとの確認、終了コードの解釈、本番中の適用の拒否（`update_monitor.h`）
+- アンインストールを進めてよいかの判断。セッションの稼働中だけ利用者に終了を確かめ、確かめられない表示なしのアンインストールは止める（`uninstall_guard.h`）
 
 ## ポート（`include/vocroz/update/ports/`）
 
@@ -26,6 +27,7 @@
 | `HealthChecker` | 新しい版の起動確認 | `apps/updater/src/win/` |
 | `SettingsBackup` | 設定の退避と復元 | `apps/updater/src/win/` |
 | `SessionMonitor` | セッションの稼働の判定 | `apps/updater/src/win/` |
+| `UninstallPrompt` | アンインストールの途中で、セッションの終了を利用者にモーダルで確かめる | `apps/updater/src/win/`（MSI のメッセージ） |
 | `UpdateSource` | マニフェストとパッケージの取得（HTTPS） | `apps/updater/src/win/` |
 | `UpdaterLauncher` | `remote-pa` からの `pa-updater --check` と `--apply --restart` の起動 | `apps/pa-desktop/src/win/` |
 | `WallClock` | マニフェストの有効期限の判定に使う現在の UTC の日時（`docs/adr/0057-update-manifest-expiry.md`） | `system_wall_clock.h`（`std::chrono::system_clock`） |
@@ -33,3 +35,8 @@
 ## 依存してよいモジュール
 
 `common` だけです（AGENTS.md 4.2）。外部ライブラリは libsodium を使います。
+
+MSVC では、MSI のカスタムアクション（`apps/updater` の `vocroz-uninstall-actions.dll`）のために、
+`session_lock.cpp`、`uninstall_guard.cpp` とその下請けだけを静的な CRT で作った `vocroz_update_static_crt` も作ります。
+カスタムアクションは VC++ ランタイムのない環境でも msiexec に読み込まれるので、CRT を静的にリンクする必要があり、
+/MD の `vocroz_update` とは一緒にリンクできないためです。

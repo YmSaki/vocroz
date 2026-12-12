@@ -13,24 +13,35 @@
   スタートメニュー        「VOCROZ（親機）」と「VOCROZ（子機）」
   HKCU\Software\Classes\vocroz   URL スキーム（docs/adr/0006-invite-url-scheme.md）
 
+  文字列は言語ごとの .wxl（Package.ja-jp.wxl、Package.en-us.wxl）にあり、build.ps1 が言語ごとに
+  1 つずつ MSI を作る。バンドルは Windows の表示言語で片方だけを入れる（Bundle.wxs）。
+
   ビルド時の変数:
-    VocrozVersion   x.y.z（CMake の project() のバージョン）
+    VocrozVersion     x.y.z（CMake の project() のバージョン）
+    ProductLanguage   MSI の言語（LCID。ja-JP は 1041、en-US は 1033）
+    ProductCodepage   MSI のテーブルのコードページ（ja-JP は 932、en-US は 1252）
   バインドパス:
     root            起動スタブと VC++ ランタイム（cmake install の出力のルート）
     app             バージョン別フォルダに入れるファイル（cmake install の出力の app\）
+    actions         アンインストールの確認のカスタムアクション vocroz-uninstall-actions.dll
+                    （cmake install の uninstall_actions コンポーネント。利用者の PC には置かない）
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <!-- 日本語のショートカット名を MSI のテーブルに入れるため、コードページは 932 にする。 -->
+  <!--
+    日本語のショートカット名を MSI のテーブルに入れるため、日本語の MSI のコードページは 932 にする。
+    言語が違っても同じ製品なので、UpgradeCode は共通にする（表示言語を変えて入れ直すと、
+    メジャーアップグレードでもう一方の言語の MSI が置き換わる）。
+  -->
   <Package Name="VOCROZ"
            Manufacturer="VOCROZ"
            Version="$(var.VocrozVersion)"
            UpgradeCode="F9A04938-C260-40E5-A469-D1A8B41538AF"
            Scope="perUser"
-           Language="1041"
-           Codepage="932"
+           Language="$(var.ProductLanguage)"
+           Codepage="$(var.ProductCodepage)"
            Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="より新しいバージョンの VOCROZ がすでにインストールされています。" />
+    <MajorUpgrade DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" />
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="LocalAppDataFolder">
@@ -47,6 +58,29 @@
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="ShellIntegration" />
     </Feature>
+
+    <!--
+      アンインストールの前に、セッションの稼働中なら利用者に終了を確かめる
+      （docs/adr/0013-installer-and-updater.md）。判断は vocroz-uninstall-actions.dll が行い、
+      確認は MSI のメッセージとしてバンドルの画面（WixStdBA）がモーダルで出す。
+      取り消されたら ERROR_INSTALL_USEREXIT で終わり、何も削除しない。
+      - InstallValidate より前に置く。承認されたら VOCROZ のプロセスを終了させるので、
+        使用中のファイルの確認（InstallValidate）に VOCROZ が出ないようにするため
+      - メジャーアップグレードで古い MSI が削除されるとき（UPGRADINGPRODUCTCODE あり）は確かめない。
+        新しい版を入れる途中で、古い版の削除だけを止めることになるため
+    -->
+    <Binary Id="VocrozUninstallActions" SourceFile="!(bindpath.actions)\vocroz-uninstall-actions.dll" />
+    <CustomAction Id="VocrozConfirmUninstall"
+                  BinaryRef="VocrozUninstallActions"
+                  DllEntry="VocrozConfirmUninstall"
+                  Execute="immediate"
+                  Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="VocrozConfirmUninstall" Before="InstallValidate"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+    <!-- 確認の本文。カスタムアクションが読み、MSI の言語で出す。[ ] は MSI の書式になるので使わない。 -->
+    <Property Id="VocrozSessionActivePrompt" Value="!(loc.SessionActivePrompt)" />
   </Package>
 
   <Fragment>
@@ -76,11 +110,11 @@
       <RemoveRegistryKey Root="HKCU" Key="Software\Classes\vocroz" Action="removeOnUninstall" />
 
       <!-- 起動の引数は docs/adr/0007-launch-interface.md のとおり（親機は引数なし）。 -->
-      <Shortcut Id="HostShortcut" Name="VOCROZ（親機）" Target="[INSTALLFOLDER]vocroz.exe"
-                WorkingDirectory="INSTALLFOLDER" Description="VOCROZ を親機モードで起動します" />
-      <Shortcut Id="ClientShortcut" Name="VOCROZ（子機）" Target="[INSTALLFOLDER]vocroz.exe"
+      <Shortcut Id="HostShortcut" Name="!(loc.HostShortcutName)" Target="[INSTALLFOLDER]vocroz.exe"
+                WorkingDirectory="INSTALLFOLDER" Description="!(loc.HostShortcutDescription)" />
+      <Shortcut Id="ClientShortcut" Name="!(loc.ClientShortcutName)" Target="[INSTALLFOLDER]vocroz.exe"
                 Arguments="--mode=client" WorkingDirectory="INSTALLFOLDER"
-                Description="VOCROZ を子機モードで起動します" />
+                Description="!(loc.ClientShortcutDescription)" />
 
       <!--
         pa-updater が追加したバージョン別フォルダとポインターファイルは MSI が知らないので、

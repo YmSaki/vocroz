@@ -138,3 +138,63 @@
 - `SessionInfo` から `update_available` を除いたので、`session_updated` と `mixer_snapshot` の JSON の形が変わる。UI と `pa-engine` は同じ版で配るので、版をまたいだ互換は考えない。
 - 親機モードで適用すると、`remote-pa` は終わるが、IDLE の旧版の `pa-engine` は自動終了（30 秒）まで残る。その間に新しい版の `remote-pa` が起動すると、旧版のエンジンにつながる。版の違うエンジンにつながらないようにする仕組みは、別の Issue で扱う。
 - 確認の `pa-updater` が終わらない場合（通信が止まったままなど）の打ち切りは設けていない。その間は手動の確認と適用ができない。WinHTTP の既定の時間切れ（接続 60 秒、送受信 30 秒）で通信が止まれば終わる前提とする。
+
+## 追記: インストーラーの英語と、アンインストールの確認（Issue #245、#246、2026-12-12）
+
+### コンテキスト
+
+- バンドルの画面と MSI の文字列（ショートカット名など）は日本語だけだった。UI の言語の要求は「日本語は必須、英語はできる範囲、初期の言語は OS の表示言語」である。
+- 仕様は、セッションの稼働中にアンインストールが呼ばれたときだけ、モーダルダイアログで終了を確かめることを求めている。この確認は、上の「結果」でアプリの組み立てに先送りしたまま、どこにもつないでいなかった。
+- 「すべてのアプリデータを削除する」は、チェックボックスと注意書きだけで、確認の画面を経ずに実行していた。
+- WixStdBA は、テーマのページの切り替えと、MSI から届いたメッセージ（警告と利用者向けのメッセージ）のメッセージボックスは出せるが、任意の条件でモーダルの確認を出す仕組みを持たない。
+  出すには BAFunctions の DLL を書く必要があり、それには WiX の `balutil`（MS-RL）を製品のコードと一緒にリンクすることになる。
+
+### 決定
+
+**言語**
+
+- バンドルの画面は、英語の `theme/VocrozTheme.en-us.wxl` を既定の `thm.wxl`（`LocalizationFile`）に、日本語の `theme/VocrozTheme.ja-jp.wxl` を `1041\thm.wxl` のペイロードにする。
+  WixStdBA は利用者の表示言語の LCID のフォルダを先に探すので、日本語の Windows だけが日本語になり、それ以外は英語になる。
+- MSI は `build.ps1` が言語ごとに作る（`vocroz.ja-jp.msi` と `vocroz.en-us.msi`）。文字列は `Package.<culture>.wxl`、MSI の言語とコードページは `build.ps1` がプリプロセッサーの変数で渡す。
+  バンドルは 2 つの MSI を持ち、`InstallCondition` の `UserUILanguageID = 1041` で片方だけを入れる。画面の言語と同じく利用者の表示言語で決まるので、画面とショートカット名の言語がそろう。
+- 2 つの MSI の `UpgradeCode` は共通にする。言語が違っても同じ製品で、表示言語を変えて入れ直したときは、メジャーアップグレードか Burn の `InstallCondition` で、もう一方の言語の MSI が削除される。
+- 言語の変換（トランスフォーム）を埋め込んだ 1 つの MSI にはしない。Burn は言語のトランスフォームを自動では適用せず、`TRANSFORMS` を渡す方法は修復や削除での扱いを実機でしか確かめられないため。
+  代わりに、インストーラーの大きさのうち MSI の分がほぼ 2 倍になる（2026-12 時点で、バンドルは約 14 MB から 30 MB 弱になる見込み）。
+
+**全削除の確認**
+
+- アンインストールの画面を「選ぶページ（`UninstallOptions`）→ 確認のページ（`UninstallConfirm`）→ 削除」の順にする。確認のページは、選んだ内容（設定とログを残すか、すべて削除して元に戻せないか）を示し、「削除する」を押したときだけ実行する。
+- 確認のページの本文は、ページを表示するときの `DeleteUserData` で切り替える。選ぶページを離れた後の値なので、表示した内容と実行する内容がずれない。
+- メッセージボックスではなく画面にするのは、上のとおり WixStdBA が任意の確認のモーダルを出せないため。インストーラーの窓の中の操作で、「削除する」を明示的に押さない限り進まない点は、モーダルの確認と同じ役割を果たす。
+  確認のページでは「戻る」を Tab の順で先に置き、取り消す側を先に選べるようにする。
+
+**稼働中のセッションの確認**
+
+- MSI の即時実行のカスタムアクション `VocrozConfirmUninstall`（`vocroz-uninstall-actions.dll`）を、`InstallValidate` の前に置く。条件は `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE`（メジャーアップグレードで古い版を消すときは確かめない）。
+- 判断は `update` の `UninstallGuard` に置く。セッションの判定は既存の `SessionMonitor`（`pa-updater` と同じ、`pa-engine` のセッション中ミューテックスのアダプター）を使い、確認は新しいポート `UninstallPrompt` で行う。
+    - 稼働していなければ、確認を出さずに続ける（確認を出すのは稼働中だけ）。
+    - 稼働中で、バンドルが全画面の UI なら、確認を出す。実装（`MsiUninstallPrompt`）は MSI の `INSTALLMESSAGE_USER` として OK とキャンセルのメッセージを送り、WixStdBA がインストーラーの窓を親にしたモーダルのメッセージボックスで出す。既定のボタンはキャンセルにする。
+    - 承認されたら、インストール先の実行ファイルから起動したプロセス（`remote-pa`、`pa-engine`、`pa-video` など）を終了させてから続ける。終了させないと、使用中のファイルのために削除が再起動待ちになるため。
+    - 取り消されたら `ERROR_INSTALL_USEREXIT` で終え、何も削除しない。
+    - 表示なしのアンインストール（`/quiet`、`/passive`）では確かめられないので、稼働中なら削除しない（`ERROR_INSTALL_FAILURE`）。本番中の音を黙って止めるより、削除しない側に倒す。
+- 全画面の UI かどうかは、バンドルが `WixBundleUILevel` を MSI のプロパティ `VOCROZ_BUNDLE_UI_LEVEL` で渡して判断する。Burn の下では MSI 自身の `UILevel` は常に「UI なし」だからである。バンドルを通さずに msiexec で削除したときは、MSI の `UILevel` で判断する。
+- 確認の本文は MSI のプロパティ `VocrozSessionActivePrompt` に、MSI の言語の `.wxl` で入れる。
+- DLL は `apps/updater` に置く。セッションの判定とデータフォルダの解決に、`pa-updater` と同じアダプター（`src/win/mutex_session_monitor`、`src/win/known_paths`）を使えるため。
+- DLL は CRT を静的にリンクする。MSI のバイナリとして一時フォルダに取り出され、VC++ ランタイムのない環境でも msiexec に読み込まれるためである。
+  /MD のモジュールとは一緒にリンクできないので、`update` と `common` は、DLL が使うソースだけを静的な CRT で作った `vocroz_update_static_crt` と `vocroz_common_static_crt` も MSVC で作る。
+- DLL は利用者の PC には置かない。CMake の install の既定には入れず、`build.ps1` がコンポーネント `uninstall_actions` を指定して取り出し、署名してから MSI に埋め込む。
+- WiX の `util:CloseApplication` の `PromptToContinue` は使わない。プロセス名で判定するのでセッションの有無を見分けられず、ボタンが「中止、再試行、無視」で既定が「無視」（続ける）だからである。
+
+### 理由
+
+- 言語ごとの MSI と `InstallCondition` は、Burn が実行時に特別な扱いをしない素直な構成で、修復と削除の動きを Burn の既定の規則で説明できる。
+- 確認の判断を `update` に置けば、稼働していない、承認、取り消し、表示なしの 4 つの場合を Linux の CI でフェイクを使って確かめられる。
+- MSI のカスタムアクションは Windows SDK の `msi.lib` だけで書けるので、WiX のライブラリ（MS-RL）を製品のバイナリにリンクせずに済む。
+
+### 結果
+
+- `modules/update/tests/uninstall_guard_test.cpp` で判断を確かめる。`build.ps1` は、作った 2 つの MSI の `ProductLanguage`、確認の本文、カスタムアクションの登録を読み、なければ失敗する。CI の Windows (MSVC) と release のワークフローで、この確かめを通ったインストーラーだけができる。
+- 画面と確認の実機での確かめ方は `docs/testing/installer.md` に書く。
+- 子機モードには `pa-engine` のミューテックスがないので、子機の接続中は「稼働中」と判定しない。子機が動いたまま削除すると、MSI の使用中のファイルの確認（WixStdBA の画面）が出る。子機の接続中も確かめるには、子機モードでも稼働を示す仕組みが要る。
+- 判定するのは既定のデータフォルダ（`%LOCALAPPDATA%\VOCROZ`）で動く `pa-engine` のセッションだけで、`--data-dir` を変えた検証用のインスタンスは見ない。
+- 取り消すと、WixStdBA は利用者の中止を失敗として扱うので、「アンインストールに失敗しました」の画面になる。何も削除していないことは、インストール先が残っていることとログで確かめる。

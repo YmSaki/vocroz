@@ -12,6 +12,17 @@ target_include_directories(vocroz_common PUBLIC include)
 target_link_libraries(vocroz_common PRIVATE vocroz_version)
 vocroz_set_warnings(vocroz_common)
 
+# MSI のカスタムアクション（apps/updater の vocroz-uninstall-actions.dll）は、VC++ ランタイムの
+# ない環境でも msiexec に読み込まれるので、CRT を静的にリンクする。/MD の vocroz_common とは
+# 一緒にリンクできないため、その DLL が使う既定のデータフォルダの規則だけを静的な CRT で作り直す。
+if(MSVC)
+  add_library(vocroz_common_static_crt STATIC src/data_folder.cpp)
+  target_include_directories(vocroz_common_static_crt PUBLIC include)
+  set_target_properties(vocroz_common_static_crt PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  vocroz_set_warnings(vocroz_common_static_crt)
+endif()
+
 if(VOCROZ_BUILD_TESTS)
   # Clock と Logger のフェイク。他モジュールのテストからも
   # #include "fakes/fake_clock.h" の形で使えるよう、ヘッダーだけのターゲットとして公開する。

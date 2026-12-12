@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-only
+
+  MSI（Package.wxs）の文字列（日本語）。build.ps1 が -culture ja-JP でこのファイルを使い、
+  vocroz.ja-jp.msi を作る。キーを足すときは、英語の Package.en-us.wxl にも同じキーを足す。
+-->
+<WixLocalization Culture="ja-JP" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="DowngradeErrorMessage" Value="より新しいバージョンの VOCROZ がすでにインストールされています。" />
+  <String Id="HostShortcutName" Value="VOCROZ（親機）" />
+  <String Id="HostShortcutDescription" Value="VOCROZ を親機モードで起動します" />
+  <String Id="ClientShortcutName" Value="VOCROZ（子機）" />
+  <String Id="ClientShortcutDescription" Value="VOCROZ を子機モードで起動します" />
+  <String Id="SessionActivePrompt" Value="VOCROZ のセッションが稼働中です。&#xA;&#xA;アンインストールを続けると VOCROZ を終了し、音声の入出力と参加者との接続が止まります。セッションを終了してアンインストールしますか?" />
+</WixLocalization>
