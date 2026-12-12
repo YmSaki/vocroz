@@ -124,6 +124,7 @@ ui/            WebBrowserComponent 上で動く TypeScript のフロントエン
 infra/         Go 製のランデブーサーバー
 installer/     WiX Burn バンドルと MSI の定義、ビルドと署名のスクリプト
 tools/         リリース作業用のツール（tools/release/: 更新マニフェストの鍵の生成と署名）
+licenses/      配布物に含む第三者のコンポーネントの一覧とライセンス文（docs/adr/0062-third-party-notices-and-release.md）
 docs/adr/      ADR
 docs/research/ 方式の選定に使う調査資料（候補ごとの条件、出典、未確認事項）
 docs/security/ 脅威モデル（資産、攻撃者、信頼境界ごとの攻撃経路と対策）
@@ -146,6 +147,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `docs/security/` | 脅威モデル（資産、攻撃者モデル、信頼境界ごとの攻撃経路、今ある対策の場所、欠けている対策の Issue） | 脆弱性の報告の窓口（ルートの `SECURITY.md`）、未公開の脆弱性の詳細、秘密鍵と証明書 |
 | `installer/` | WiX のソース、バンドルの画面のテーマ、インストーラーのビルドと署名のスクリプト | 更新の判断（`update`）、秘密鍵と証明書 |
 | `tools/` | 開発者とリリース担当者が手元で使うツール | 製品に組み込むコード、秘密鍵 |
+| `licenses/` | 第三者のコンポーネントの一覧（`components.json`）、ライセンス文（`texts/`）、JUCE の SBOM の写し、生成した `THIRD-PARTY-NOTICES.txt` | VOCROZ 自身のライセンス文（ルートの `LICENSE`）、一覧にないライセンス文 |
 | `tests/` | 結合テスト、障害注入とプロセス内のネットワーク、遅延計測、NAT の模擬など、製品に含めない試験のためのコード。すべてのモジュールに依存してよい | 1 つのモジュールで閉じる単体テスト（各モジュールの `tests/`）、製品のターゲットがリンクするコード |
 
 ### 3.3 モジュールの責務
@@ -359,6 +361,7 @@ i18n/、utils/  →  なし
 | ADR | `docs/adr/NNNN-<題名>.md` | コンテキスト、決定、理由、結果 |
 | 外部ライブラリの取得 | `cmake/<ライブラリ名>.cmake` | 1 ライブラリに 1 ファイル。バージョンをハッシュかコミットで固定する（`docs/adr/0010-external-libraries.md`） |
 | 外部ライブラリのリンク確認テスト | `cmake/link-tests/<ライブラリ名>_link_test.cpp` | ビルドとリンクと最小限の呼び出しだけを確かめる。使い方のテストは使うモジュールの `tests/` に書く |
+| 第三者のライセンス表示 | `licenses/components.json` と `licenses/texts/<id>.txt`。`THIRD-PARTY-NOTICES.txt` は `tools/release` の `go run . notices` で生成する | 依存を足すか版を上げたら同じ PR で直す。網羅は `tools/release` のテストが確かめる（`docs/adr/0062-third-party-notices-and-release.md`） |
 
 ### 5.2 配置の決定手順
 
