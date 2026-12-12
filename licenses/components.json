@@ -227,12 +227,34 @@
     {
       "id": "miniupnpc",
       "name": "MiniUPnPc",
-      "version": "2.3.3",
+      "version": "2.3.5",
       "license": "BSD-3-Clause",
       "url": "https://miniupnp.tuxfamily.org",
-      "purl": "pkg:github/miniupnp/miniupnp@miniupnpc_2_3_3",
+      "purl": "pkg:github/miniupnp/miniupnp@miniupnpc_2_3_5",
       "text": "miniupnpc.txt",
-      "source": { "cmake": "miniupnpc", "pin": "miniupnpc_2_3_3" }
+      "source": { "cmake": "miniupnpc", "pin": "miniupnpc_2_3_5" }
+    },
+    {
+      "id": "libsrt",
+      "name": "SRT (Secure Reliable Transport)",
+      "version": "1.5.7",
+      "license": "MPL-2.0",
+      "license_note": "Parts derived from UDT are under BSD-3-Clause, md5 under a zlib-style license, and the atomic helpers are in the public domain; their notices follow the MPL-2.0 text. The source code of SRT is available from the URL above.",
+      "url": "https://github.com/Haivision/srt",
+      "purl": "pkg:github/Haivision/srt@v1.5.7",
+      "text": "libsrt.txt",
+      "source": { "cmake": "srt", "pin": "899348d8318eb9a3c5a5b6ec43c4a1114288773a" }
+    },
+    {
+      "id": "mbedtls",
+      "name": "Mbed TLS",
+      "version": "3.6.8",
+      "license": "Apache-2.0",
+      "license_note": "Dual-licensed under Apache-2.0 or GPL-2.0-or-later. VOCROZ uses it under Apache-2.0, so only the Apache-2.0 text is reproduced below.",
+      "url": "https://github.com/Mbed-TLS/mbedtls",
+      "purl": "pkg:github/Mbed-TLS/mbedtls@v3.6.8",
+      "text": "mbedtls.txt",
+      "source": { "cmake": "mbedtls", "pin": "82e69999f91126589a28b70dd75b69fbcabe2711" }
     },
     {
       "id": "webview2-sdk",
