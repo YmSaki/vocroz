@@ -41,6 +41,15 @@
     white-space: nowrap;
 }
 
+.media-header__history {
+    /* 戻るボタンと題名から離し、窓の右端に寄せる。 */
+    margin-left: auto;
+}
+
+.media-screen button[aria-pressed="true"] {
+    border-color: var(--color-focus);
+}
+
 .media-screen button:disabled {
     cursor: default;
     opacity: 0.5;

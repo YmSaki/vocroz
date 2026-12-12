@@ -106,6 +106,14 @@
     cursor: pointer;
 }
 
+.notification-history__scope {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 11px;
+    color: var(--color-text-dim);
+    border-bottom: 1px solid var(--color-border);
+}
+
 .notification-history__empty {
     padding: 12px;
     color: var(--color-text-dim);

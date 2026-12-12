@@ -405,3 +405,27 @@ function echoConfigWithoutLoop(): RoutingConfig {
     midi_routes: [],
   };
 }
+
+describe("通知履歴", () => {
+  it("あふれた通知も窓のパネルで見返せ、パネルを開いたままでも画面を操作できる", async () => {
+    for (let i = 1; i <= 4; i++) act(() => void toasts.push("info", `通知 ${i}`));
+    expect(screen.queryByText("通知 1")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "通知履歴" }));
+    const panel = screen.getByRole("complementary", { name: "通知履歴" });
+    // 時刻の表記は実行環境のタイムゾーンで変わるので、本文だけを比べる。
+    expect(
+      within(panel)
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("span")?.textContent),
+    ).toEqual(["通知 4", "通知 3", "通知 2", "通知 1"]);
+    expect(panel.textContent).toContain("エンジンの状態ではない");
+    expect(screen.getByRole("button", { name: "通知履歴" }).ariaPressed).toBe("true");
+
+    // パネルは本文を覆わないので、ミキサーへ戻るボタンを押せる。
+    fireEvent.click(screen.getByRole("button", { name: "ミキサーに戻る" }));
+    expect(closed).toBe(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("complementary", { name: "通知履歴" })).toBeNull();
+  });
+});

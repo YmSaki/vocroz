@@ -14,6 +14,7 @@
 // - 録画（V7）、取り込む対象の一覧から選ぶ操作は開発中で、押しても「開発中」と知らせるだけ。
 
 import { useState } from "preact/hooks";
+import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { LayerStage, type StageLayer } from "../../components/layer-stage/LayerStage";
 import { PlannedButton } from "../../components/planned-button/PlannedButton";
@@ -33,6 +34,7 @@ import { useStore } from "../../state/use-store";
 import type { VideoStore } from "../../state/video-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
 import { notifyPlanned } from "../shared/feedback";
+import { HistorySideBySide } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { LayerPanel } from "./LayerPanel";
@@ -103,6 +105,7 @@ export function ProductionScreen({
   const state = useStore(videoStore);
   const link = useStore(engineLink);
   const command = useCommand(client, toasts);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const geometry = useLayerGeometry(client, layerDrags);
   // 編集するシーン、選んだレイヤー、入力欄の開閉は表示の上の選択で、エンジンの状態ではない。
   const [editSceneId, setEditSceneId] = useState<string | null>(null);
@@ -230,157 +233,166 @@ export function ProductionScreen({
             onClick={() => notifyPlanned(feature, toasts)}
           />
         ))}
+        <button
+          type="button"
+          aria-pressed={historyOpen}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          {t("status.history")}
+        </button>
       </header>
-      <div class="production-body">
-        <div class="production-column">
-          <ScenePanel
-            scenes={scenes}
-            programSceneId={video.program_scene_id}
-            editSceneId={editScene?.entity_id ?? null}
-            videoPending={command.isPending(video.entity_id)}
-            full={scenes.length >= kMaxScenes}
-            isPending={command.isPending}
-            onEdit={(id) => {
-              setEditSceneId(id);
-              setSelectedLayerId(null);
-            }}
-            onProgram={(id) => sendVideo({ type: "set_program_scene", scene_id: id })}
-            onAdd={() => {
-              const id = newVideoId("scene-");
-              sendVideo({
-                type: "add_video_scene",
-                scene_id: id,
-                config: {
-                  name: t("production.new_scene_name", { n: scenes.length + 1 }),
-                  layers: [],
-                },
-              });
-              // 届いたら編集する。届くまでは今のシーンのまま。
-              setEditSceneId(id);
-              setSelectedLayerId(null);
-            }}
-            onRemove={(id) => setConfirmRemove({ kind: "scene", id })}
-          />
-          <SourcePanel
-            sources={sources}
-            canAddToScene={
-              editScene !== undefined &&
-              layers.length < kMaxLayersPerScene &&
-              !command.isPending(editScene.entity_id)
-            }
-            full={sources.length >= kMaxSources || command.isPending(video.entity_id)}
-            isPending={command.isPending}
-            onNew={() => setSourceForm({ mode: "add" })}
-            onAddToScene={(sourceId) => {
-              if (editScene === undefined) return;
-              const layerId = newVideoId("layer-");
-              sendScene(editScene, addLayer(editScene.config, layerId, sourceId));
-              setSelectedLayerId(layerId);
-            }}
-            onEdit={(sourceId) => setSourceForm({ mode: "edit", sourceId })}
-            onRemove={(id) => setConfirmRemove({ kind: "source", id })}
-          />
-          {sourceForm !== null && (
-            <SourceForm
-              key={sourceForm.mode === "edit" ? sourceForm.sourceId : "add"}
-              initial={editingSource?.config}
-              pending={
-                sourceForm.mode === "edit"
-                  ? command.isPending(sourceForm.sourceId)
-                  : command.isPending(video.entity_id)
+      <HistorySideBySide toasts={toasts} open={historyOpen} onClose={() => setHistoryOpen(false)}>
+        <div class="production-body">
+          <div class="production-column">
+            <ScenePanel
+              scenes={scenes}
+              programSceneId={video.program_scene_id}
+              editSceneId={editScene?.entity_id ?? null}
+              videoPending={command.isPending(video.entity_id)}
+              full={scenes.length >= kMaxScenes}
+              isPending={command.isPending}
+              onEdit={(id) => {
+                setEditSceneId(id);
+                setSelectedLayerId(null);
+              }}
+              onProgram={(id) => sendVideo({ type: "set_program_scene", scene_id: id })}
+              onAdd={() => {
+                const id = newVideoId("scene-");
+                sendVideo({
+                  type: "add_video_scene",
+                  scene_id: id,
+                  config: {
+                    name: t("production.new_scene_name", { n: scenes.length + 1 }),
+                    layers: [],
+                  },
+                });
+                // 届いたら編集する。届くまでは今のシーンのまま。
+                setEditSceneId(id);
+                setSelectedLayerId(null);
+              }}
+              onRemove={(id) => setConfirmRemove({ kind: "scene", id })}
+            />
+            <SourcePanel
+              sources={sources}
+              canAddToScene={
+                editScene !== undefined &&
+                layers.length < kMaxLayersPerScene &&
+                !command.isPending(editScene.entity_id)
               }
-              onCancel={() => setSourceForm(null)}
-              onPickPlanned={() => notifyPlanned("production.pick_target", toasts)}
-              onSubmit={(config) => {
-                if (sourceForm.mode === "edit") {
-                  if (editingSource !== undefined) {
-                    command.send(editingSource.entity_id, editingSource.revision, {
-                      type: "set_video_source",
-                      config,
-                    });
-                  }
-                } else {
-                  sendVideo({ type: "add_video_source", source_id: newVideoId("src-"), config });
+              full={sources.length >= kMaxSources || command.isPending(video.entity_id)}
+              isPending={command.isPending}
+              onNew={() => setSourceForm({ mode: "add" })}
+              onAddToScene={(sourceId) => {
+                if (editScene === undefined) return;
+                const layerId = newVideoId("layer-");
+                sendScene(editScene, addLayer(editScene.config, layerId, sourceId));
+                setSelectedLayerId(layerId);
+              }}
+              onEdit={(sourceId) => setSourceForm({ mode: "edit", sourceId })}
+              onRemove={(id) => setConfirmRemove({ kind: "source", id })}
+            />
+            {sourceForm !== null && (
+              <SourceForm
+                key={sourceForm.mode === "edit" ? sourceForm.sourceId : "add"}
+                initial={editingSource?.config}
+                pending={
+                  sourceForm.mode === "edit"
+                    ? command.isPending(sourceForm.sourceId)
+                    : command.isPending(video.entity_id)
                 }
-                setSourceForm(null);
-              }}
-            />
-          )}
+                onCancel={() => setSourceForm(null)}
+                onPickPlanned={() => notifyPlanned("production.pick_target", toasts)}
+                onSubmit={(config) => {
+                  if (sourceForm.mode === "edit") {
+                    if (editingSource !== undefined) {
+                      command.send(editingSource.entity_id, editingSource.revision, {
+                        type: "set_video_source",
+                        config,
+                      });
+                    }
+                  } else {
+                    sendVideo({ type: "add_video_source", source_id: newVideoId("src-"), config });
+                  }
+                  setSourceForm(null);
+                }}
+              />
+            )}
+          </div>
+          <div class="production-center">
+            <h2 class="production-center__title">
+              {editScene === undefined
+                ? t("production.no_scene_selected")
+                : t(
+                    editScene.entity_id === video.program_scene_id
+                      ? "production.editing_program"
+                      : "production.editing_preview",
+                    { name: sceneLabel(editScene) },
+                  )}
+            </h2>
+            {editScene !== undefined && (
+              <LayerStage
+                aspect={video.canvas.width / video.canvas.height}
+                layers={stageLayers}
+                selectedId={selectedLayer}
+                label={t("production.stage")}
+                onSelect={setSelectedLayerId}
+                onChange={geometry.onInput}
+                onCommit={geometry.onCommit}
+              />
+            )}
+            {editScene !== undefined && (
+              <LayerPanel
+                scene={editScene}
+                layers={layers}
+                selectedLayerId={selectedLayer}
+                labelOf={(layer) => labelOf(layer.source_id)}
+                geometryOf={(layer) => geometry.displayValue(layer.layer_id, layer.geometry)}
+                pending={command.isPending(editScene.entity_id)}
+                onSelect={setSelectedLayerId}
+                onRename={(name) => sendScene(editScene, { ...editScene.config, name })}
+                onMove={(layerId, direction) => {
+                  const next = moveLayer(editScene.config, layerId, direction);
+                  if (next !== undefined) sendScene(editScene, next);
+                }}
+                onRemove={(layerId) => sendScene(editScene, removeLayer(editScene.config, layerId))}
+                onGeometryInput={geometry.onInput}
+                onGeometryCommit={geometry.onCommit}
+              />
+            )}
+          </div>
+          <div class="production-side">
+            <ProgramPreview client={client} process={state.process} />
+            <p class="production-hint">{t("production.preview_hint")}</p>
+            {output !== null && outputOpen && (
+              <VideoOutputPanel
+                output={output}
+                pending={command.isPending(output.entity_id)}
+                onSaveConfig={(config) =>
+                  command.send(output.entity_id, output.revision, {
+                    type: "set_video_output_config",
+                    config,
+                  })
+                }
+                onSetPassphrase={(passphrase) =>
+                  command.send(output.entity_id, output.revision, {
+                    type: "set_video_output_passphrase",
+                    passphrase,
+                  })
+                }
+                onSetRunning={(running) =>
+                  command.send(output.entity_id, output.revision, {
+                    type: "set_video_output_running",
+                    running,
+                  })
+                }
+                onTest={() =>
+                  command.send(output.entity_id, output.revision, { type: "test_video_output" })
+                }
+              />
+            )}
+          </div>
         </div>
-        <div class="production-center">
-          <h2 class="production-center__title">
-            {editScene === undefined
-              ? t("production.no_scene_selected")
-              : t(
-                  editScene.entity_id === video.program_scene_id
-                    ? "production.editing_program"
-                    : "production.editing_preview",
-                  { name: sceneLabel(editScene) },
-                )}
-          </h2>
-          {editScene !== undefined && (
-            <LayerStage
-              aspect={video.canvas.width / video.canvas.height}
-              layers={stageLayers}
-              selectedId={selectedLayer}
-              label={t("production.stage")}
-              onSelect={setSelectedLayerId}
-              onChange={geometry.onInput}
-              onCommit={geometry.onCommit}
-            />
-          )}
-          {editScene !== undefined && (
-            <LayerPanel
-              scene={editScene}
-              layers={layers}
-              selectedLayerId={selectedLayer}
-              labelOf={(layer) => labelOf(layer.source_id)}
-              geometryOf={(layer) => geometry.displayValue(layer.layer_id, layer.geometry)}
-              pending={command.isPending(editScene.entity_id)}
-              onSelect={setSelectedLayerId}
-              onRename={(name) => sendScene(editScene, { ...editScene.config, name })}
-              onMove={(layerId, direction) => {
-                const next = moveLayer(editScene.config, layerId, direction);
-                if (next !== undefined) sendScene(editScene, next);
-              }}
-              onRemove={(layerId) => sendScene(editScene, removeLayer(editScene.config, layerId))}
-              onGeometryInput={geometry.onInput}
-              onGeometryCommit={geometry.onCommit}
-            />
-          )}
-        </div>
-        <div class="production-side">
-          <ProgramPreview client={client} process={state.process} />
-          <p class="production-hint">{t("production.preview_hint")}</p>
-          {output !== null && outputOpen && (
-            <VideoOutputPanel
-              output={output}
-              pending={command.isPending(output.entity_id)}
-              onSaveConfig={(config) =>
-                command.send(output.entity_id, output.revision, {
-                  type: "set_video_output_config",
-                  config,
-                })
-              }
-              onSetPassphrase={(passphrase) =>
-                command.send(output.entity_id, output.revision, {
-                  type: "set_video_output_passphrase",
-                  passphrase,
-                })
-              }
-              onSetRunning={(running) =>
-                command.send(output.entity_id, output.revision, {
-                  type: "set_video_output_running",
-                  running,
-                })
-              }
-              onTest={() =>
-                command.send(output.entity_id, output.revision, { type: "test_video_output" })
-              }
-            />
-          )}
-        </div>
-      </div>
+      </HistorySideBySide>
       {confirmRemove !== null && (
         <ConfirmDialog
           {...confirmText(confirmRemove)}
@@ -399,7 +411,7 @@ export function ProductionScreen({
           }}
         />
       )}
-      <ToastLayer toasts={toasts} rightInset={0} />
+      <ToastLayer toasts={toasts} rightInset={historyOpen ? kNotificationHistoryWidthPx : 0} />
     </div>
   );
 }

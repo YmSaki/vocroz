@@ -7,6 +7,7 @@
 // （docs/adr/0056-instrument-and-midi-routing.md）。
 
 import { useState } from "preact/hooks";
+import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { t, type MessageKey } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type {
@@ -25,6 +26,7 @@ import type { PluginStore } from "../../state/plugin-store";
 import type { ToastStore } from "../../state/toast-store";
 import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
+import { HistorySideBySide } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -162,6 +164,7 @@ export function RoutingScreen({
   const state = useStore(store);
   const pluginState = useStore(plugins);
   const command = useCommand(client, toasts);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const gain = useContinuousGain(client, optimistic);
   // 承認は、承認したときの revision の構成にだけ効く。ステージングし直したら改めて承認が要る。
   const [approvedRevision, setApprovedRevision] = useState<number | null>(null);
@@ -261,68 +264,77 @@ export function RoutingScreen({
         >
           {t("routing.discard")}
         </button>
+        <button
+          type="button"
+          aria-pressed={historyOpen}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          {t("status.history")}
+        </button>
       </header>
-      <div class="routing-body">
-        <RoutingEditor
-          config={config}
-          check={check}
-          sources={sources}
-          destinations={destinations}
-          strips={strips}
-          labelOf={labelOf}
-          newId={(prefix) => nextRoutingId(prefix, routing, config)}
-          disabled={pending}
-          onChange={stage}
-        />
-        <div class="routing-editor routing-plugins">
-          <InsertsSection
+      <HistorySideBySide toasts={toasts} open={historyOpen} onClose={() => setHistoryOpen(false)}>
+        <div class="routing-body">
+          <RoutingEditor
             config={config}
             check={check}
-            targets={insertTargets}
-            plugins={effects}
-            statusOf={statusOf}
-            labelOf={labelOf}
-            newId={(prefix) => nextRoutingId(prefix, routing, config)}
-            disabled={pending}
-            onChange={stage}
-            onOpenEditor={(insertId) =>
-              pluginCommand({ type: "open_plugin_editor", insert_id: insertId })
-            }
-          />
-          <InstrumentsSection
-            config={config}
-            check={check}
-            targets={[option("master"), ...buses]}
-            plugins={synths}
-            statusOf={statusOf}
-            labelOf={labelOf}
-            newId={(prefix) => nextRoutingId(prefix, routing, config)}
-            disabled={pending}
-            onChange={stage}
-            onOpenEditor={(instrumentId) =>
-              pluginCommand({ type: "open_plugin_editor", insert_id: instrumentId })
-            }
-          />
-          <MidiRoutesSection
-            config={config}
-            devices={session.midi_devices}
+            sources={sources}
+            destinations={destinations}
             strips={strips}
-            check={check}
             labelOf={labelOf}
-            sourceLabelOf={sourceLabelOf}
             newId={(prefix) => nextRoutingId(prefix, routing, config)}
             disabled={pending}
-            panicPending={pluginInfo === null || command.isPending(pluginInfo.entity_id)}
             onChange={stage}
-            onPanic={() => pluginCommand({ type: "midi_panic" })}
           />
-          <PluginScanView
-            info={pluginInfo}
-            disabled={pluginInfo !== null && command.isPending(pluginInfo.entity_id)}
-            onRescan={() => pluginCommand({ type: "rescan_plugins" })}
-          />
+          <div class="routing-editor routing-plugins">
+            <InsertsSection
+              config={config}
+              check={check}
+              targets={insertTargets}
+              plugins={effects}
+              statusOf={statusOf}
+              labelOf={labelOf}
+              newId={(prefix) => nextRoutingId(prefix, routing, config)}
+              disabled={pending}
+              onChange={stage}
+              onOpenEditor={(insertId) =>
+                pluginCommand({ type: "open_plugin_editor", insert_id: insertId })
+              }
+            />
+            <InstrumentsSection
+              config={config}
+              check={check}
+              targets={[option("master"), ...buses]}
+              plugins={synths}
+              statusOf={statusOf}
+              labelOf={labelOf}
+              newId={(prefix) => nextRoutingId(prefix, routing, config)}
+              disabled={pending}
+              onChange={stage}
+              onOpenEditor={(instrumentId) =>
+                pluginCommand({ type: "open_plugin_editor", insert_id: instrumentId })
+              }
+            />
+            <MidiRoutesSection
+              config={config}
+              devices={session.midi_devices}
+              strips={strips}
+              check={check}
+              labelOf={labelOf}
+              sourceLabelOf={sourceLabelOf}
+              newId={(prefix) => nextRoutingId(prefix, routing, config)}
+              disabled={pending}
+              panicPending={pluginInfo === null || command.isPending(pluginInfo.entity_id)}
+              onChange={stage}
+              onPanic={() => pluginCommand({ type: "midi_panic" })}
+            />
+            <PluginScanView
+              info={pluginInfo}
+              disabled={pluginInfo !== null && command.isPending(pluginInfo.entity_id)}
+              onRescan={() => pluginCommand({ type: "rescan_plugins" })}
+            />
+          </div>
         </div>
-      </div>
+      </HistorySideBySide>
       <RouteLevelsView
         levels={routing.levels}
         labelOf={labelOf}
@@ -337,7 +349,7 @@ export function RoutingScreen({
           })
         }
       />
-      <ToastLayer toasts={toasts} rightInset={0} />
+      <ToastLayer toasts={toasts} rightInset={historyOpen ? kNotificationHistoryWidthPx : 0} />
     </div>
   );
 }

@@ -4,6 +4,8 @@
 // （docs/adr/0043-recording-and-media-player.md）。
 // JUCE 上ではルーティング画面と同じく別の窓で開き、録音とプレイヤーの操作はこの窓だけにある。
 
+import { useState } from "preact/hooks";
+import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type { ChannelStrip, RoutingBus } from "../../ipc/messages";
@@ -13,6 +15,7 @@ import type { ToastStore } from "../../state/toast-store";
 import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
 import { stripInputLabel } from "../shared/strip-input";
+import { HistorySideBySide } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { PlayerPanel } from "./PlayerPanel";
@@ -62,6 +65,7 @@ export function MediaScreen({
 }: MediaScreenProps) {
   const state = useStore(store);
   const command = useCommand(client, toasts);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   if (state === null) {
     return <EngineWaiting engineLink={engineLink} />;
@@ -83,41 +87,51 @@ export function MediaScreen({
           {t(inOwnWindow ? "media.close" : "media.back")}
         </button>
         <h1 class="media-header__title">{t("media.title")}</h1>
+        <button
+          type="button"
+          class="media-header__history"
+          aria-pressed={historyOpen}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          {t("status.history")}
+        </button>
       </header>
-      <div class="media-body">
-        <RecorderPanel
-          recorder={recorder}
-          sources={sources}
-          labelOf={labelOf}
-          pending={command.isPending(recorder.entity_id)}
-          onSetConfig={(config) =>
-            command.send(recorder.entity_id, recorder.revision, {
-              type: "set_recorder_config",
-              config,
-            })
-          }
-          onSetRecording={(recording) =>
-            command.send(recorder.entity_id, recorder.revision, {
-              type: "set_recording",
-              recording,
-            })
-          }
-        />
-        <PlayerPanel
-          player={player}
-          library={library}
-          targets={targets}
-          pending={command.isPending(player.entity_id)}
-          onLoad={(path) => sendPlayer({ type: "load_media", path })}
-          onTransport={(transport) => sendPlayer({ type: "set_media_transport", transport })}
-          onSeek={(positionMs) =>
-            sendPlayer({ type: "seek_media", position_ms: Math.round(positionMs) })
-          }
-          onSetTarget={(target) => sendPlayer({ type: "set_media_target", target })}
-          onRefresh={() => sendPlayer({ type: "refresh_media_library" })}
-        />
-      </div>
-      <ToastLayer toasts={toasts} rightInset={0} />
+      <HistorySideBySide toasts={toasts} open={historyOpen} onClose={() => setHistoryOpen(false)}>
+        <div class="media-body">
+          <RecorderPanel
+            recorder={recorder}
+            sources={sources}
+            labelOf={labelOf}
+            pending={command.isPending(recorder.entity_id)}
+            onSetConfig={(config) =>
+              command.send(recorder.entity_id, recorder.revision, {
+                type: "set_recorder_config",
+                config,
+              })
+            }
+            onSetRecording={(recording) =>
+              command.send(recorder.entity_id, recorder.revision, {
+                type: "set_recording",
+                recording,
+              })
+            }
+          />
+          <PlayerPanel
+            player={player}
+            library={library}
+            targets={targets}
+            pending={command.isPending(player.entity_id)}
+            onLoad={(path) => sendPlayer({ type: "load_media", path })}
+            onTransport={(transport) => sendPlayer({ type: "set_media_transport", transport })}
+            onSeek={(positionMs) =>
+              sendPlayer({ type: "seek_media", position_ms: Math.round(positionMs) })
+            }
+            onSetTarget={(target) => sendPlayer({ type: "set_media_target", target })}
+            onRefresh={() => sendPlayer({ type: "refresh_media_library" })}
+          />
+        </div>
+      </HistorySideBySide>
+      <ToastLayer toasts={toasts} rightInset={historyOpen ? kNotificationHistoryWidthPx : 0} />
     </div>
   );
 }
