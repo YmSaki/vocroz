@@ -59,7 +59,9 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "INVALID_STATE"
   | "ENGINE_ERROR"
-  | "DEVICE_UNAVAILABLE";
+  | "DEVICE_UNAVAILABLE"
+  | "INVITE_UNVERIFIABLE"
+  | "HOST_KEY_MISMATCH";
 
 /** ルーティングのバスの種類。処理は同じで、表示と既定の送り方だけが違う。 */
 export type BusKind = "USER" | "CUE";

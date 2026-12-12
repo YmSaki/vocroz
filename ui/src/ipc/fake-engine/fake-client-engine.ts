@@ -6,6 +6,7 @@
 // - "expired": 招待の期限切れ（INVITE_EXPIRED）
 // - "reject": 親機が参加を拒否（REJECTED）
 // - "unreachable": NAT 越えの不成立（UNREACHABLE）
+// - "mismatch": 解決した親機の公開鍵が招待の指紋と一致しない（HOST_KEY_MISMATCH）
 //
 // 接続すると、親機のオペレーターが少し後に返送を ON にしたものとして return_muted を外す。
 
@@ -253,6 +254,12 @@ export class FakeClientEngine extends FakeEngineBase {
         state: "FAILED",
         delayMs: kStepDelayMs,
         failure: "INVITE_EXPIRED",
+      });
+    else if (lower.includes("mismatch"))
+      steps.splice(0, steps.length, {
+        state: "FAILED",
+        delayMs: kStepDelayMs,
+        failure: "HOST_KEY_MISMATCH",
       });
     else if (lower.includes("reject"))
       steps.splice(2, 2, { state: "FAILED", delayMs: kApprovalDelayMs, failure: "REJECTED" });

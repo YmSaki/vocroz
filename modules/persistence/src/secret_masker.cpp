@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 
 namespace vocroz::persistence {
@@ -27,6 +28,9 @@ constexpr std::size_t kMinSecretRunLength = 32;
 /// vocroz/session/invite_code.h の正規化した形と、人に見せる形に合わせる。
 constexpr std::size_t kInviteCodeLength = 10;
 constexpr std::size_t kInviteCodeGroupLength = 5;
+/// 招待コードに親機の鍵の指紋（25 文字）を続けた招待の文字数
+/// （docs/adr/0054-invite-host-key-fingerprint.md）。招待コードを含むので同じく伏せる。
+constexpr std::size_t kInviteWithFingerprintLength = 35;
 
 bool is_digit(char c) noexcept {
     return c >= '0' && c <= '9';
@@ -54,13 +58,32 @@ bool all_crockford(std::string_view text) noexcept {
     return std::ranges::all_of(text, is_crockford_char);
 }
 
-bool is_invite_code(std::string_view run) noexcept {
-    if (run.size() == kInviteCodeLength) {
-        return all_crockford(run);
+// 5 文字ずつハイフンで区切った表示用の形で、区切りを除いて length 文字になるかを返す。
+bool is_grouped_crockford(std::string_view run, std::size_t length) noexcept {
+    const std::size_t groups = length / kInviteCodeGroupLength;
+    if (run.size() != length + groups - 1) {
+        return false;
     }
-    if (run.size() == kInviteCodeLength + 1 && run[kInviteCodeGroupLength] == '-') {
-        return all_crockford(run.substr(0, kInviteCodeGroupLength)) &&
-               all_crockford(run.substr(kInviteCodeGroupLength + 1));
+    for (std::size_t g = 0; g < groups; ++g) {
+        const std::size_t begin = g * (kInviteCodeGroupLength + 1);
+        if (g != 0 && run[begin - 1] != '-') {
+            return false;
+        }
+        if (!all_crockford(run.substr(begin, kInviteCodeGroupLength))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool is_invite_code(std::string_view run) noexcept {
+    for (const std::size_t length : {kInviteCodeLength, kInviteWithFingerprintLength}) {
+        if (run.size() == length && all_crockford(run)) {
+            return true;
+        }
+        if (is_grouped_crockford(run, length)) {
+            return true;
+        }
     }
     return false;
 }
@@ -178,11 +201,12 @@ std::optional<std::size_t> global_ipv4_end(std::string_view text, std::size_t po
 
 // 英数字の並び 1 つを、伏せるべきなら伏せ字に、そうでなければそのまま返す。
 std::string_view mask_run(std::string_view run) noexcept {
-    if (looks_like_secret(run)) {
-        return kSecretMask;
-    }
+    // 指紋付きの招待は鍵やトークンと同じくらい長いので、形の決まった招待を先に判定する。
     if (is_invite_code(run)) {
         return kInviteCodeMask;
+    }
+    if (looks_like_secret(run)) {
+        return kSecretMask;
     }
     return run;
 }

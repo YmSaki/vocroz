@@ -215,6 +215,8 @@ DenyReason to_wire(ErrorCode reason) noexcept {
         case ErrorCode::kInvalidState:
         case ErrorCode::kEngineError:
         case ErrorCode::kDeviceUnavailable:
+        case ErrorCode::kInviteUnverifiable:
+        case ErrorCode::kHostKeyMismatch:
             return DenyReason::kRejected;
     }
     return DenyReason::kRejected;

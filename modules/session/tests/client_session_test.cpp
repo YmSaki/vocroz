@@ -40,6 +40,21 @@ protected:
         resolved_.invite_token.fill(0x22);
     }
 
+    // 親機の公開鍵（resolved_ の鍵）の指紋を付けた招待。
+    [[nodiscard]] std::string invite_text() const {
+        return "ABCDE-12345-" +
+               HostKeyFingerprint::of(resolved_.endpoint.host_public_key).value().normalized();
+    }
+
+    static std::string lowercase(std::string text) {
+        for (auto& c : text) {
+            if (c >= 'A' && c <= 'Z') {
+                c = static_cast<char>(c - 'A' + 'a');
+            }
+        }
+        return text;
+    }
+
     ClientSession& session() {
         if (!session_) {
             session_.emplace(ClientSession::Ports{ui_, capture_, link_, outputs_, rendezvous_,
@@ -117,7 +132,7 @@ protected:
 
     // 招待の解決から、承認と経路の確立までを進める。
     void join_and_connect(const ReconnectToken& token) {
-        ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+        ASSERT_TRUE(command(cp::Join{invite_text()}));
         session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
         session().on_link_established();
         receive(wire::JoinPending{"日曜リハーサル"});
@@ -178,7 +193,7 @@ TEST_F(ClientSessionTest, SelectingAMicrophoneDoesNotStartSending) {
 // --- 参加の流れ ---
 
 TEST_F(ClientSessionTest, JoinResolvesTheInviteConnectsAndWaitsForApproval) {
-    ASSERT_TRUE(command(cp::Join{"https://vocroz.example/join#abcde-12345"}));
+    ASSERT_TRUE(command(cp::Join{"https://vocroz.example/join#" + lowercase(invite_text())}));
     EXPECT_EQ(state(), ClientState::kResolving);
     ASSERT_EQ(rendezvous_.resolutions().size(), 1U);
     EXPECT_EQ(rendezvous_.resolutions().front().normalized(), "ABCDE12345");
@@ -209,7 +224,7 @@ TEST_F(ClientSessionTest, JoinResolvesTheInviteConnectsAndWaitsForApproval) {
 }
 
 TEST_F(ClientSessionTest, ConnectionProgressDoesNotAdvanceTheRevision) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     const auto revision = session().snapshot().revision;
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
@@ -226,19 +241,43 @@ TEST_F(ClientSessionTest, RejectsMalformedInvitesWithoutChangingState) {
     EXPECT_TRUE(rendezvous_.resolutions().empty());
 }
 
+TEST_F(ClientSessionTest, RejectsInvitesWithoutTheHostKeyFingerprint) {
+    // 招待コードだけや、指紋のない旧形式の URL では親機を確かめられないので、解決もしない。
+    EXPECT_FALSE(command(cp::Join{"ABCDE-12345"}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInviteUnverifiable);
+    EXPECT_FALSE(command(cp::Join{"https://vocroz.example/join#ABCDE-12345"}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInviteUnverifiable);
+    EXPECT_EQ(state(), ClientState::kDisconnected);
+    EXPECT_TRUE(rendezvous_.resolutions().empty());
+}
+
+TEST_F(ClientSessionTest, RefusesToConnectWhenTheResolvedHostKeyDoesNotMatchTheInvite) {
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
+    // 乗っ取られたランデブーサーバーが、親機の公開鍵を自分の鍵に差し替えて返す。
+    auto forged = resolved_;
+    forged.endpoint.host_public_key[0] ^= 0x01;
+    session().on_invite_resolved(rendezvous_.resolutions().front(), forged);
+
+    EXPECT_EQ(state(), ClientState::kFailed);
+    EXPECT_EQ(session().snapshot().failure_code, ErrorCode::kHostKeyMismatch);
+    EXPECT_FALSE(link_.connected_to());
+    EXPECT_TRUE(link_.sent().empty());
+    EXPECT_TRUE(capture_.send_muted());
+}
+
 TEST_F(ClientSessionTest, ResolutionFailureEndsInFailedWithTheCause) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(),
                                  common::make_unexpected(ErrorCode::kInviteExpired));
     EXPECT_EQ(state(), ClientState::kFailed);
     EXPECT_EQ(session().snapshot().failure_code, ErrorCode::kInviteExpired);
     // FAILED からは参加し直せる。
-    EXPECT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    EXPECT_TRUE(command(cp::Join{invite_text()}));
     EXPECT_EQ(session().snapshot().failure_code, std::nullopt);
 }
 
 TEST_F(ClientSessionTest, IgnoresAResolutionForAnAbandonedJoin) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     ASSERT_TRUE(command(cp::Leave{}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     EXPECT_EQ(state(), ClientState::kDisconnected);
@@ -246,7 +285,7 @@ TEST_F(ClientSessionTest, IgnoresAResolutionForAnAbandonedJoin) {
 }
 
 TEST_F(ClientSessionTest, RejectionFailsWithRejected) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     receive(wire::JoinDenied{ErrorCode::kRejected});
@@ -256,7 +295,7 @@ TEST_F(ClientSessionTest, RejectionFailsWithRejected) {
 }
 
 TEST_F(ClientSessionTest, UnreachableHostFailsWithUnreachable) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_failed(ErrorCode::kUnreachable);
     EXPECT_EQ(state(), ClientState::kFailed);
@@ -269,7 +308,7 @@ TEST_F(ClientSessionTest, RejectsMixerCommandsAndJoinWhileConnected) {
     EXPECT_FALSE(command(cp::SetSendMute{false}, std::nullopt, "master"));
     EXPECT_EQ(last_reject_, ErrorCode::kNotFound);
     join_and_connect(token(1));
-    EXPECT_FALSE(command(cp::Join{"ABCDE-12345"}));
+    EXPECT_FALSE(command(cp::Join{invite_text()}));
     EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
 }
 
@@ -407,7 +446,7 @@ TEST_F(ClientSessionTest, RestoresTheSavedChannelCountButNotTheAppAudio) {
 
 TEST_F(ClientSessionTest, DeclaresTheInputsRightAfterTheJoinRequest) {
     ASSERT_TRUE(command(cp::SetInputChannels{2}));
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     ASSERT_GE(link_.sent().size(), 2U);
@@ -518,7 +557,7 @@ TEST_F(ClientSessionTest, GivesUpAfterTheGracePeriodButKeepsTheTokenForRejoining
     EXPECT_FALSE(link_.open());
 
     // 同じ親機の招待で参加し直すと、トークンを添えて LOST のストリップへ戻る。
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     const auto join = last_sent_of<wire::JoinRequest>();
@@ -532,14 +571,14 @@ TEST_F(ClientSessionTest, DoesNotOfferTheTokenToADifferentHost) {
     join_and_connect(token(7));
     ASSERT_TRUE(command(cp::Leave{}));
     resolved_.endpoint.host_public_key.fill(0xCD);
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     EXPECT_EQ(last_sent_of<wire::JoinRequest>()->reconnect_token, std::nullopt);
 }
 
 TEST_F(ClientSessionTest, LinkLossBeforeApprovalFailsAsUnreachable) {
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     receive(wire::JoinPending{"x"});
@@ -558,7 +597,7 @@ TEST_F(ClientSessionTest, SessionEndReturnsToDisconnectedWithTheReasonAndDropsTh
     EXPECT_TRUE(capture_.send_muted());
     EXPECT_FALSE(link_.open());
 
-    ASSERT_TRUE(command(cp::Join{"ABCDE-12345"}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
     session().on_invite_resolved(parse_invite_code("ABCDE12345").value(), resolved_);
     session().on_link_established();
     EXPECT_EQ(last_sent_of<wire::JoinRequest>()->reconnect_token, std::nullopt);

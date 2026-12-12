@@ -36,6 +36,15 @@ TEST(SecretMaskerTest, MasksInviteCodesInBothForms) {
               "vocroz://join?code=<invite-code>");
 }
 
+TEST(SecretMaskerTest, MasksInvitesWithTheHostKeyFingerprint) {
+    // 招待コードに指紋を続けた招待も、招待コードを含むので伏せる。
+    EXPECT_EQ(mask_sensitive_text("https://vocroz.example/join#ABCDE-12345-HV1EB-G480K-HBQ9Y-T4ATF-"
+                                  "4QY32"),
+              "https://vocroz.example/join#<invite-code>");
+    EXPECT_EQ(mask_sensitive_text("code ABCDEFGHJKMNPQRSTVWXYZABCDEFGHJKMNP ok"),
+              "code <invite-code> ok");
+}
+
 TEST(SecretMaskerTest, DoesNotMistakeUppercaseWordsForInviteCodes) {
     // I、L、O、U を含む語は Crockford Base32 の正規の形にならない。
     EXPECT_EQ(mask_sensitive_text("CONNECTING"), "CONNECTING");

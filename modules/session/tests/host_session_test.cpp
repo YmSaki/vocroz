@@ -14,6 +14,8 @@
 
 #include <gtest/gtest.h>
 
+#include "vocroz/session/invite_code.h"
+
 #include "fakes/fake_clock.h"
 #include "fakes/fake_external_output_control.h"
 #include "fakes/fake_logger.h"
@@ -132,6 +134,13 @@ protected:
         key.fill(0x5A);
         session().on_invite_registered(rendezvous_.registrations().back().invite_token,
                                        RegisteredInvite{parse_invite_code(code).value(), key});
+    }
+
+    // 招待コードと親機の公開鍵の指紋から組み立てた、表示されるべき招待 URL。
+    std::optional<std::string> expected_invite_url(std::string_view code) const {
+        return make_invite_url(config_.invite_base_url,
+                               Invite{parse_invite_code(code).value(),
+                                      HostKeyFingerprint::of(config_.host_public_key).value()});
     }
 
     InviteToken current_invite_token() const {
@@ -262,7 +271,11 @@ TEST_F(HostSessionTest, CreatingASessionRegistersAnInviteAndBecomesReady) {
     const auto info = session().snapshot().session;
     EXPECT_EQ(info.state, SessionState::kReady);
     EXPECT_EQ(info.name, "日曜リハーサル");
-    EXPECT_EQ(info.invite_url, "https://vocroz.example/join#ABCDE-12345");
+    EXPECT_EQ(info.invite_url, expected_invite_url("ABCDE12345"));
+    // 招待 URL の指紋は親機の公開鍵と一致し、子機はそれで親機を確かめられる。
+    const auto invite = parse_invite(info.invite_url.value_or(""));
+    ASSERT_TRUE(invite);
+    EXPECT_TRUE(invite.value().host_key_fingerprint.matches(config_.host_public_key));
 }
 
 TEST_F(HostSessionTest, RendezvousFailureMovesTheSessionToErrorWithTheCause) {
@@ -290,7 +303,7 @@ TEST_F(HostSessionTest, ReissuesTheInviteWhenItExpires) {
     EXPECT_EQ(session().snapshot().session.invite_url, std::nullopt);
     ASSERT_EQ(rendezvous_.registrations().size(), 2U);
     register_latest_invite("FGHJK67890");
-    EXPECT_EQ(session().snapshot().session.invite_url, "https://vocroz.example/join#FGHJK-67890");
+    EXPECT_EQ(session().snapshot().session.invite_url, expected_invite_url("FGHJK67890"));
 }
 
 TEST_F(HostSessionTest, ManualRevocationRevokesAtTheServerAndIssuesANewInvite) {
@@ -319,7 +332,7 @@ TEST_F(HostSessionTest, RevokeInviteCommandReplacesTheInviteAndRejectsTheOldCode
     ASSERT_EQ(rendezvous_.registrations().size(), 2U);
 
     register_latest_invite("FGHJK67890");
-    EXPECT_EQ(session().snapshot().session.invite_url, "https://vocroz.example/join#FGHJK-67890");
+    EXPECT_EQ(session().snapshot().session.invite_url, expected_invite_url("FGHJK67890"));
     send_from(5, wire::JoinRequest{old_token, std::nullopt, "Vo"});
     EXPECT_EQ(denied_reason(5), ErrorCode::kInviteRevoked);
     // 新しい招待では申請できる。

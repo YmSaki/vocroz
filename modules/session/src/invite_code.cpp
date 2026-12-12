@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// 招待コード、招待 URL、vocroz:// の引数のパース。
+// 招待コード、親機の鍵の指紋、招待 URL、vocroz:// の引数のパース。
 // 招待コードの正規化の規則はランデブーサーバー（infra/rendezvous/internal/invite/code.go）と同じにする。
 // 両者がずれると、親機に表示したコードを子機に入力しても解決できなくなるため。
+// 指紋も同じ Crockford Base32 で書き、招待コードに続けて 1 つの文字列として扱う
+// （docs/adr/0054-invite-host-key-fingerprint.md）。
 
 #include "vocroz/session/invite_code.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+
+#include "vocroz/transport/key_fingerprint.h"
 
 namespace vocroz::session {
 namespace {
@@ -16,6 +22,12 @@ constexpr std::string_view kCodeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 // 表示時にハイフンで区切る文字数（XXXXX-XXXXX）。
 constexpr std::size_t kCodeGroupSize = 5;
+
+// Crockford Base32 の 1 文字が表すビット数。
+constexpr std::size_t kBitsPerChar = 5;
+
+// 招待コードと指紋を続けた、正規化した招待の文字数。
+constexpr std::size_t kInviteLength = kInviteCodeLength + kHostKeyFingerprintLength;
 
 // 招待 URL のパスと、URL スキームの形（docs/adr/0006-invite-url-scheme.md）。
 constexpr std::string_view kHttpsPrefix = "https://";
@@ -90,8 +102,65 @@ std::string percent_decode(std::string_view text) {
     return out;
 }
 
-// https://<ホスト>/join#<コード> を読む。ホストは問わない（解決先は設定したランデブーサーバー）。
-common::Result<InviteCode, InviteParseError> parse_https_invite(std::string_view url) {
+// 大文字小文字、ハイフン、空白の違いを無視し、O を 0、I と L を 1 として読む（Crockford Base32 の
+// 規則）。Crockford Base32 にない文字があるか、max_length を超えれば nullopt を返す。
+std::optional<std::string> normalize_crockford(std::string_view text, std::size_t max_length) {
+    std::string out;
+    out.reserve(max_length);
+    for (char c : text) {
+        if (c == '-' || c == ' ') {
+            continue;
+        }
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<char>(c - 'a' + 'A');
+        }
+        if (c == 'O') {
+            c = '0';
+        } else if (c == 'I' || c == 'L') {
+            c = '1';
+        }
+        if (kCodeAlphabet.find(c) == std::string_view::npos || out.size() == max_length) {
+            return std::nullopt;
+        }
+        out.push_back(c);
+    }
+    return out;
+}
+
+// 指紋のバイト列の先頭から 5 bit ずつ取り出し、kHostKeyFingerprintLength 文字にする。
+// 128 bit のうち末尾の 3 bit は使わない（25 文字で区切りよく書けるようにするため。125 bit でも
+// 同じ指紋の鍵を探すことは現実的にできない）。
+std::string encode_fingerprint(const transport::KeyFingerprint& bytes) {
+    static_assert(kHostKeyFingerprintLength * kBitsPerChar <= transport::kKeyFingerprintBytes * 8);
+    std::string out;
+    out.reserve(kHostKeyFingerprintLength);
+    for (std::size_t i = 0; i < kHostKeyFingerprintLength; ++i) {
+        std::uint32_t value = 0;
+        for (std::size_t b = 0; b < kBitsPerChar; ++b) {
+            const std::size_t bit = i * kBitsPerChar + b;
+            const auto byte = bytes[bit / 8];
+            value = (value << 1) | ((byte >> (7 - bit % 8)) & 1U);
+        }
+        out.push_back(kCodeAlphabet[value]);
+    }
+    return out;
+}
+
+// ハイフン区切りの表示用の形にする（5 文字ごと）。
+std::string group(std::string_view normalized) {
+    std::string out;
+    for (std::size_t i = 0; i < normalized.size(); i += kCodeGroupSize) {
+        if (i != 0) {
+            out.push_back('-');
+        }
+        out.append(normalized.substr(i, kCodeGroupSize));
+    }
+    return out;
+}
+
+// https://<ホスト>/join#<招待> から招待の部分を取り出す。ホストは問わない（解決先は設定した
+// ランデブーサーバー）。
+common::Result<std::string, InviteParseError> parse_https_invite(std::string_view url) {
     const auto rest = url.substr(kHttpsPrefix.size());
     const auto hash = rest.find('#');
     if (hash == std::string_view::npos) {
@@ -109,11 +178,12 @@ common::Result<InviteCode, InviteParseError> parse_https_invite(std::string_view
     if (path != kJoinPath) {
         return common::make_unexpected(InviteParseError::kInvalidFormat);
     }
-    return parse_invite_code(percent_decode(rest.substr(hash + 1)));
+    return percent_decode(rest.substr(hash + 1));
 }
 
-// vocroz://join?code=<コード> を読む。join 以外の操作は拒否し、code 以外のクエリは無視する。
-common::Result<InviteCode, InviteParseError> parse_scheme_invite(std::string_view uri) {
+// vocroz://join?code=<招待> から招待の部分を取り出す。join 以外の操作は拒否し、code 以外の
+// クエリは無視する。
+common::Result<std::string, InviteParseError> parse_scheme_invite(std::string_view uri) {
     auto rest = uri.substr(kSchemePrefix.size());
     const auto fragment = rest.find('#');
     if (fragment != std::string_view::npos) {
@@ -133,7 +203,7 @@ common::Result<InviteCode, InviteParseError> parse_scheme_invite(std::string_vie
         const auto pair = query.substr(0, amp);
         const auto eq = pair.find('=');
         if (eq != std::string_view::npos && pair.substr(0, eq) == kCodeParameter) {
-            return parse_invite_code(percent_decode(pair.substr(eq + 1)));
+            return percent_decode(pair.substr(eq + 1));
         }
         if (amp == std::string_view::npos) {
             break;
@@ -146,57 +216,72 @@ common::Result<InviteCode, InviteParseError> parse_scheme_invite(std::string_vie
 }  // namespace
 
 std::string InviteCode::display() const {
-    return value_.substr(0, kCodeGroupSize) + "-" + value_.substr(kCodeGroupSize);
+    return group(value_);
+}
+
+common::Result<HostKeyFingerprint, transport::TransportError> HostKeyFingerprint::of(
+    const HostPublicKey& key) {
+    auto bytes = transport::static_key_fingerprint(key);
+    if (!bytes) {
+        return common::make_unexpected(bytes.error());
+    }
+    return HostKeyFingerprint{encode_fingerprint(bytes.value())};
+}
+
+bool HostKeyFingerprint::matches(const HostPublicKey& key) const {
+    const auto actual = of(key);
+    return actual && actual.value() == *this;
+}
+
+std::string Invite::display() const {
+    return group(code.normalized() + host_key_fingerprint.normalized());
 }
 
 common::Result<InviteCode, InviteParseError> parse_invite_code(std::string_view text) {
-    std::string code;
-    code.reserve(kInviteCodeLength);
-    for (char c : text) {
-        if (c == '-' || c == ' ') {
-            continue;
-        }
-        if (c >= 'a' && c <= 'z') {
-            c = static_cast<char>(c - 'a' + 'A');
-        }
-        if (c == 'O') {
-            c = '0';
-        } else if (c == 'I' || c == 'L') {
-            c = '1';
-        }
-        if (kCodeAlphabet.find(c) == std::string_view::npos || code.size() == kInviteCodeLength) {
-            return common::make_unexpected(InviteParseError::kInvalidFormat);
-        }
-        code.push_back(c);
-    }
-    if (code.size() != kInviteCodeLength) {
+    auto code = normalize_crockford(text, kInviteCodeLength);
+    if (!code || code->size() != kInviteCodeLength) {
         return common::make_unexpected(InviteParseError::kInvalidFormat);
     }
-    return InviteCode{std::move(code)};
+    return InviteCode{std::move(*code)};
 }
 
-common::Result<InviteCode, InviteParseError> parse_invite(std::string_view text) {
+common::Result<Invite, InviteParseError> parse_invite(std::string_view text) {
     if (text.size() > kMaxInviteTextBytes) {
         return common::make_unexpected(InviteParseError::kInvalidFormat);
     }
     const auto trimmed = trim(text);
+    common::Result<std::string, InviteParseError> body{std::string{trimmed}};
     if (starts_with_ignoring_case(trimmed, kHttpsPrefix)) {
-        return parse_https_invite(trimmed);
+        body = parse_https_invite(trimmed);
+    } else if (starts_with_ignoring_case(trimmed, kSchemePrefix)) {
+        body = parse_scheme_invite(trimmed);
     }
-    if (starts_with_ignoring_case(trimmed, kSchemePrefix)) {
-        return parse_scheme_invite(trimmed);
+    if (!body) {
+        return common::make_unexpected(body.error());
     }
-    return parse_invite_code(trimmed);
+    auto normalized = normalize_crockford(body.value(), kInviteLength);
+    if (!normalized) {
+        return common::make_unexpected(InviteParseError::kInvalidFormat);
+    }
+    if (normalized->size() == kInviteCodeLength) {
+        // 招待コードとしては正しいが、親機を確かめる指紋がない。
+        return common::make_unexpected(InviteParseError::kMissingFingerprint);
+    }
+    if (normalized->size() != kInviteLength) {
+        return common::make_unexpected(InviteParseError::kInvalidFormat);
+    }
+    return Invite{InviteCode{normalized->substr(0, kInviteCodeLength)},
+                  HostKeyFingerprint{normalized->substr(kInviteCodeLength)}};
 }
 
-std::string make_invite_url(std::string_view base_url, const InviteCode& code) {
+std::string make_invite_url(std::string_view base_url, const Invite& invite) {
     while (!base_url.empty() && base_url.back() == '/') {
         base_url.remove_suffix(1);
     }
     std::string url{base_url};
     url.append(kJoinPath);
     url.push_back('#');
-    url.append(code.display());
+    url.append(invite.display());
     return url;
 }
 

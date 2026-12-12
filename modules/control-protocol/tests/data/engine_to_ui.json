@@ -1472,6 +1472,16 @@
     "error_code": "DEVICE_UNAVAILABLE"
   },
   {
+    "type": "reject",
+    "request_id": "r-invite_unverifiable",
+    "error_code": "INVITE_UNVERIFIABLE"
+  },
+  {
+    "type": "reject",
+    "request_id": "r-host_key_mismatch",
+    "error_code": "HOST_KEY_MISMATCH"
+  },
+  {
     "type": "external_output_updated",
     "external_output": {
       "entity_id": "external_output",

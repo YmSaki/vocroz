@@ -6,7 +6,7 @@
 ## 責務
 
 - 状態機械: `SessionState`、`ConnectionState`、`OutputDeviceState`、`ClientState`（`src/state/` の遷移表）
-- 招待コード、招待 URL、`vocroz://` の引数のパースと検証。招待の発行、期限切れでの発行し直し、失効、申請の照合
+- 招待コード、招待 URL、`vocroz://` の引数のパースと検証。親機の鍵の指紋の照合（`docs/adr/0054-invite-host-key-fingerprint.md`）。招待の発行、期限切れでの発行し直し、失効、申請の照合
 - 承認と拒否、再接続トークンによる同じストリップへの復帰、全員 `LOST` での `READY` への復帰
 - 子機の入力（ストリーム）の申告と、入力ごとのストリップの対応（1 台の子機は最大 4 本のストリップになる。`docs/adr/0035-client-input-expansion.md`）
 - 参加者とチャンネルストリップの状態、コマンドの適用（revision の競合の拒否、重複した `request_id` の無視）と認可
@@ -32,7 +32,7 @@
 | --- | --- |
 | `vocroz/session/host_session.h` | `HostSession`（親機。`pa-engine` が使う） |
 | `vocroz/session/client_session.h` | `ClientSession`（子機。`remote-pa` の子機モードが使う） |
-| `vocroz/session/invite_code.h` | `InviteCode`、`parse_invite()`、`parse_invite_code()`、`make_invite_url()` |
+| `vocroz/session/invite_code.h` | `InviteCode`、`HostKeyFingerprint`、`Invite`、`parse_invite()`、`parse_invite_code()`、`make_invite_url()` |
 | `vocroz/session/identifiers.h` | `HostPublicKey`、`InviteToken`、`ReconnectToken`、`RendezvousId`、`RevokeKey`、`PeerHandle` |
 | `vocroz/session/routing_delay.h` | `delay_samples()`（ルーティングの遅延の ms からサンプル数への換算） |
 | `vocroz/session/settings.h` | `HostSettings`、`ClientSettings`、`SettingsError` |
