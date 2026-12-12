@@ -98,11 +98,11 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 | --- | --- | --- | --- |
 | S、E | A6 がパイプに接続してエンジンを操作する | パイプの名前にユーザーの SID を入れ、セキュリティ記述子を `O:<SID>D:P(A;;GA;;;<SID>)` にする（`ipc/src/win/win32_security.cpp`）。`PIPE_REJECT_REMOTE_CLIENTS` でネットワーク越しの接続を拒否する（`ipc/src/win/named_pipe_server.cpp`） | |
 | S | A6 が先に同じ名前で待ち受け、UI のコマンドを受け取る | サーバーは `FILE_FLAG_FIRST_PIPE_INSTANCE` で作り、先取りされていれば起動を止める。クライアントは `SECURITY_IDENTIFICATION` で開き、パイプの所有者の SID が自分と一致することを確かめる（`ipc/src/win/named_pipe_client.cpp`） | |
-| T、D | 不正なフレームや巨大なメッセージ | 本文の長さが 64 KiB（`kMaxMessageBytes`）を超えたら読まずに切断する（`ipc/src/frame_codec.cpp`）。JSON は `control-protocol` で検証する（`json_codec_fuzz.cpp` でファジング） | フレームのパーサーのファジング（#189） |
+| T、D | 不正なフレームや巨大なメッセージ | 本文の長さが 64 KiB（`kMaxMessageBytes`）を超えたら読まずに切断する（`ipc/src/frame_codec.cpp`、`frame_codec_fuzz.cpp` でファジング）。JSON は `control-protocol` で検証する（`json_codec_fuzz.cpp` でファジング） | |
 | D | UI がハングしてエンジンの送信が詰まる | 未送信が 1 MiB（`kMaxQueuedBytes`）を超えたら接続を切る（ADR-0020） | |
 | E | 同じユーザーの別のプロセスがパイプに接続する | 範囲外（2 節）。同じユーザーの権限で動くものは、パイプを使わなくてもエンジンを操作できる | |
 
-`remote-pa` の単一インスタンスの引数の受け渡し（ADR-0048）も、同じ `ipc` のパイプ（ACL、所有者の確認、フレーミング）を使い、渡す内容を招待だけに限って検証する（`apps/pa-desktop/src/instance_forwarding.cpp`）。パーサーのファジングはまだない（#189）。
+`remote-pa` の単一インスタンスの引数の受け渡し（ADR-0048）も、同じ `ipc` のパイプ（ACL、所有者の確認、フレーミング）を使い、渡す内容を招待だけに限って検証する（`apps/pa-desktop/src/instance_forwarding.cpp`、`instance_forwarding_fuzz.cpp` でファジング）。
 
 ### 3.6 WebView（`webui`）と UI
 
@@ -124,19 +124,19 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 
 | 分類 | 攻撃経路 | 今ある対策 | 欠けている対策 |
 | --- | --- | --- | --- |
-| T、E | A7 が更新パッケージを差し替える | マニフェストを Ed25519（libsodium）で検証し、パッケージの SHA-256 と大きさを照合する（`update/src/manifest_verifier.cpp`、`wire/manifest_codec.cpp`）。公開鍵が埋め込まれていなければすべて拒否する。`url` は https だけを受け付ける | マニフェストのパーサーのファジング（#189） |
+| T、E | A7 が更新パッケージを差し替える | マニフェストを Ed25519（libsodium）で検証し、パッケージの SHA-256 と大きさを照合する（`update/src/manifest_verifier.cpp`、`wire/manifest_codec.cpp`、`manifest_fuzz.cpp` でファジング）。公開鍵が埋め込まれていなければすべて拒否する。`url` は https だけを受け付ける | |
 | T | A7 が古い版へ戻す（ダウングレード） | 現在より新しい版だけを受け付ける（`update/src/update_policy.cpp`） | |
 | T、D | A7 が過去の正規のマニフェストを配り続けて更新を止める（freeze） | マニフェストに署名の対象の有効期限（`expires`）を持たせ、期限を過ぎたものでは更新を判断せず「確認できない」と扱う（`update/src/update_checker.cpp`、`wire/manifest_codec.cpp`、ADR-0057）。`tools/release` は既定 30 日、上限 90 日の期限で署名する。止められるのは最後に配ったマニフェストの期限までで、利用者の PC の時計が遅れていればその分だけ長くなる | |
 | S | 署名鍵の漏えいや紛失 | 秘密鍵はリポジトリに置かない（`tools/release/`） | 予備の鍵と切り替えの手段（#186） |
 | S | A7 がなりすましたインストーラーや実行ファイルを配る | 展開した `.exe` と `.dll` の Authenticode を検証する実装はある（`apps/updater/src/win/wintrust_code_signature_verifier.cpp`）が、`publisher` が空のあいだは省く（ADR-0013） | 証明書を入れて署名と署名者の確認を有効にする（#193） |
 | D | 本番中に更新が走って音が止まる | セッション中は名前付きミューテックスで判定して適用しない（`update/src/session_lock.cpp`）。起動確認に失敗したら戻す | |
-| T | 現行版のポインターファイルを書き換える | 書けるのは同じユーザーの権限だけ（範囲外）。形式は `update/src/wire/install_pointer_codec` で検証する | ポインターのパーサーのファジング（#189） |
+| T | 現行版のポインターファイルを書き換える | 書けるのは同じユーザーの権限だけ（範囲外）。形式は `update/src/wire/install_pointer_codec` で検証する（`install_pointer_fuzz.cpp` でファジング） | |
 
 ### 3.9 プラグイン（VST3）とスキャン用のヘルパー
 
 | 分類 | 攻撃経路 | 今ある対策 | 欠けている対策 |
 | --- | --- | --- | --- |
-| D | A8 の不良プラグインのスキャンで `pa-engine` が落ちる、止まる | スキャンはファイルごとに別のプロセス（`pa-plugin-scanner`）で行い、時間を区切る（`plugin-host/src/juce/juce_helper_plugin_scanner.cpp`）。ヘルパーの出力は 64 MiB、件数、文字列の長さ、チャンネル数の上限で検証する（`plugin-host/src/scan_messages.cpp`、`plugin_host_constants.h`） | スキャン結果のパーサーのファジング（#189） |
+| D | A8 の不良プラグインのスキャンで `pa-engine` が落ちる、止まる | スキャンはファイルごとに別のプロセス（`pa-plugin-scanner`）で行い、時間を区切る（`plugin-host/src/juce/juce_helper_plugin_scanner.cpp`）。ヘルパーの出力は 64 MiB、件数、文字列の長さ、チャンネル数の上限で検証する（`plugin-host/src/scan_messages.cpp`、`plugin_host_constants.h`、`scan_messages_fuzz.cpp` でファジング） | |
 | E | A8 の悪意のあるプラグインが `pa-engine` の中で任意のコードを実行する | 受け入れたリスクとする。挿入したプラグインはエンジンのプロセスで動き、利用者の権限を持つ。プラグインは利用者が自分で入れて選ぶものとして扱う | |
 | D | プラグインが MIDI の洪水で処理を止める | 1 回の処理に渡す MIDI イベントの上限（`kMaxMidiEventsPerProcess`） | |
 
@@ -154,7 +154,7 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 
 - 制御のパイプは ADR-0020 と同じ ACL、所有者の確認、フレーミングを使う（`ipc` の `video_pipe_name()`）
 - 音声の共有メモリは名前を付けず、`PROC_THREAD_ATTRIBUTE_HANDLE_LIST` でそのハンドルだけを `pa-video` に継承させる
-- 録画ファイルの復旧の読み取りはボックスの長さと入れ子を検証する。メッセージと MP4 のパーサーはファジングの対象にする（#189）
+- 録画ファイルの復旧の読み取りはボックスの長さと入れ子を検証する。メッセージのパーサーはファジングしている（`video/tests/fuzz/link_codec_fuzz.cpp`）。MP4 の復旧の読み取りは、作るときにファジングの対象に加える（#142）
 - 映像の外部出力（SRT）は passphrase なしには送信の部品を作れない形にし、passphrase は DPAPI で保存する
 
 ### 3.12 設定、ログ、秘密情報の保存（`persistence`）
@@ -178,6 +178,5 @@ STRIDE の分類（S なりすまし、T 改ざん、R 否認、I 情報漏え�
 | Issue | 内容 | 境界 |
 | --- | --- | --- |
 | #186 | 更新の署名鍵の切り替え | 3.8 |
-| #189 | 残りの信頼境界のパーサーのファジング | 3.5、3.8、3.9、3.11 |
 | #192 | RC1 の前の外部のセキュリティレビュー | 全体 |
 | #193 | コード署名の証明書と、更新時の署名者の確認 | 3.8 |

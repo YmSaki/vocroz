@@ -49,3 +49,13 @@ if(VOCROZ_BUILD_TESTS)
   target_include_directories(update_tests PRIVATE src tests)
   target_link_libraries(update_tests PRIVATE vocroz::update vocroz::common_fakes sodium)
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。マニフェストの本文のパーサーは src/wire/ の
+# 非公開ヘッダーなので src/ を、入力に署名するために tests/ のテスト用の鍵と libsodium を使う。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(update_manifest_fuzz tests/fuzz/manifest_fuzz.cpp)
+  target_include_directories(update_manifest_fuzz PRIVATE src tests)
+  target_link_libraries(update_manifest_fuzz PRIVATE vocroz::update sodium)
+  vocroz_add_fuzzer(update_install_pointer_fuzz tests/fuzz/install_pointer_fuzz.cpp)
+  target_link_libraries(update_install_pointer_fuzz PRIVATE vocroz::update)
+endif()

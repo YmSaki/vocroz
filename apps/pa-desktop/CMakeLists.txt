@@ -84,3 +84,9 @@ if(VOCROZ_BUILD_TESTS)
     vocroz::control_protocol_fakes
     vocroz::update_fakes)
 endif()
+
+# 単一インスタンスの引数の受け渡しの要求のパーサーのファジング（cmake/Fuzzing.cmake）。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(remote_pa_instance_forwarding_fuzz tests/fuzz/instance_forwarding_fuzz.cpp)
+  target_link_libraries(remote_pa_instance_forwarding_fuzz PRIVATE remote_pa_core)
+endif()
