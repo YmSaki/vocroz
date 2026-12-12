@@ -196,15 +196,70 @@ describe("映像の画面", () => {
     expect(within(item).getByText("見失いました")).toBeTruthy();
   });
 
-  it("録画、外部出力、一覧から選ぶは開発中と知らせるだけで、コマンドを送らない", async () => {
+  it("録画、一覧から選ぶは開発中と知らせるだけで、コマンドを送らない", async () => {
     const before = sent.length;
     fireEvent.click(button("録画"));
-    fireEvent.click(button("映像の外部出力"));
     fireEvent.click(button("ソースを追加"));
     fireEvent.click(button("一覧から選ぶ"));
     await advance(20);
     expect(sent.slice(before).filter((m) => m.type !== "hello")).toEqual([]);
-    expect(screen.getAllByText(/は現在開発中です/).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(/は現在開発中です/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  describe("映像の外部出力", () => {
+    async function configure(host: string) {
+      fireEvent.click(button("映像の外部出力"));
+      const panel = screen.getByRole("region", { name: "映像の外部出力（SRT）" });
+      fireEvent.input(within(panel).getByLabelText("宛先（ホスト名か IP アドレス）"), {
+        target: { value: host },
+      });
+      fireEvent.click(within(panel).getByRole("button", { name: "設定を保存" }));
+      await advance(20);
+      fireEvent.input(within(panel).getByLabelText("passphrase（10〜79 文字）"), {
+        target: { value: "correct horse battery" },
+      });
+      fireEvent.click(within(panel).getByRole("button", { name: "passphrase を設定" }));
+      await advance(20);
+      return panel;
+    }
+
+    it("宛先と passphrase がそろうまで始められず、送信中はキャンバスを変えられない", async () => {
+      fireEvent.click(button("映像の外部出力"));
+      const empty = screen.getByRole("region", { name: "映像の外部出力（SRT）" });
+      expect(
+        within(empty).getByRole<HTMLButtonElement>("button", { name: "送信を開始" }).disabled,
+      ).toBe(true);
+      fireEvent.click(button("映像の外部出力"));
+      const panel = await configure("192.0.2.10");
+      // 送った passphrase は入力欄に残さない。
+      expect(
+        within(panel).getByLabelText<HTMLInputElement>("passphrase（10〜79 文字）").value,
+      ).toBe("");
+      expect(within(panel).getByText(/passphrase は設定済みです/)).toBeTruthy();
+      fireEvent.click(within(panel).getByRole("button", { name: "送信を開始" }));
+      await advance(20);
+      expect(within(panel).getByText("接続中")).toBeTruthy();
+      await advance(800);
+      expect(within(panel).getByText("送信中")).toBeTruthy();
+      expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "出力" }).disabled).toBe(true);
+      fireEvent.click(within(panel).getByRole("button", { name: "送信を停止" }));
+      await advance(20);
+      expect(within(panel).getByText("停止中")).toBeTruthy();
+      expect(engine.video.output.info().state).toBe("STOPPED");
+      // passphrase はどのメッセージにも載せて返されない（エンジンから UI へ）。
+      expect(JSON.stringify(engine.video.output.info())).not.toContain("correct horse");
+    });
+
+    it("名前を解決できない宛先は、結果と通知を出して止まる", async () => {
+      const panel = await configure("nowhere.invalid");
+      fireEvent.click(within(panel).getByRole("button", { name: "接続テスト" }));
+      await advance(820);
+      expect(within(panel).getByText("宛先の名前を解決できませんでした")).toBeTruthy();
+      expect(
+        screen.getByText(/宛先の名前を解決できませんでした。宛先を確かめてください/),
+      ).toBeTruthy();
+      expect(sentOf("test_video_output")).toHaveLength(1);
+    });
   });
 });
 

@@ -146,6 +146,30 @@ export type VideoRecorderResult =
   | "FOLDER_UNAVAILABLE"
   | "PROCESS_FAILED";
 
+/**
+ * 映像の外部出力（SRT 上の MPEG-TS）の状態（docs/adr/0046-video-architecture.md）。起動時と映像のプロセスの
+ * 再起動の後は STOPPED。
+ */
+export type VideoOutputState = "STOPPED" | "CONNECTING" | "RUNNING" | "TESTING";
+
+/** 映像の外部出力の SRT の AES の鍵長。受信側の設定と合わせる。 */
+export type VideoOutputKeyLength = "AES_128" | "AES_256";
+
+/**
+ * 映像の外部出力の開始、送信中、接続テストの結果。OK 以外はどれも外部出力だけを止めた理由で、音声と録画は
+ * 止めない。失敗と接続テストの結果は notice（code は video_output_*）も届く。
+ */
+export type VideoOutputResult =
+  | "OK"
+  | "RESOLVE_FAILED"
+  | "CONNECT_FAILED"
+  | "REJECTED"
+  | "CONNECTION_LOST"
+  | "ENCODER_UNAVAILABLE"
+  | "ENCODE_FAILED"
+  | "DEVICE_LOST"
+  | "PROCESS_FAILED";
+
 /** メディアプレイヤーの再生の状態。起動時とファイルを読み込んだ直後は STOPPED。 */
 export type MediaTransport = "STOPPED" | "PLAYING" | "PAUSED";
 
@@ -625,6 +649,34 @@ export interface VideoRecorder {
   last_result: VideoRecorderResult | null;
 }
 
+/** 映像の外部出力の設定。passphrase は秘密情報なので含めない（set_video_output_passphrase で別に送る）。 */
+export interface VideoOutputConfig {
+  /** 受信側のホスト名か IP アドレス。空なら未設定。 */
+  host: string;
+  /** 受信側の UDP ポート（1〜65535）。 */
+  port: number;
+  /** SRT の latency（ms、20〜8000）。 */
+  latency_ms: number;
+  key_length: VideoOutputKeyLength;
+  /** SRT の stream ID。空なら送らない。 */
+  stream_id: string;
+}
+
+/**
+ * 映像の外部出力。entity_id は "video_output"。revision は設定、passphrase、開始と停止、接続テストの開始と、
+ * 映像のプロセスから届いた状態と結果の変化で進む。
+ */
+export interface VideoOutput {
+  entity_id: string;
+  revision: number;
+  config: VideoOutputConfig;
+  /** passphrase が設定済みなら true。passphrase そのものはエンジンから返らない。 */
+  passphrase_configured: boolean;
+  state: VideoOutputState;
+  /** 直前の開始、送信、接続テストの結果。まだなければ null。 */
+  last_result: VideoOutputResult | null;
+}
+
 /**
  * 映像の全体の状態。entity_id は "video"。
  * ソースとシーンはスナップショットに含めず、接続時に video_source_updated と video_scene_updated で 1 つずつ届く。
@@ -764,7 +816,21 @@ export type DiscreteCommandBody =
    */
   | { type: "set_video_recording"; recording: boolean }
   | { type: "check_update" }
-  | { type: "apply_update" };
+  | { type: "apply_update" }
+  /** entity_id は "video_output"。止めている間だけ変えられる（それ以外は INVALID_STATE）。 */
+  | { type: "set_video_output_config"; config: VideoOutputConfig }
+  /**
+   * entity_id は "video_output"。passphrase は 10〜79 文字。止めている間だけ変えられる。エンジンが DPAPI で
+   * 保存し、video_output_updated には設定済みかどうかだけが載る。
+   */
+  | { type: "set_video_output_passphrase"; passphrase: string }
+  /**
+   * entity_id は "video_output"。宛先か passphrase が未設定なら開始は INVALID_STATE。開始は CONNECTING に
+   * なり、接続の結果は video_output_updated と notice で届く。
+   */
+  | { type: "set_video_output_running"; running: boolean }
+  /** entity_id は "video_output"。止めている間だけ行える。結果は last_result と notice で届く。 */
+  | { type: "test_video_output" };
 
 /** 離散コマンド。 */
 export type DiscreteCommand = DiscreteCommandBase & DiscreteCommandBody;
@@ -958,4 +1024,5 @@ export type EngineToUiMessage =
   | VideoProcessUpdatedMessage
   | { type: "video_recorder_updated"; recorder: VideoRecorder }
   | VideoPreviewMessage
-  | EngineLostMessage;
+  | EngineLostMessage
+  | { type: "video_output_updated"; output: VideoOutput };

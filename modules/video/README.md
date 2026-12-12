@@ -23,7 +23,9 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
   `pa-video` から `hello`、`heartbeat`、`source_status`（ソースの取り込みの状態）、`preview`（プレビューの JPEG の Base64）、
   `pa-engine` から `shutdown`、`state`（番組の状態）、`set_preview`（プレビューの購読）。番組の状態は `VideoProduction` と同じ規則で検証する。
   録画は `pa-engine` から `start_recording`（ファイルのパス）、`stop_recording`、`recover_recording`（目印の残ったファイル）、
-  `pa-video` から `recording`（`started`、`stopped`、`failed` と失敗の理由）、`recovered`（`complete`、`truncated`、`unreadable`、`failed`）
+  `pa-video` から `recording`（`started`、`stopped`、`failed` と失敗の理由）、`recovered`（`complete`、`truncated`、`unreadable`、`failed`）。
+  外部出力（V8）は `pa-engine` から `start_stream`、`stop_stream`、`test_stream`（宛先と passphrase。ログに出さない）、
+  `pa-video` から `stream`（`started`、`stopped`、`failed`、`test_succeeded`、`test_failed` と失敗の理由）
 - `pa-video` へ送る番組の状態: `VideoProgramState`、`make_program_state()`。キャンバス、すべてのソース、番組のシーン、メディアフォルダ
 - `pa-video` の中のパイプライン: `VideoPipeline`。コントロールスレッドが番組の状態に合わせてソースの取り込みを始め、やめ
   （`FrameSourceFactory`）、合成スレッドが周期ごとに最新のフレームを集めて合成し（`Compositor`）、エンコーダーの待ち行列
@@ -36,6 +38,13 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - fragmented MP4: `RecordingMuxer`（フレームを IDR ごとの 1 秒の断片にまとめる）、`src/wire/fmp4_writer`（箱の組み立て）、
   `src/wire/fmp4_reader`（`scan_fmp4()` で完全な断片の終わりを探し、`read_fmp4_timeline()` でサンプルの時刻を読む）。
   異常終了の後は、ファイルの横の目印（`.partial`）を手がかりに最後の完全な断片の終わりで切り詰める（`truncate_to_last_fragment()`）
+- 外部出力（V8）: `VideoStreamer`。宛先の値（`StreamTarget`。SRT の caller、AES は必須で passphrase は 10〜79 文字、
+  鍵長は 16 か 32 バイト、latency は 20〜8000 ms、既定 120 ms）の検証、開始と停止と接続テスト、送信スレッドでの接続
+  （`StreamPublisherFactory`、`StreamPublisher`）。エンコーダーは録画と共有し（`VideoRecorder` が圧縮したフレームを渡す）、
+  開始ごとに終わりの知らせ（`kStopped` か `kFailed`）を必ず 1 つ返す。送信の待ち行列が 2 秒分を超えるか、送信のバッファが
+  いっぱいなら次の IDR まで捨て、エンコーダーに IDR を求める（受信側の遅れを延ばさず、壊れた GOP を送らないため）
+- MPEG-TS: `src/wire/mpegts_muxer`。H.264（Annex B、IDR の前に SPS と PPS）と AAC（ADTS）を 188 バイトのパケットにし、
+  PAT と PMT を IDR ごとに置き、PCR を映像の PID に載せる。PTS は 90 kHz で、音声の時刻は録画と同じくエンジンのサンプルクロックから写す
 
 持たない責務: コマンドの適用と UI への通知（`session`）、UI とのメッセージの形式（`control-protocol`）、
 画面の取り込み、合成、エンコード、ファイル、配信の実装（`video-io`）。
@@ -51,14 +60,16 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 | `vocroz/video/sample_clock_mapper.h` | `SampleClockMapper`、`fit_clock_map()` | 対象外 |
 | `vocroz/video/frame_drop_policy.h` | `FrameDropPolicy`、`CompositionClock` | 対象外 |
 | `vocroz/video/frame_ref.h`、`video_io_error.h`、`constants.h` | フレームの参照、ポートのエラー、上限と単位 | 対象外 |
-| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`FrameSourceFactory`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`RecordingStorage`、`RecordingEncoderFactory`、`StreamPublisher` | 対象外 |
+| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`FrameSourceFactory`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`RecordingStorage`、`RecordingEncoderFactory`、`StreamPublisher`、`StreamPublisherFactory` | 対象外 |
+| `vocroz/video/stream_output.h` | `StreamTarget`、`StreamKeyLength`、`StreamEvent`、`StreamFailure`、`is_valid_stream_target()`、`is_valid_stream_settings()`、`is_valid_stream_passphrase()` と値の範囲 | 対象外 |
+| `vocroz/video/video_streamer.h` | `VideoStreamer`、`VideoStreamerStats`（外部出力。コントロールスレッド、エンコードスレッド、送信スレッドの 3 つから呼ぶ） | 対象外 |
 | `vocroz/video/program_state.h` | `VideoProgramState`、`make_program_state()` | 対象外 |
 | `vocroz/video/video_pipeline.h` | `VideoPipeline`、`PipelineStats`、`SourceReport` | 対象外（`pa-video` のコントロールスレッドと合成スレッド） |
 | `vocroz/video/composed_frame_queue.h` | `ComposedFrameQueue`、`ComposedFrame`（合成スレッドからエンコードスレッドへの待ち行列。満杯なら待たずに捨てる） | 対象外 |
 | `vocroz/video/audio_feed_ring.h` | `AudioFeedRing`（共有メモリの上のリングの作成と検証。`required_bytes()`、`create()`、`attach()`、`dropped_blocks()`）、`AudioFeedError`、リングの大きさの定数 | 対象外（コントロールスレッドで作る） |
 | `vocroz/video/audio_feed_writer.h` | `AudioFeedWriter`（`audio_core::TimedAudioStreamSink` の実装。`pa-engine` のストリームタップの渡し先） | `push_stereo()` だけ呼び出し可能 |
 | `vocroz/video/audio_feed_reader.h` | `AudioFeedReader`、`AudioFeedBlock`（`pa-video` の読み手。`read()`、`read_anchor()`、`dropped_blocks()`） | 対象外 |
-| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoSourceReport`、`VideoPreviewFrame`、`VideoShutdown`、`VideoStateUpdate`、`VideoPreviewRequest`、`VideoRecordingStart`、`VideoRecordingStop`、`VideoRecoveryRequest`、`VideoRecordingReport`、`VideoRecoveryReport`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion`（3） | 対象外 |
+| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoSourceReport`、`VideoPreviewFrame`、`VideoShutdown`、`VideoStateUpdate`、`VideoPreviewRequest`、`VideoRecordingStart`、`VideoRecordingStop`、`VideoRecoveryRequest`、`VideoRecordingReport`、`VideoRecoveryReport`、`VideoStreamStart`、`VideoStreamStop`、`VideoStreamTest`、`VideoStreamReport`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion`（4） | 対象外 |
 | `vocroz/video/video_recorder.h` | `VideoRecorder`（録画。コントロールスレッド、エンコードスレッド、録画の書き出しスレッドの 3 つから呼ぶ）、`recording_video_bitrate()`、`kRecordingAudioBitrate` | 対象外 |
 | `vocroz/video/recording_muxer.h` | `RecordingMuxer`、`plan_recording_audio()` | 対象外 |
 | `vocroz/video/recording_paths.h`、`recording_status.h` | 録画ファイルの名前と目印のパス、録画と復旧の結果の値 | 対象外 |
@@ -90,6 +101,11 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - `tests/fmp4_writer_test.cpp`、`tests/fmp4_reader_test.cpp`、`tests/h264_nal_utils_test.cpp`: 箱の形、読み戻し、壊れたファイルと途中で切れたファイル
 - `tests/recording_muxer_test.cpp`、`tests/recording_recovery_test.cpp`、`tests/recording_paths_test.cpp`: 断片の区切り方、音声の欠けの埋め方、復旧の切り詰め
 - `tests/video_recorder_test.cpp`: 開始と停止、時刻の写し方、エンコーダーとファイルの失敗、書き出しの停滞、復旧（`tests/support/recording_rig.h` で 3 つのスレッドの代わりに周期を回す）
-- `tests/fuzz/link_codec_fuzz.cpp`、`tests/fuzz/fmp4_reader_fuzz.cpp`: メッセージのデコードと MP4 の読み取りのファジング
+- `tests/mpegts_muxer_test.cpp`: パケットの長さと同期バイト、PAT と PMT と CRC、連続性カウンター、PES の PTS と PCR、
+  IDR の前の SPS と PPS、ADTS（`tests/support/mpegts_reader.h` で読み戻す）
+- `tests/video_streamer_test.cpp`: 開始、停止、接続テスト、接続の失敗と切断、送信のバッファがいっぱいのときに次の IDR まで捨てること、
+  開始ごとに終わりの知らせが 1 つだけ出ること、録画とエンコーダーを共有すること
+- `tests/fuzz/link_codec_fuzz.cpp`、`tests/fuzz/fmp4_reader_fuzz.cpp`、`tests/fuzz/mpegts_muxer_fuzz.cpp`: メッセージのデコード、
+  MP4 の読み取り、MPEG-TS の多重化（任意の長さと中身のアクセスユニット）のファジング
 
 映像と音声の同期の許容値は、トップレベルの結合テスト（`tests/integration/video_recording_av_sync_test.cpp`）で確かめる。

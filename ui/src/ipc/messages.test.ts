@@ -38,6 +38,11 @@ import type {
   PluginsInfo,
   InputSourceKind,
   MediaFile,
+  VideoOutput,
+  VideoOutputConfig,
+  VideoOutputKeyLength,
+  VideoOutputResult,
+  VideoOutputState,
   VideoProcessState,
   VideoRecorder,
   VideoRecorderResult,
@@ -208,6 +213,19 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   }),
   check_update: keysOf<UiMessageOf<"check_update">>(kDiscreteKeys),
   apply_update: keysOf<UiMessageOf<"apply_update">>(kDiscreteKeys),
+  set_video_output_config: keysOf<UiMessageOf<"set_video_output_config">>({
+    ...kDiscreteKeys,
+    config: true,
+  }),
+  set_video_output_passphrase: keysOf<UiMessageOf<"set_video_output_passphrase">>({
+    ...kDiscreteKeys,
+    passphrase: true,
+  }),
+  set_video_output_running: keysOf<UiMessageOf<"set_video_output_running">>({
+    ...kDiscreteKeys,
+    running: true,
+  }),
+  test_video_output: keysOf<UiMessageOf<"test_video_output">>(kDiscreteKeys),
 };
 
 /** エンジンから UI への種別ごとのフィールド。 */
@@ -292,6 +310,10 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     recorder: true,
   }),
   engine_lost: keysOf<EngineMessageOf<"engine_lost">>({ type: true }),
+  video_output_updated: keysOf<EngineMessageOf<"video_output_updated">>({
+    type: true,
+    output: true,
+  }),
 };
 
 const kSessionKeys = keysOf<SessionInfo>({
@@ -502,6 +524,21 @@ const kVideoRecorderKeys = keysOf<VideoRecorder>({
   take: true,
   last_result: true,
 });
+const kVideoOutputConfigKeys = keysOf<VideoOutputConfig>({
+  host: true,
+  port: true,
+  latency_ms: true,
+  key_length: true,
+  stream_id: true,
+});
+const kVideoOutputKeys = keysOf<VideoOutput>({
+  entity_id: true,
+  revision: true,
+  config: true,
+  passphrase_configured: true,
+  state: true,
+  last_result: true,
+});
 const kVideoSourceKeys = keysOf<VideoSource>({
   entity_id: true,
   revision: true,
@@ -690,6 +727,24 @@ const kVideoProcessStates: Record<VideoProcessState, true> = {
   FAILED: true,
 };
 const kVideoRecorderStates: Record<VideoRecorderState, true> = { STOPPED: true, RECORDING: true };
+const kVideoOutputStates: Record<VideoOutputState, true> = {
+  STOPPED: true,
+  CONNECTING: true,
+  RUNNING: true,
+  TESTING: true,
+};
+const kVideoOutputKeyLengths: Record<VideoOutputKeyLength, true> = { AES_128: true, AES_256: true };
+const kVideoOutputResults: Record<VideoOutputResult, true> = {
+  OK: true,
+  RESOLVE_FAILED: true,
+  CONNECT_FAILED: true,
+  REJECTED: true,
+  CONNECTION_LOST: true,
+  ENCODER_UNAVAILABLE: true,
+  ENCODE_FAILED: true,
+  DEVICE_LOST: true,
+  PROCESS_FAILED: true,
+};
 const kVideoRecorderResults: Record<VideoRecorderResult, true> = {
   OK: true,
   DISK_FULL: true,
@@ -866,6 +921,9 @@ function checkUiMessage(message: UiToEngineMessage, seen: Seen): void {
     case "set_video_layer_geometry":
       expectKeys(message.geometry, kVideoLayerGeometryKeys);
       return;
+    case "set_video_output_config":
+      expectKeys(message.config, kVideoOutputConfigKeys);
+      return;
     default:
       return;
   }
@@ -968,6 +1026,13 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
       seen.add(kVideoRecorderStates, message.recorder.state);
       seen.add(kVideoRecorderResults, message.recorder.last_result);
       return;
+    case "video_output_updated":
+      expectKeys(message.output, kVideoOutputKeys);
+      expectKeys(message.output.config, kVideoOutputConfigKeys);
+      seen.add(kVideoOutputKeyLengths, message.output.config.key_length);
+      seen.add(kVideoOutputStates, message.output.state);
+      seen.add(kVideoOutputResults, message.output.last_result);
+      return;
     case "channel_removed":
     case "video_source_removed":
     case "video_scene_removed":
@@ -1040,6 +1105,9 @@ describe("messages", () => {
       kVideoProcessStates,
       kVideoRecorderStates,
       kVideoRecorderResults,
+      kVideoOutputStates,
+      kVideoOutputKeyLengths,
+      kVideoOutputResults,
       kUpdateStates,
       kUpdateCheckResults,
     ]) {

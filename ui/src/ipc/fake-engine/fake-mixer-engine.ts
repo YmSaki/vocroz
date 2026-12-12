@@ -25,6 +25,7 @@ import { FakePlugins, type PluginSlot } from "./fake-plugins";
 import { FakeRouting } from "./fake-routing";
 import { FakeUpdate } from "./fake-update";
 import { FakeVideo, isVideoCommand } from "./fake-video";
+import { isVideoOutputCommand } from "./fake-video-output";
 
 /** フェイクエンジンの初期状態の種類。demo は画面を一通り確かめられる参加者をあらかじめ置く。 */
 export type MixerScenario = "demo" | "empty";
@@ -411,6 +412,10 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_video_canvas":
       case "set_video_preview":
       case "restart_video_process":
+      case "set_video_output_config":
+      case "set_video_output_passphrase":
+      case "set_video_output_running":
+      case "test_video_output":
         this.applyCommand(message);
         return;
       case "set_video_recording":
@@ -677,6 +682,18 @@ export class FakeMixerEngine extends FakeEngineBase {
         if (!isVideoCommand(command)) return;
         const change = this.video.apply(command);
         // pa-engine と同じく、状態の知らせ（apply の中で送る）の後に ACK を返す。
+        if (!change.ok) return this.reject(command, change.error);
+        this.ack(command, change.revision);
+        return;
+      }
+      case "set_video_output_config":
+      case "set_video_output_passphrase":
+      case "set_video_output_running":
+      case "test_video_output": {
+        if (!isVideoOutputCommand(command) || command.entity_id !== "video_output") {
+          return this.reject(command, "INVALID_STATE");
+        }
+        const change = this.video.output.apply(command);
         if (!change.ok) return this.reject(command, change.error);
         this.ack(command, change.revision);
         return;

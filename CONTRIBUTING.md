@@ -121,6 +121,8 @@ VOCROZ は AGPL-3.0-only で配布します。依存するライブラリは、�
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.12.0 | MIT | 可 | UI とエンジン間のメッセージ、設定ファイル、VST3 のスキャン結果、ランデブーサーバーの招待 API の JSON |
 | [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2)（`Microsoft.Web.WebView2`） | 1.0.3912.50 | BSD-3-Clause | 可 | Windows の WebView2 の読み込み（`WebView2LoaderStatic.lib` を静的にリンク） |
 | [miniupnpc](https://github.com/miniupnp/miniupnp) | 2.3.3（コミット `bf4215a`） | BSD-3-Clause | 可 | UPnP-IGD による自動ポート開放（Windows のビルドだけ） |
+| [libsrt](https://github.com/Haivision/srt) | 1.5.7（コミット `899348d`） | MPL-2.0 | 可（MPL-2.0 の 3.3 節の二次ライセンスとして AGPL-3.0 と組み合わせられる） | 映像の外部出力の SRT の送信（Windows のビルドだけ。`docs/adr/0046-video-architecture.md`） |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | 3.6.8（コミット `82e6999`） | Apache-2.0 OR GPL-2.0-or-later | 可（Apache-2.0 を選んで利用する） | libsrt の暗号（AES）のバックエンド（Windows のビルドだけ） |
 | [GoogleTest](https://github.com/google/googletest) | 1.15.2 | BSD-3-Clause | 可（テストだけで使い、配布物に含めない） | 単体テスト |
 
 ライブラリを追加するときは、ADR を書き、AGENTS.md 4.2 の使用範囲の表とこの表を同じ PR で更新してください。

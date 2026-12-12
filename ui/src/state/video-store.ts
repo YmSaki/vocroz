@@ -7,6 +7,7 @@
 import type {
   EngineToUiMessage,
   VideoInfo,
+  VideoOutput,
   VideoProcessState,
   VideoScene,
   VideoSource,
@@ -23,6 +24,8 @@ export interface VideoState {
   scenes: ReadonlyMap<string, VideoScene>;
   /** 映像のプロセスの状態。届くまでは null。 */
   process: VideoProcessState | null;
+  /** 映像の外部出力（SRT）。届くまでは null。 */
+  output: VideoOutput | null;
 }
 
 /** 何も届いていない状態。 */
@@ -31,6 +34,7 @@ export const kEmptyVideoState: VideoState = {
   sources: new Map(),
   scenes: new Map(),
   process: null,
+  output: null,
 };
 
 /** 映像の状態のストア。 */
@@ -75,6 +79,9 @@ export class VideoStore extends Store<VideoState> {
         return;
       case "video_process_updated":
         this.set({ ...current, process: message.state });
+        return;
+      case "video_output_updated":
+        this.set({ ...current, output: message.output });
         return;
       case "client_snapshot":
       case "session_updated":
