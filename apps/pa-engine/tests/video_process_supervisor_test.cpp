@@ -78,13 +78,29 @@ public:
 class VideoProcessSupervisorTest : public ::testing::Test {
 protected:
     VideoProcessSupervisorTest()
-        : supervisor_(VideoProcessSupervisor::Ports{launcher_, link_, clock_, logger_},
-                      VideoProcessSupervisor::Listener{
-                          [this](VideoProcessState state) { states_.push_back(state); },
-                          [this] { ++failed_notices_; },
-                          [this](const std::string& id, video::SourceStatusEvent event) {
-                              source_events_.emplace_back(id, event);
-                          }}) {}
+        : supervisor_(
+              VideoProcessSupervisor::Ports{
+                  launcher_, link_, clock_, logger_,
+                  [this](const std::string& folder)
+                      -> common::Result<session::VideoRecordingTarget, cp::VideoRecorderResult> {
+                      if (target_error_) {
+                          return common::make_unexpected(*target_error_);
+                      }
+                      return session::VideoRecordingTarget{
+                          "20261212-101500", folder + "/20261212-101500/01-Program.mp4"};
+                  }},
+              VideoProcessSupervisor::Listener{
+                  [this](VideoProcessState state) { states_.push_back(state); },
+                  [this] { ++failed_notices_; },
+                  [this](const std::string& id, video::SourceStatusEvent event) {
+                      source_events_.emplace_back(id, event);
+                  },
+                  [this](const video::VideoRecordingReport& report) {
+                      recording_reports_.push_back(report);
+                  },
+                  [this](const video::VideoRecoveryReport& report) {
+                      recovery_reports_.push_back(report);
+                  }}) {}
 
     void hello(std::uint32_t version = video::kLinkProtocolVersion) {
         supervisor_.on_link_message(video::encode_video_to_engine(video::VideoHello{version}));
@@ -124,6 +140,9 @@ protected:
     int failed_notices_ = 0;
     std::vector<std::pair<std::string, video::SourceStatusEvent>> source_events_;
     std::uint64_t seq_ = 0;
+    std::optional<cp::VideoRecorderResult> target_error_;
+    std::vector<video::VideoRecordingReport> recording_reports_;
+    std::vector<video::VideoRecoveryReport> recovery_reports_;
     VideoProcessSupervisor supervisor_;
 };
 
@@ -393,6 +412,110 @@ TEST_F(VideoProcessSupervisorTest, KeepsOnlyTheLatestPreviewWhileSubscribed) {
     supervisor_.set_preview_enabled(false);
     EXPECT_FALSE(supervisor_.take_preview());
     EXPECT_EQ(sent_of<video::VideoPreviewRequest>(link_).back(), video::VideoPreviewRequest{false});
+}
+
+TEST_F(VideoProcessSupervisorTest, StartRecordingWhileRunningSendsStartAtOnce) {
+    start_running();
+    const auto target = supervisor_.start_recording("/media");
+    ASSERT_TRUE(target);
+    EXPECT_EQ(target.value().take, "20261212-101500");
+    EXPECT_EQ(sent_of<video::VideoRecordingStart>(link_),
+              std::vector<video::VideoRecordingStart>{{"/media/20261212-101500/01-Program.mp4"}});
+
+    supervisor_.stop_recording();
+    EXPECT_EQ(sent_of<video::VideoRecordingStop>(link_).size(), 1U);
+}
+
+TEST_F(VideoProcessSupervisorTest, StartRecordingWhileStartingWaitsForHelloAfterState) {
+    supervisor_.ensure_started();
+    supervisor_.update_state(program_with_source("src-a"));
+    ASSERT_TRUE(supervisor_.start_recording("/media"));
+    // 接続の前には送らない（pa-video はまだ受け取れない）。
+    EXPECT_TRUE(link_.sent().empty());
+
+    hello();
+    const auto sent = link_.sent();
+    ASSERT_EQ(sent.size(), 2U);
+    // 番組の状態（キャンバス）を先に、録画の開始を後に送る。
+    EXPECT_TRUE(std::holds_alternative<video::VideoStateUpdate>(
+        video::decode_engine_to_video(sent[0]).value()));
+    EXPECT_TRUE(std::holds_alternative<video::VideoRecordingStart>(
+        video::decode_engine_to_video(sent[1]).value()));
+
+    // 一度送った開始は、起動し直しても送り直さない（session が失敗として扱う）。
+    crash_current();
+    hello();
+    EXPECT_EQ(sent_of<video::VideoRecordingStart>(link_).size(), 1U);
+}
+
+TEST_F(VideoProcessSupervisorTest, StopBeforeHelloCancelsPendingStart) {
+    supervisor_.ensure_started();
+    ASSERT_TRUE(supervisor_.start_recording("/media"));
+    supervisor_.stop_recording();
+    hello();
+    EXPECT_TRUE(sent_of<video::VideoRecordingStart>(link_).empty());
+    EXPECT_TRUE(sent_of<video::VideoRecordingStop>(link_).empty());
+}
+
+TEST_F(VideoProcessSupervisorTest, StartRecordingFailsWhenTakeFolderCannotBeMade) {
+    start_running();
+    target_error_ = cp::VideoRecorderResult::kFolderUnavailable;
+    const auto target = supervisor_.start_recording("/media");
+    ASSERT_FALSE(target);
+    EXPECT_EQ(target.error(), cp::VideoRecorderResult::kFolderUnavailable);
+    EXPECT_TRUE(sent_of<video::VideoRecordingStart>(link_).empty());
+}
+
+TEST_F(VideoProcessSupervisorTest, WithoutTargetFactoryRecordingIsFolderUnavailable) {
+    VideoProcessSupervisor bare(VideoProcessSupervisor::Ports{launcher_, link_, clock_, logger_},
+                                VideoProcessSupervisor::Listener{});
+    const auto target = bare.start_recording("/media");
+    ASSERT_FALSE(target);
+    EXPECT_EQ(target.error(), cp::VideoRecorderResult::kFolderUnavailable);
+}
+
+TEST_F(VideoProcessSupervisorTest, RecoveryRequestsWaitForConnection) {
+    supervisor_.ensure_started();
+    supervisor_.recover_recording("/media/a/01-Program.mp4");
+    supervisor_.recover_recording("/media/b/01-Program.mp4");
+    EXPECT_TRUE(link_.sent().empty());
+    hello();
+    EXPECT_EQ(sent_of<video::VideoRecoveryRequest>(link_),
+              (std::vector<video::VideoRecoveryRequest>{{"/media/a/01-Program.mp4"},
+                                                        {"/media/b/01-Program.mp4"}}));
+    // 動いている間の求めはすぐに送る。
+    supervisor_.recover_recording("/media/c/01-Program.mp4");
+    EXPECT_EQ(sent_of<video::VideoRecoveryRequest>(link_).size(), 3U);
+}
+
+TEST_F(VideoProcessSupervisorTest, PendingStartIsDroppedWhenProcessFails) {
+    supervisor_.ensure_started();
+    ASSERT_TRUE(supervisor_.start_recording("/media"));
+    for (std::size_t i = 0; i <= kVideoMaxRestarts; ++i) {
+        crash_current();
+    }
+    ASSERT_EQ(supervisor_.state(), VideoProcessState::kFailed);
+    supervisor_.restart();
+    hello();
+    EXPECT_TRUE(sent_of<video::VideoRecordingStart>(link_).empty());
+}
+
+TEST_F(VideoProcessSupervisorTest, PassesRecordingAndRecoveryReportsToListener) {
+    // 接続の前の知らせは捨てる。
+    supervisor_.ensure_started();
+    supervisor_.on_link_message(video::encode_video_to_engine(
+        video::VideoRecordingReport{"/m/t/01-Program.mp4", video::RecordingEvent::kStarted, {}}));
+    EXPECT_TRUE(recording_reports_.empty());
+
+    hello();
+    const video::VideoRecordingReport failed{"/m/t/01-Program.mp4", video::RecordingEvent::kFailed,
+                                             video::RecordingFailure::kDiskFull};
+    supervisor_.on_link_message(video::encode_video_to_engine(failed));
+    const video::VideoRecoveryReport recovered{"/m/u/01-Program.mp4",
+                                               video::RecoveryOutcome::kTruncated};
+    supervisor_.on_link_message(video::encode_video_to_engine(recovered));
+    EXPECT_EQ(recording_reports_, std::vector<video::VideoRecordingReport>{failed});
+    EXPECT_EQ(recovery_reports_, std::vector<video::VideoRecoveryReport>{recovered});
 }
 
 }  // namespace

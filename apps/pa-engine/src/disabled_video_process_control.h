@@ -5,6 +5,9 @@
 // 映像が使えなくても音声の処理は続けるため、session に null を渡さずにこれで埋める。
 #pragma once
 
+#include <string>
+
+#include "vocroz/common/result.h"
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/session/ports/video_process_control.h"
 
@@ -21,6 +24,14 @@ public:
     }
     void update_state(const video::VideoProgramState& /*state*/) override {}
     void set_preview_enabled(bool /*enabled*/) override {}
+    /// 映像のプロセスがないので録画できない。
+    [[nodiscard]] common::Result<session::VideoRecordingTarget,
+                                 control_protocol::VideoRecorderResult>
+    start_recording(const std::string& /*media_folder*/) override {
+        return common::make_unexpected(control_protocol::VideoRecorderResult::kProcessFailed);
+    }
+    void stop_recording() override {}
+    void recover_recording(const std::string& /*path*/) override {}
 };
 
 }  // namespace vocroz::engine

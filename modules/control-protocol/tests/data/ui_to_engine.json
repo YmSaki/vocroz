@@ -533,6 +533,20 @@
     "expected_revision": 7
   },
   {
+    "type": "set_video_recording",
+    "request_id": "pv-3",
+    "entity_id": "video_recorder",
+    "expected_revision": 1,
+    "recording": true
+  },
+  {
+    "type": "set_video_recording",
+    "request_id": "pv-4",
+    "entity_id": "video_recorder",
+    "expected_revision": 2,
+    "recording": false
+  },
+  {
     "type": "set_video_layer_geometry",
     "entity_id": "layer-2",
     "seq": 12,

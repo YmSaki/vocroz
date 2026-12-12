@@ -47,6 +47,7 @@ export class ClientStore extends Store<ClientViewState> {
       case "video_scene_removed":
       case "video_layer_geometry_ack":
       case "video_process_updated":
+      case "video_recorder_updated":
       case "video_preview":
       case "engine_lost":
       case "update_updated":

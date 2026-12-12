@@ -51,6 +51,7 @@
 #include "vocroz/session/ports/ui_event_sink.h"
 #include "vocroz/session/ports/video_process_control.h"
 #include "vocroz/session/settings.h"
+#include "vocroz/video/link_messages.h"
 #include "vocroz/video/source_status.h"
 
 namespace vocroz::session {
@@ -230,6 +231,29 @@ public:
     /// @param source_id ソースの ID。削除済みのソースなら何もしない
     /// @param event     取り込みの状態の変化
     void on_video_source_event(const std::string& source_id, video::SourceStatusEvent event);
+
+    /// 映像のプロセスから録画の知らせが届いた（docs/adr/0046-video-architecture.md）。今の録画の
+    /// ものなら、止まった（OK）か失敗したかを video_recorder に反映し、失敗なら通知を出す。
+    void on_video_recording_report(const video::VideoRecordingReport& report);
+
+    /// 映像のプロセスから、異常終了で残った録画の復旧の結果が届いた。通知
+    /// （video_recording_recovered か video_recording_unrecoverable）を出す。
+    void on_video_recovery_report(const video::VideoRecoveryReport& report);
+
+    /// 映像のプロセスの状態が変わった。録画中か、ファイルを閉じ終える前に、動いていた映像のプロセスが
+    /// 止まったら、録画を PROCESS_FAILED で止めて通知を出し、次に接続したときに復旧を求める。
+    void on_video_process_state(control_protocol::VideoProcessState state);
+
+    /// 録画と録音のファイルを置くメディアフォルダ（UTF-8）。設定がなければ既定のフォルダ。
+    /// 起動時に、異常終了で閉じられなかった録画を探すのに使う。
+    [[nodiscard]] std::string media_folder() const;
+
+    /// 異常終了で閉じられなかった録画の復旧を、映像のプロセスに求める（起動時に、メディアフォルダの
+    /// 目印から見つけたもの）。映像のプロセスが止まっていれば起動する。結果は
+    /// on_video_recovery_report() で届き、通知を出す。
+    /// @param paths
+    /// 録画のファイルの絶対パス（UTF-8）。空なら何もしない（映像のプロセスも起動しない）
+    void recover_video_recordings(const std::vector<std::string>& paths);
 
     /// 映像のプロセスが起動し直した。すべてのソースを PENDING
     /// に戻し、保存した識別子で探し直させる。

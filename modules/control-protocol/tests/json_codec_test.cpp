@@ -368,6 +368,15 @@ TEST(JsonCodecTest, RejectsInvalidEngineMessages) {
               (DecodeError{DecodeErrorCode::kOutOfRange, "state"}));
     EXPECT_EQ(engine_error({{"type", "video_process_updated"}}),
               (DecodeError{DecodeErrorCode::kMissingField, "state"}));
+    // 録画の結果は定義したものだけ。
+    EXPECT_EQ(engine_error({{"type", "video_recorder_updated"},
+                            {"recorder",
+                             {{"entity_id", "video_recorder"},
+                              {"revision", 1},
+                              {"state", "STOPPED"},
+                              {"take", nullptr},
+                              {"last_result", "EXPLODED"}}}}),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "recorder.last_result"}));
     EXPECT_EQ(engine_error({{"type", "pending_updated"}, {"pending", {1}}}),
               (DecodeError{DecodeErrorCode::kNotObject, "pending"}));
     EXPECT_EQ(

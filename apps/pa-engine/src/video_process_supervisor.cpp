@@ -62,6 +62,44 @@ void VideoProcessSupervisor::set_preview_enabled(bool enabled) {
     }
 }
 
+common::Result<session::VideoRecordingTarget, control_protocol::VideoRecorderResult>
+VideoProcessSupervisor::start_recording(const std::string& media_folder) {
+    if (!ports_.recording_targets) {
+        return common::make_unexpected(control_protocol::VideoRecorderResult::kFolderUnavailable);
+    }
+    auto target = ports_.recording_targets(media_folder);
+    if (!target) {
+        return target;
+    }
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoRecordingStart{target.value().path});
+    } else {
+        // 起動中は接続（hello）を待ってから送る。pa-video は状態を持たないので、接続の前に
+        // 送っても受け取れない。
+        pending_recording_start_ = target.value().path;
+    }
+    return target;
+}
+
+void VideoProcessSupervisor::stop_recording() {
+    if (pending_recording_start_) {
+        // まだ送っていない開始の求めは、送らずに取り消す。
+        pending_recording_start_.reset();
+        return;
+    }
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoRecordingStop{});
+    }
+}
+
+void VideoProcessSupervisor::recover_recording(const std::string& path) {
+    if (state_ == VideoProcessState::kRunning) {
+        send(video::VideoRecoveryRequest{path});
+    } else {
+        pending_recoveries_.push_back(path);
+    }
+}
+
 std::optional<std::string> VideoProcessSupervisor::take_preview() {
     return std::exchange(latest_preview_, std::nullopt);
 }
@@ -73,6 +111,14 @@ void VideoProcessSupervisor::send_all() {
     // pa-video はプレビューを作らない状態で起動するので、購読しているときだけ送る。
     if (preview_enabled_) {
         send(video::VideoPreviewRequest{true});
+    }
+    // 録画の開始は番組の状態の後に送る。pa-video は番組の状態（キャンバス）が届いてから
+    // 録画を始められる。
+    if (pending_recording_start_) {
+        send(video::VideoRecordingStart{*std::exchange(pending_recording_start_, std::nullopt)});
+    }
+    for (auto& path : std::exchange(pending_recoveries_, {})) {
+        send(video::VideoRecoveryRequest{std::move(path)});
     }
 }
 
@@ -129,6 +175,14 @@ void VideoProcessSupervisor::on_link_message(std::string_view message) {
         // 購読をやめた後に届いた送り残しは捨てる。
         if (preview_enabled_) {
             latest_preview_ = std::move(preview->jpeg_base64);
+        }
+    } else if (const auto* recording = std::get_if<video::VideoRecordingReport>(&decoded.value())) {
+        if (listener_.on_recording_report) {
+            listener_.on_recording_report(*recording);
+        }
+    } else if (const auto* recovery = std::get_if<video::VideoRecoveryReport>(&decoded.value())) {
+        if (listener_.on_recovery_report) {
+            listener_.on_recovery_report(*recovery);
         }
     }
 }
@@ -194,6 +248,9 @@ void VideoProcessSupervisor::handle_failure(std::string_view reason) {
     if (restarts_.size() >= kVideoMaxRestarts) {
         ports_.logger.log(common::LogLevel::kError,
                           "映像のプロセスが繰り返し停止したため、起動し直すのをやめました");
+        // 起動し直さないので、接続を待っていた求めは届かない。録画は session が失敗として
+        // 扱い、復旧は次に起動したとき（restart() か pa-engine の次の起動）に任せる。
+        pending_recording_start_.reset();
         set_state(VideoProcessState::kFailed);
         if (listener_.on_failed) {
             listener_.on_failed();

@@ -2034,6 +2034,116 @@
     "state": "FAILED"
   },
   {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 1,
+      "state": "STOPPED",
+      "take": null,
+      "last_result": null
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 2,
+      "state": "RECORDING",
+      "take": "20261212-101500",
+      "last_result": null
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 3,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "OK"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 4,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "DISK_FULL"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 5,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "WRITE_FAILED"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 6,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "WRITE_STALLED"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 7,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "ENCODER_UNAVAILABLE"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 8,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "ENCODE_FAILED"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 9,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "DEVICE_LOST"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 10,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "FOLDER_UNAVAILABLE"
+    }
+  },
+  {
+    "type": "video_recorder_updated",
+    "recorder": {
+      "entity_id": "video_recorder",
+      "revision": 11,
+      "state": "STOPPED",
+      "take": "20261212-101500",
+      "last_result": "PROCESS_FAILED"
+    }
+  },
+  {
     "type": "video_preview",
     "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
   }

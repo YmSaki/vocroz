@@ -50,7 +50,8 @@ HostContext::HostContext(HostSession::Config config_value, HostSession::Ports po
                              ports_value.media_library, ports_value.clock, ports_value.ui,
                              ports_value.logger},
             config.default_media_folder),
-      video(ports_value.ui, ports_value.video_process) {
+      video(ports_value.ui, ports_value.video_process),
+      video_recorder(ports_value.ui, ports_value.video_process) {
     session.entity_id = kSessionEntityId;
     session.revision = 1;
     master.entity_id = kMasterEntityId;

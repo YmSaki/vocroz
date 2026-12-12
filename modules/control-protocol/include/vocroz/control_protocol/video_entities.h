@@ -119,4 +119,19 @@ struct VideoInfo {
     friend bool operator==(const VideoInfo&, const VideoInfo&) = default;
 };
 
+/// 番組の映像の録画。entity_id は "video_recorder"。revision は録画の開始と停止（失敗による停止を
+/// 含む）と、結果の変化で進む（docs/adr/0046-video-architecture.md）。
+struct VideoRecorder {
+    std::string entity_id;
+    Revision revision = 0;
+    VideoRecorderState state = VideoRecorderState::kStopped;
+    /// 録画中か直前の録画のテイク（メディアフォルダの中のフォルダ名）。まだなければ std::nullopt。
+    /// ファイルはテイクの中の 01-Program.mp4。
+    std::optional<std::string> take;
+    /// 直前の録画の結果。録画中か、まだ録画していなければ std::nullopt。
+    std::optional<VideoRecorderResult> last_result;
+
+    friend bool operator==(const VideoRecorder&, const VideoRecorder&) = default;
+};
+
 }  // namespace vocroz::control_protocol

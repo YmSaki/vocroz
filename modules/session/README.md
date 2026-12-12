@@ -24,6 +24,7 @@
 - プラグインの一覧とスキャンの状態: 一覧の世代、ページ分け、上限を超える項目の除外、読み込み不可のファイル、再スキャンとエディターを開くコマンド（`src/plugin_status_book`、`docs/adr/0042-plugin-insert.md`）
 
 - 映像: ソースとシーンの追加、変更、削除、プログラムのシーンの切り替え、キャンバスの変更のコマンドの適用と revision、レイヤーのドラッグの後勝ち、ソースを見失ったときの通知、設定への保存と起動時の復元、番組にシーンを出したときの映像のプロセスの起動の依頼と、UI の接続時のプロセスの状態の送信（`src/video_desk`。規則は `video` の `VideoProduction`、`docs/adr/0046-video-architecture.md`）
+- 映像の録画: `video_recorder` の開始と停止のコマンドの適用と revision、映像のプロセスからの録画の知らせの反映、失敗ごとの通知、映像のプロセスの異常終了での停止と復旧の依頼、起動時に見つかった閉じられなかった録画の復旧の依頼、録画中のキャンバスの変更の拒否（`src/video_recorder_desk`。`docs/adr/0046-video-architecture.md`）
 
 ワイヤーフォーマットの外枠と暗号化（`transport`）、DSP（`audio-core`）、ソケットと HTTP（`network`）、設定ファイルの形式（`persistence`）は持ちません。
 
@@ -63,7 +64,7 @@
 | `vocroz/session/ports/plugin_rack.h` | `PluginRack`、`PluginLoadTicket`（挿入のプラグインの読み込みと破棄の依頼。結果は `HostSession::on_plugin_loaded()` に届く。`docs/adr/0042-plugin-insert.md`） |
 | `vocroz/session/ports/plugin_scan_control.h` | `PluginScanControl`（プラグインの再スキャンの依頼。`docs/adr/0042-plugin-insert.md`） |
 | `vocroz/session/ports/midi_input_control.h` | `MidiInputControl`（開く MIDI デバイスの選択と、すべての MIDI の入力への Panic。`pa-engine` の `EngineMidiInputs` が実装する。`docs/adr/0056-instrument-and-midi-routing.md`） |
-| `vocroz/session/ports/video_process_control.h` | `VideoProcessControl`（映像のプロセス `pa-video` の起動と、FAILED からの起動し直しの依頼、今の状態。`pa-engine` の `VideoProcessSupervisor` が実装する。`docs/adr/0046-video-architecture.md`） |
+| `vocroz/session/ports/video_process_control.h` | `VideoProcessControl`（映像のプロセス `pa-video` の起動と、FAILED からの起動し直しの依頼、今の状態、録画の開始と停止と復旧の依頼。`pa-engine` の `VideoProcessSupervisor` が実装する。`docs/adr/0046-video-architecture.md`） |
 
 テストでは `vocroz::session_fakes` をリンクすると、`fakes/fake_<役割名>.h` で各ポートのフェイクを使えます。
 

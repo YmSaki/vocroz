@@ -48,7 +48,8 @@ add_library(pa_engine_core STATIC
   src/ui_event_publisher.cpp
   src/ui_message_receiver.cpp
   src/unclean_exit_notice.cpp
-  src/video_process_supervisor.cpp)
+  src/video_process_supervisor.cpp
+  src/video_recording_files.cpp)
 target_include_directories(pa_engine_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(pa_engine_core PUBLIC
   vocroz::network
@@ -132,7 +133,8 @@ if(VOCROZ_BUILD_TESTS)
     tests/ui_message_receiver_test.cpp
     tests/unclean_exit_notice_test.cpp
     tests/video_process_failure_test.cpp
-    tests/video_process_supervisor_test.cpp)
+    tests/video_process_supervisor_test.cpp
+    tests/video_recording_files_test.cpp)
   target_link_libraries(pa_engine_tests PRIVATE
     pa_engine_core
     vocroz::audio_core_fakes

@@ -36,4 +36,7 @@ inline constexpr const char* kMediaPlayerEntityId = "media_player";
 /// （docs/adr/0046-video-architecture.md）。
 inline constexpr const char* kVideoEntityId = "video";
 
+/// 番組の映像の録画の entity_id（docs/adr/0046-video-architecture.md）。
+inline constexpr const char* kVideoRecorderEntityId = "video_recorder";
+
 }  // namespace vocroz::session

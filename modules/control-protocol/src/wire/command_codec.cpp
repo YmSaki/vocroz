@@ -240,6 +240,13 @@ void read_fields(ObjectReader& r, SetVideoPreview& command) {
     command.enabled = r.boolean("enabled");
 }
 
+void write_fields(nlohmann::json& out, const SetVideoRecording& command) {
+    out["recording"] = command.recording;
+}
+void read_fields(ObjectReader& r, SetVideoRecording& command) {
+    command.recording = r.boolean("recording");
+}
+
 void write_fields(nlohmann::json& out, const SetVideoLayerGeometry& command) {
     out["entity_id"] = command.entity_id;
     out["seq"] = command.seq;

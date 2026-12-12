@@ -346,6 +346,7 @@ export class EngineClient {
       case "video_scene_updated":
       case "video_scene_removed":
       case "video_process_updated":
+      case "video_recorder_updated":
       // プレビューは Production Editor の画面が直接購読して描く。
       case "video_preview":
       case "engine_lost":

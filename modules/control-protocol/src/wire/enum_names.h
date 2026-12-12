@@ -249,6 +249,29 @@ struct EnumNames<VideoProcessState> {
 };
 
 template <>
+struct EnumNames<VideoRecorderState> {
+    static constexpr std::array<EnumName<VideoRecorderState>, 2> kTable{{
+        {VideoRecorderState::kStopped, "STOPPED"},
+        {VideoRecorderState::kRecording, "RECORDING"},
+    }};
+};
+
+template <>
+struct EnumNames<VideoRecorderResult> {
+    static constexpr std::array<EnumName<VideoRecorderResult>, 9> kTable{{
+        {VideoRecorderResult::kOk, "OK"},
+        {VideoRecorderResult::kDiskFull, "DISK_FULL"},
+        {VideoRecorderResult::kWriteFailed, "WRITE_FAILED"},
+        {VideoRecorderResult::kWriteStalled, "WRITE_STALLED"},
+        {VideoRecorderResult::kEncoderUnavailable, "ENCODER_UNAVAILABLE"},
+        {VideoRecorderResult::kEncodeFailed, "ENCODE_FAILED"},
+        {VideoRecorderResult::kDeviceLost, "DEVICE_LOST"},
+        {VideoRecorderResult::kFolderUnavailable, "FOLDER_UNAVAILABLE"},
+        {VideoRecorderResult::kProcessFailed, "PROCESS_FAILED"},
+    }};
+};
+
+template <>
 struct EnumNames<PluginInsertFailure> {
     static constexpr std::array<EnumName<PluginInsertFailure>, 4> kTable{{
         {PluginInsertFailure::kNotFound, "NOT_FOUND"},
@@ -365,6 +388,8 @@ static_assert(is_in_declaration_order<MediaResult>());
 static_assert(is_in_declaration_order<VideoSourceKind>());
 static_assert(is_in_declaration_order<VideoSourceStatus>());
 static_assert(is_in_declaration_order<VideoProcessState>());
+static_assert(is_in_declaration_order<VideoRecorderState>());
+static_assert(is_in_declaration_order<VideoRecorderResult>());
 static_assert(is_in_declaration_order<UpdateState>());
 static_assert(is_in_declaration_order<UpdateCheckResult>());
 

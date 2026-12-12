@@ -121,6 +121,8 @@ inline constexpr std::string_view kMessageType<SetVideoPreview> = "set_video_pre
 template <>
 inline constexpr std::string_view kMessageType<RestartVideoProcess> = "restart_video_process";
 template <>
+inline constexpr std::string_view kMessageType<SetVideoRecording> = "set_video_recording";
+template <>
 inline constexpr std::string_view kMessageType<CheckUpdate> = "check_update";
 template <>
 inline constexpr std::string_view kMessageType<ApplyUpdate> = "apply_update";
@@ -187,6 +189,8 @@ template <>
 inline constexpr std::string_view kMessageType<VideoLayerGeometryAck> = "video_layer_geometry_ack";
 template <>
 inline constexpr std::string_view kMessageType<VideoProcessUpdated> = "video_process_updated";
+template <>
+inline constexpr std::string_view kMessageType<VideoRecorderUpdated> = "video_recorder_updated";
 template <>
 inline constexpr std::string_view kMessageType<VideoPreview> = "video_preview";
 template <>

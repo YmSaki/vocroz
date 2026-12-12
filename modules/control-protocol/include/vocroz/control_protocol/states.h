@@ -258,6 +258,29 @@ enum class VideoProcessState {
     kFailed,
 };
 
+/// 番組の映像の録画の状態（docs/adr/0046-video-architecture.md）。起動時は必ず STOPPED から始める。
+/// 音声の録音（RecorderState）とは別に開始と停止をする。
+enum class VideoRecorderState {
+    kStopped,    ///< STOPPED: 録画していない
+    kRecording,  ///< RECORDING: 録画中
+};
+
+/// 録画の開始か、録画中の結果。失敗はどれも録画だけを止め、音声は止めない。
+enum class VideoRecorderResult {
+    kOk,           ///< OK: 録画できた（止めて、ファイルを閉じた）
+    kDiskFull,     ///< DISK_FULL: 保存先の空き容量が下限を下回った
+    kWriteFailed,  ///< WRITE_FAILED: ファイルを作れないか、書き出しに失敗した
+    kWriteStalled,  ///< WRITE_STALLED: 書き出しが 4 秒分以上遅れた（ディスクが追いつかない）
+    kEncoderUnavailable,  ///< ENCODER_UNAVAILABLE: H.264 か AAC のエンコーダーがこの PC にない
+    kEncodeFailed,  ///< ENCODE_FAILED: エンコードに失敗した
+    kDeviceLost,    ///< DEVICE_LOST: GPU のデバイスが失われた
+    /// FOLDER_UNAVAILABLE: メディアフォルダかテイクのフォルダを作れない
+    kFolderUnavailable,
+    /// PROCESS_FAILED: 録画中に映像のプロセスが終了したか、応答しなくなった。ファイルは次に映像の
+    /// プロセスが起動したときに、最後の完全な 1 秒までに復旧する
+    kProcessFailed,
+};
+
 /// 更新の確認と適用の状態（docs/adr/0013-installer-and-updater.md）。
 /// 正本は pa-engine ではなく remote-pa が持つ（pa-updater を起動するのが remote-pa のため）。
 enum class UpdateState {
