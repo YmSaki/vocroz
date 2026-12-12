@@ -425,6 +425,81 @@ std::vector<ac::NodeId> inputs_of(const ac::GraphDescription& g, ac::NodeId node
     return inputs;
 }
 
+// MIDI キーボード（device:kb）と子機の MIDI（strip:ch-1）を、それぞれ音源へ送る構成。
+cp::RoutingConfig instruments_with_midi() {
+    cp::RoutingConfig config;
+    config.instruments.push_back(cp::RoutingInstrument{"inst-1", "Piano", "synth", kMaster});
+    config.instruments.push_back(cp::RoutingInstrument{"inst-2", "Pad", "synth", kMaster});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "kb", "inst-1"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-2", cp::MidiSourceKind::kStrip, "ch-1", "inst-2"});
+    return config;
+}
+
+MixerAssignments with_instrument_faders(MixerAssignments a) {
+    a.route_faders.emplace("inst-1", ac::FaderId{10});
+    a.route_faders.emplace("inst-2", ac::FaderId{11});
+    a.bus_meters.emplace("inst-1", ac::MeterId{10});
+    a.bus_meters.emplace("inst-2", ac::MeterId{11});
+    return a;
+}
+
+TEST(MixerGraphBuilderTest, InstrumentPlaysThroughItsStageIntoTheTarget) {
+    const auto a = with_instrument_faders(two_strips());
+    const std::vector<session::InsertedPlugin> plugins{
+        inserted("inst-1", ac::PluginBusLayout{0, 2})};
+    const auto built = build_mixer_graph(a, kMaster, instruments_with_midi(), false, plugins);
+    const auto* plugin = node_with_plugin(built.graph, plugins[0]);
+    const auto* stage = node_with_fader(built.graph, ac::FaderId{10});
+    const auto* master = node_with_fader(built.graph, a.master_fader);
+    ASSERT_NE(plugin, nullptr);
+    ASSERT_NE(stage, nullptr);
+    ASSERT_NE(master, nullptr);
+    EXPECT_EQ(stage->meter, ac::MeterId{10});
+    EXPECT_EQ(inputs_of(built.graph, stage->id), std::vector<ac::NodeId>{plugin->id});
+    EXPECT_TRUE(connected(built.graph, stage->id, master->id));
+    // 読み込みの済んでいない inst-2 は、段だけを置き、VSTi のノードを置かない。
+    const auto* silent = node_with_fader(built.graph, ac::FaderId{11});
+    ASSERT_NE(silent, nullptr);
+    EXPECT_TRUE(inputs_of(built.graph, silent->id).empty());
+    EXPECT_TRUE(is_valid(built.graph));
+}
+
+TEST(MixerGraphBuilderTest, MidiRoutesConnectPresentSourcesToLoadedInstruments) {
+    auto a = with_instrument_faders(two_strips());
+    a.midi_sources.push_back(
+        {device_midi_key("kb"), ac::MidiSourceId{7}, std::make_shared<ac::FakeMidiSource>()});
+    a.midi_sources.push_back(
+        {strip_midi_key("ch-1"), ac::MidiSourceId{3}, std::make_shared<ac::FakeMidiSource>()});
+    const std::vector<session::InsertedPlugin> plugins{
+        inserted("inst-1", ac::PluginBusLayout{0, 2}),
+        inserted("inst-2", ac::PluginBusLayout{0, 2})};
+    const auto built = build_mixer_graph(a, kMaster, instruments_with_midi(), false, plugins);
+    const auto* first = node_with_plugin(built.graph, plugins[0]);
+    const auto* second = node_with_plugin(built.graph, plugins[1]);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    ASSERT_EQ(built.graph.midi_connections.size(), 2U);
+    EXPECT_EQ(built.graph.midi_connections[0].from, ac::MidiSourceId{7});
+    EXPECT_EQ(built.graph.midi_connections[0].to, first->id);
+    EXPECT_EQ(built.graph.midi_connections[1].from, ac::MidiSourceId{3});
+    EXPECT_EQ(built.graph.midi_connections[1].to, second->id);
+    EXPECT_TRUE(is_valid(built.graph));
+}
+
+TEST(MixerGraphBuilderTest, MidiRoutesWaitForTheSourceAndTheInstrument) {
+    auto a = with_instrument_faders(two_strips());
+    // キーボードはつながっていない。子機の MIDI はあるが、inst-2 は読み込み中。
+    a.midi_sources.push_back(
+        {strip_midi_key("ch-1"), ac::MidiSourceId{3}, std::make_shared<ac::FakeMidiSource>()});
+    const std::vector<session::InsertedPlugin> plugins{
+        inserted("inst-1", ac::PluginBusLayout{0, 2})};
+    const auto built = build_mixer_graph(a, kMaster, instruments_with_midi(), false, plugins);
+    EXPECT_TRUE(built.graph.midi_connections.empty());
+    EXPECT_TRUE(is_valid(built.graph));
+}
+
 TEST(MixerGraphBuilderTest, StripInsertsSitBetweenTheSourceAndTheStripInOrder) {
     cp::RoutingConfig config;
     config.inserts.push_back(cp::RoutingInsert{"fx-1", "ch-1", "eq"});

@@ -145,8 +145,11 @@ common::Result<void, DiagnosticReportError> write_diagnostic_report(
     report += describe_settings<session::HostSettings>(
         input.data_dir / kHostSettingsFileName, decode_host_settings, encode_host_settings,
         [](session::HostSettings& s) {
-            // バスと出力の名前もオペレーターが自由に付けるので、人名が入りうる。
+            // バス、出力、音源の名前もオペレーターが自由に付けるので、人名が入りうる。
             mask_free_text(s.session_name);
+            for (auto& instrument : s.routing.instruments) {
+                mask_free_text(instrument.name);
+            }
             for (auto& bus : s.routing.buses) {
                 mask_free_text(bus.name);
             }

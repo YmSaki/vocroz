@@ -43,7 +43,16 @@ function delaySamples(delayMs: number): number {
 
 /** 空の構成。 */
 export function emptyRoutingConfig(): RoutingConfig {
-  return { buses: [], outputs: [], sends: [], delays: [], input_delays: [], inserts: [] };
+  return {
+    buses: [],
+    outputs: [],
+    sends: [],
+    delays: [],
+    input_delays: [],
+    inserts: [],
+    instruments: [],
+    midi_routes: [],
+  };
 }
 
 function registerIds(

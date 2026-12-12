@@ -357,6 +357,39 @@ BuiltMixerGraph build_mixer_graph(const MixerAssignments& assignments,
         bus_inputs.emplace(bus.entity_id, stage.input);
     }
 
+    // 音源: VSTi → 音源の段（フェーダー、ミュート、メーター）→ 流す先。読み込みの済んでいない
+    // 音源は VSTi を置かず、段は入力のない無音にする。段から出るセンドはそのまま残す
+    // （docs/adr/0056-instrument-and-midi-routing.md）。
+    std::map<std::string, ac::NodeId, std::less<>> instrument_plugins;
+    for (const auto& instrument : config.instruments) {
+        const auto fader = assignments.route_faders.find(instrument.entity_id);
+        if (fader == assignments.route_faders.end()) {
+            continue;
+        }
+        const auto meter = assignments.bus_meters.find(instrument.entity_id);
+        const auto stage = writer.add(
+            with_history(ac::NodeSpec::make_bus(ac::NodeId{}, fader->second,
+                                                meter == assignments.bus_meters.end()
+                                                    ? std::nullopt
+                                                    : std::optional<ac::MeterId>{meter->second}),
+                         "instrument", instrument.entity_id));
+        const auto plugin = std::ranges::find_if(plugins, [&](const session::InsertedPlugin& p) {
+            return p.entity_id == instrument.entity_id;
+        });
+        if (plugin != plugins.end() && plugin->processor) {
+            const auto node = writer.add(with_history(
+                ac::NodeSpec::make_plugin(ac::NodeId{}, plugin->processor, plugin->fault),
+                "instrument-plugin", instrument.entity_id));
+            writer.connect(node, stage);
+            instrument_plugins.emplace(instrument.entity_id, node);
+        }
+        // 流す先は Master かバスだけ（session が検証する）。見つからなければ流さない。
+        if (const auto target = find(bus_inputs, instrument.target)) {
+            writer.connect(stage, *target);
+        }
+        sources_of_sends.emplace(instrument.entity_id, stage);
+    }
+
     // 追加の出力にも安全リミッターを通す。キューの返しも出演者の耳に届く出力なので、
     // メインの出力と同じく過大な音を出さない。
     for (const auto& output : config.outputs) {
@@ -450,6 +483,30 @@ BuiltMixerGraph build_mixer_graph(const MixerAssignments& assignments,
     built.graph = writer.take(feedback_approved);
     for (const auto& midi : assignments.midi_sources) {
         built.graph.midi_sources.push_back(ac::MidiSourceSpec{midi.id, midi.source});
+    }
+    // MIDI の経路は、ソースがグラフにあり（デバイスがつながっている、子機の MIDI
+    // を受け付けている）、 音源の VSTi
+    // が読み込み済みのときだけ張る。どちらかが欠けている間はイベントが届かないだけで、
+    // 揃ったときの組み立て直しでつながる（docs/adr/0056-instrument-and-midi-routing.md）。
+    for (const auto& route : config.midi_routes) {
+        const auto key = route.source_kind == cp::MidiSourceKind::kDevice
+                             ? device_midi_key(route.source_id)
+                             : strip_midi_key(route.source_id);
+        const auto source =
+            std::ranges::find(assignments.midi_sources, key, &MidiSourceAssignment::key);
+        const auto plugin = instrument_plugins.find(route.instrument);
+        if (source == assignments.midi_sources.end() || plugin == instrument_plugins.end()) {
+            continue;
+        }
+        // 検証済みの構成でも、同じキーを別の経路が指すことはない（同じソースと音源の組の重複は
+        // session が拒む）。万一重なれば audio-core が拒むので、重複は張らない。
+        const bool duplicate =
+            std::ranges::any_of(built.graph.midi_connections, [&](const ac::MidiConnection& c) {
+                return c.from == source->id && c.to == plugin->second;
+            });
+        if (!duplicate) {
+            built.graph.midi_connections.push_back(ac::MidiConnection{source->id, plugin->second});
+        }
     }
     add_returns(built.graph, master.input, returns);
     return built;

@@ -137,7 +137,7 @@ struct EnumNames<SendTap> {
 
 template <>
 struct EnumNames<RoutingIssue> {
-    static constexpr std::array<EnumName<RoutingIssue>, 12> kTable{{
+    static constexpr std::array<EnumName<RoutingIssue>, 13> kTable{{
         {RoutingIssue::kInvalidId, "INVALID_ID"},
         {RoutingIssue::kDuplicateId, "DUPLICATE_ID"},
         {RoutingIssue::kTooManyItems, "TOO_MANY_ITEMS"},
@@ -150,6 +150,15 @@ struct EnumNames<RoutingIssue> {
         {RoutingIssue::kUndelayedLoop, "UNDELAYED_LOOP"},
         {RoutingIssue::kUnknownPlugin, "UNKNOWN_PLUGIN"},
         {RoutingIssue::kUnsupportedPlugin, "UNSUPPORTED_PLUGIN"},
+        {RoutingIssue::kInvalidMidiRoute, "INVALID_MIDI_ROUTE"},
+    }};
+};
+
+template <>
+struct EnumNames<MidiSourceKind> {
+    static constexpr std::array<EnumName<MidiSourceKind>, 2> kTable{{
+        {MidiSourceKind::kDevice, "DEVICE"},
+        {MidiSourceKind::kStrip, "STRIP"},
     }};
 };
 

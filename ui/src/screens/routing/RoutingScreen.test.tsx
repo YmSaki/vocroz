@@ -46,6 +46,8 @@ function echoConfig(): RoutingConfig {
     ],
     input_delays: [],
     inserts: [],
+    instruments: [],
+    midi_routes: [],
   };
 }
 
@@ -109,6 +111,8 @@ describe("ステージングと適用", () => {
       delays: [],
       input_delays: [],
       inserts: [],
+      instruments: [],
+      midi_routes: [],
     });
     expect(screen.getByRole("status").textContent).toBe(
       "出力のチャンネルがメインの出力かほかの出力と重なっています（IEM）",
@@ -275,5 +279,14 @@ describe("プラグインのスキャン", () => {
 
 /** ループのない構成（挿入の試験の土台）。 */
 function echoConfigWithoutLoop(): RoutingConfig {
-  return { buses: [], outputs: [], sends: [], delays: [], input_delays: [], inserts: [] };
+  return {
+    buses: [],
+    outputs: [],
+    sends: [],
+    delays: [],
+    input_delays: [],
+    inserts: [],
+    instruments: [],
+    midi_routes: [],
+  };
 }

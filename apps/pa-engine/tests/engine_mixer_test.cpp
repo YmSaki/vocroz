@@ -6,12 +6,15 @@
 #include "engine_mixer.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "vocroz/audio_core/midi_input_queue.h"
 #include "vocroz/audio_core/mixer.h"
 
 #include "engine_constants.h"
@@ -20,6 +23,7 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_midi_source.h"
 #include "fakes/fake_plugin_processor.h"
+#include "mixer_graph_builder.h"
 
 namespace vocroz::engine {
 namespace {
@@ -58,6 +62,57 @@ public:
 private:
     float value_;
 };
+
+// 押されている鍵盤があるあいだだけ一定の値を出す、音声入力のない VSTi の代わり。Note On で鳴り、
+// Note Off（ベロシティ 0 の Note On を含む）と All Notes Off で止まる。
+class NoteSynth final : public ac::PluginProcessor {
+public:
+    [[nodiscard]] ac::PluginBusLayout layout() const noexcept override {
+        return ac::PluginBusLayout{0, 2};
+    }
+    [[nodiscard]] std::size_t latency_samples() const noexcept override {
+        return 0;
+    }
+    [[nodiscard]] ac::PluginProcessStatus process(const ac::PluginProcessContext& context) noexcept
+        VOCROZ_NONBLOCKING override {
+        for (const ac::MidiEvent& event : context.midi) {
+            apply(event);
+        }
+        const bool sounding = std::ranges::any_of(held_, [](bool held) { return held; });
+        for (std::size_t ch = 0; ch < 2; ++ch) {
+            std::fill_n(context.channels[ch], context.frames, sounding ? kInput : 0.0F);
+        }
+        return ac::PluginProcessStatus::kOk;
+    }
+
+private:
+    static constexpr std::uint8_t kNoteOn = 0x90;
+    static constexpr std::uint8_t kNoteOff = 0x80;
+    static constexpr std::uint8_t kControlChange = 0xB0;
+    static constexpr std::uint8_t kAllNotesOff = 123;
+
+    void apply(const ac::MidiEvent& event) noexcept {
+        const auto status = static_cast<std::uint8_t>(event.data[0] & 0xF0U);
+        const auto key = static_cast<std::uint8_t>(event.data[1] & 0x7FU);
+        if (status == kNoteOn) {
+            held_[key] = event.data[2] != 0;
+        } else if (status == kNoteOff) {
+            held_[key] = false;
+        } else if (status == kControlChange && event.data[1] == kAllNotesOff) {
+            held_.fill(false);
+        }
+    }
+
+    std::array<bool, 128> held_{};
+};
+
+// Note On（ノート 60、ベロシティ 100）。
+ac::TimestampedMidiMessage note_on_message() {
+    ac::TimestampedMidiMessage message;
+    message.data = {0x90, 60, 100};
+    message.size = 3;
+    return message;
+}
 
 // 実際に音を保持する遅延（0.5 秒）のプラグインを挿す。ミュートの後もプラグインの中に音が残る。
 session::InsertedPlugin delaying_insert(const std::string& id) {
@@ -612,6 +667,117 @@ TEST_F(EngineMixerTest, PreFaderSendFromABusSurvivesAddingLoadingAndRemovingAnIn
     config.inserts.clear();
     ASSERT_TRUE(engine_.apply_routing(config, false, {}));
     EXPECT_NEAR(render_last_left(), kInput, 1e-5F);
+}
+
+// MIDI キーボード kb → 音源 inst-1（VSTi）→ Master。音源の段とストリップのない Master の
+// ミュートを解き、VSTi が鳴らした音だけを聞く（docs/adr/0056-instrument-and-midi-routing.md）。
+class EngineMixerInstrumentTest : public EngineMixerTest {
+protected:
+    EngineMixerInstrumentTest() : keyboard_(std::make_shared<ac::MidiInputQueue>()) {}
+
+    static cp::RoutingConfig keyboard_to_instrument() {
+        cp::RoutingConfig config;
+        config.instruments.push_back(cp::RoutingInstrument{"inst-1", "Piano", "synth", "master"});
+        config.midi_routes.push_back(
+            cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "kb", "inst-1"});
+        return config;
+    }
+
+    std::vector<session::InsertedPlugin> synth() const {
+        return {session::InsertedPlugin{"inst-1", synth_, std::make_shared<ac::PluginFault>()}};
+    }
+
+    void play_with(const cp::RoutingConfig& config) {
+        ASSERT_TRUE(engine_.attach_midi_source(device_midi_key("kb"), keyboard_));
+        ASSERT_TRUE(engine_.apply_routing(config, false, synth()));
+        engine_.set_master_muted(false);
+        engine_.set_route_muted("inst-1", false);
+    }
+
+    std::shared_ptr<NoteSynth> synth_ = std::make_shared<NoteSynth>();
+    std::shared_ptr<ac::MidiInputQueue> keyboard_;
+};
+
+TEST_F(EngineMixerInstrumentTest, MidiFromTheKeyboardPlaysTheInstrumentIntoTheMaster) {
+    play_with(keyboard_to_instrument());
+    EXPECT_EQ(render_last_left(), 0.0F);
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    EXPECT_NEAR(render_last_left(), kInput, 1e-5F);
+    auto note_off = note_on_message();
+    note_off.data = {0x80, 60, 0};
+    ASSERT_TRUE(keyboard_->push(note_off));
+    EXPECT_EQ(render_last_left(), 0.0F);
+}
+
+TEST_F(EngineMixerInstrumentTest, InstrumentStartsMutedAndFollowsItsFader) {
+    ASSERT_TRUE(engine_.attach_midi_source(device_midi_key("kb"), keyboard_));
+    ASSERT_TRUE(engine_.apply_routing(keyboard_to_instrument(), false, synth()));
+    engine_.set_master_muted(false);
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    // 音源の段は初期ミュート。
+    EXPECT_EQ(render_last_left(), 0.0F);
+    engine_.set_route_muted("inst-1", false);
+    EXPECT_NEAR(render_last_left(), kInput, 1e-5F);
+    engine_.set_route_gain("inst-1", -20.0);
+    EXPECT_NEAR(render_last_left(), kInput * 0.1F, 1e-5F);
+}
+
+TEST_F(EngineMixerInstrumentTest, RemovingTheMidiRouteSendsNoteOffToTheInstrument) {
+    play_with(keyboard_to_instrument());
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    ASSERT_NEAR(render_last_left(), kInput, 1e-5F);
+    auto without_route = keyboard_to_instrument();
+    without_route.midi_routes.clear();
+    ASSERT_TRUE(engine_.apply_routing(without_route, false, synth()));
+    // 経路を外した後の最初のブロックで、発音中のノートに Note Off が届く。
+    EXPECT_EQ(render_last_left(), 0.0F);
+    // 外した経路の MIDI はもう届かない。
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    EXPECT_EQ(render_last_left(), 0.0F);
+}
+
+TEST_F(EngineMixerInstrumentTest, PanicStopsTheHeldNotes) {
+    play_with(keyboard_to_instrument());
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    ASSERT_NEAR(render_last_left(), kInput, 1e-5F);
+    keyboard_->request_panic();
+    EXPECT_EQ(render_last_left(), 0.0F);
+    // Panic の後に弾けば、また鳴る。
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    EXPECT_NEAR(render_last_left(), kInput, 1e-5F);
+}
+
+TEST_F(EngineMixerInstrumentTest, UnpluggedKeyboardStopsTheHeldNotes) {
+    play_with(keyboard_to_instrument());
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    ASSERT_NEAR(render_last_left(), kInput, 1e-5F);
+    // 抜去: DeviceMidiInputs がキューに Panic を求め、DeviceMidiRelay がグラフから外す。
+    keyboard_->request_panic();
+    engine_.detach_midi_source(device_midi_key("kb"));
+    EXPECT_EQ(render_last_left(), 0.0F);
+}
+
+TEST_F(EngineMixerInstrumentTest, InstrumentFeedsABusWhenTargeted) {
+    auto config = keyboard_to_instrument();
+    config.buses.push_back(cp::RoutingBus{"bus-1", "A"});
+    config.sends.push_back(cp::RoutingSend{"send-1", "bus-1", "master", cp::SendTap::kPostFader});
+    config.instruments[0].target = "bus-1";
+    play_with(config);
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    // バスとバスから Master へのセンドがミュートのあいだは聞こえない。
+    EXPECT_EQ(render_last_left(), 0.0F);
+    engine_.set_route_muted("bus-1", false);
+    engine_.set_route_muted("send-1", false);
+    EXPECT_NEAR(render_last_left(), kInput, 1e-5F);
+}
+
+TEST_F(EngineMixerInstrumentTest, InstrumentWithoutLoadedPluginIsSilent) {
+    ASSERT_TRUE(engine_.attach_midi_source(device_midi_key("kb"), keyboard_));
+    ASSERT_TRUE(engine_.apply_routing(keyboard_to_instrument(), false, {}));
+    engine_.set_master_muted(false);
+    engine_.set_route_muted("inst-1", false);
+    ASSERT_TRUE(keyboard_->push(note_on_message()));
+    EXPECT_EQ(render_last_left(), 0.0F);
 }
 
 }  // namespace

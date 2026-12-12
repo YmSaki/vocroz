@@ -5,6 +5,7 @@
 #include "routing_book.h"
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -20,13 +21,13 @@ namespace {
 namespace cp = control_protocol;
 using cp::ErrorCode;
 
-/// 構成のバスとセンドのレベルを、バス、センドの順に並べて作る。
+/// 構成のバス、音源、センドのレベルを、この順に並べて作る。
 /// 前の構成にあった entity_id
 /// のレベルは引き継ぎ、本番中にフェーダーやミュートが戻らないようにする。
 std::vector<cp::RouteLevel> levels_for(const cp::RoutingConfig& config,
                                        const std::vector<cp::RouteLevel>& previous) {
     std::vector<cp::RouteLevel> levels;
-    levels.reserve(config.buses.size() + config.sends.size());
+    levels.reserve(config.buses.size() + config.instruments.size() + config.sends.size());
     const auto carry = [&](const std::string& entity_id) {
         const auto it = std::find_if(previous.begin(), previous.end(), [&](const auto& level) {
             return level.entity_id == entity_id;
@@ -34,13 +35,17 @@ std::vector<cp::RouteLevel> levels_for(const cp::RoutingConfig& config,
         if (it != previous.end()) {
             levels.push_back(*it);
         } else {
-            // 初期ミュート: 新しいバスとセンドはミュートで作る。プリフェーダーのセンドも
-            // 送り元のフェーダーに関わらず無音で始まる。
+            // 初期ミュート: 新しいバス、音源、センドはミュートで作る。プリフェーダーのセンドも
+            // 送り元のフェーダーに関わらず無音で始まり、読み込んだ VSTi が既定の状態で音を
+            // 出しても後段へ流さない。
             levels.push_back(cp::RouteLevel{entity_id, 1, 0.0, true});
         }
     };
     for (const auto& bus : config.buses) {
         carry(bus.entity_id);
+    }
+    for (const auto& instrument : config.instruments) {
+        carry(instrument.entity_id);
     }
     for (const auto& send : config.sends) {
         carry(send.entity_id);
@@ -114,14 +119,18 @@ bool RoutingBook::forget_strip(const std::string& strip_id,
     const auto sends_before = applied.sends.size();
     const auto delays_before = applied.input_delays.size();
     const auto inserts_before = applied.inserts.size();
+    const auto midi_before = applied.midi_routes.size();
     std::erase_if(applied.sends,
                   [&](const auto& send) { return send.from == strip_id || send.to == strip_id; });
     std::erase_if(applied.input_delays,
                   [&](const auto& delay) { return delay.strip_id == strip_id; });
     std::erase_if(applied.inserts, [&](const auto& insert) { return insert.target == strip_id; });
-    const bool changed = applied.sends.size() != sends_before ||
-                         applied.input_delays.size() != delays_before ||
-                         applied.inserts.size() != inserts_before;
+    std::erase_if(applied.midi_routes, [&](const cp::RoutingMidiRoute& route) {
+        return route.source_kind == cp::MidiSourceKind::kStrip && route.source_id == strip_id;
+    });
+    const bool changed =
+        applied.sends.size() != sends_before || applied.input_delays.size() != delays_before ||
+        applied.inserts.size() != inserts_before || applied.midi_routes.size() != midi_before;
     if (changed) {
         info_.levels = levels_for(applied, info_.levels);
         detail::bump_revision(info_.revision);
@@ -142,13 +151,55 @@ cp::RoutingConfig without_strip_references(cp::RoutingConfig config) {
                                [&](const auto& item) { return item.entity_id == id; });
         };
         return id == kMasterEntityId || has(config.buses) || has(config.outputs) ||
-               has(config.delays);
+               has(config.delays) || has(config.instruments);
     };
     std::erase_if(config.sends,
                   [&](const auto& send) { return !defined(send.from) || !defined(send.to); });
     std::erase_if(config.inserts, [&](const auto& insert) { return !defined(insert.target); });
+    // 子機の MIDI の経路はストリップを指すので保存しない。デバイスの経路はポートの永続 ID で
+    // 指すので、次の起動でも同じポートを指す（docs/adr/0056-instrument-and-midi-routing.md）。
+    std::erase_if(config.midi_routes, [](const cp::RoutingMidiRoute& route) {
+        return route.source_kind == cp::MidiSourceKind::kStrip;
+    });
     config.input_delays.clear();
     return config;
+}
+
+cp::RoutingConfig without_instruments(cp::RoutingConfig config,
+                                      const std::function<bool(const std::string&)>& removed) {
+    std::erase_if(config.instruments, [&](const cp::RoutingInstrument& instrument) {
+        return removed(instrument.entity_id);
+    });
+    const auto gone = [&](const std::string& id) {
+        return id.starts_with(kInstrumentIdPrefix) &&
+               std::none_of(config.instruments.begin(), config.instruments.end(),
+                            [&](const cp::RoutingInstrument& i) { return i.entity_id == id; });
+    };
+    std::erase_if(config.sends, [&](const cp::RoutingSend& send) { return gone(send.from); });
+    std::erase_if(config.midi_routes,
+                  [&](const cp::RoutingMidiRoute& route) { return gone(route.instrument); });
+    return config;
+}
+
+std::vector<cp::RoutingInsert> plugin_slots(const cp::RoutingConfig& config) {
+    std::vector<cp::RoutingInsert> slots = config.inserts;
+    slots.reserve(config.inserts.size() + config.instruments.size());
+    for (const auto& instrument : config.instruments) {
+        slots.push_back(
+            cp::RoutingInsert{instrument.entity_id, instrument.entity_id, instrument.plugin_id});
+    }
+    return slots;
+}
+
+std::vector<std::string> midi_device_ids(const cp::RoutingConfig& config) {
+    std::vector<std::string> ids;
+    for (const auto& route : config.midi_routes) {
+        if (route.source_kind == cp::MidiSourceKind::kDevice &&
+            std::find(ids.begin(), ids.end(), route.source_id) == ids.end()) {
+            ids.push_back(route.source_id);
+        }
+    }
+    return ids;
 }
 
 }  // namespace vocroz::session

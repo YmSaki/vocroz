@@ -31,6 +31,7 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_media_library.h"
 #include "fakes/fake_media_player_control.h"
+#include "fakes/fake_midi_input_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_playout_control.h"
 #include "fakes/fake_plugin_rack.h"
@@ -168,6 +169,7 @@ private:
     session::FakeMediaPlayerControl media_player_;
     session::FakeMediaLibrary media_library_;
     session::FakeVideoProcessControl video_process_;
+    session::FakeMidiInputControl midi_inputs_;
     session::FakeSecureRandom random_;
     common::FakeLogger logger_;
     std::unique_ptr<session::HostSession> session_;

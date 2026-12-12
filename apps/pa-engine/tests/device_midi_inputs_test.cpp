@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // DeviceMidiInputs の単体テスト。フェイクの一覧とポートで、開き方、届いたメッセージの積み方、
-// 抜去と一覧から消えたときの Panic と通知、開けなかったポートの扱いを確かめる。
+// 抜去と一覧から消えたときの Panic と通知、開けなかったポートの扱い、選んだポートだけを開くこと、
+// 一覧の変化の通知を確かめる。
 
 #include "device_midi_inputs.h"
 
@@ -48,8 +49,12 @@ public:
     void on_midi_device_closed(const std::string& device_id) override {
         log.push_back("closed:" + device_id);
     }
+    void on_midi_devices_listed(std::vector<ac::MidiDeviceInfo> devices) override {
+        lists.push_back(std::move(devices));
+    }
 
     std::vector<std::string> log;
+    std::vector<std::vector<ac::MidiDeviceInfo>> lists;
     std::map<std::string, std::shared_ptr<ac::MidiInputQueue>> queues;
 };
 
@@ -68,7 +73,10 @@ protected:
                   ++opened;
                   return input;
               },
-              listener_, logger_}) {}
+              listener_, logger_}) {
+        // 既定では、テストで使うポートをすべて選んでおく。
+        inputs_.set_wanted({"a", "b"});
+    }
 
     static ac::MidiPullResult pull(ac::MidiInputQueue& queue, std::vector<ac::MidiEvent>& events) {
         events.assign(16, ac::MidiEvent{});
@@ -86,7 +94,7 @@ protected:
     DeviceMidiInputs inputs_;
 };
 
-TEST_F(DeviceMidiInputsTest, OpensEveryListedPortAndQueuesItsMessages) {
+TEST_F(DeviceMidiInputsTest, OpensEveryWantedPortAndQueuesItsMessages) {
     catalog_.set_devices({{"a", "Keyboard"}, {"b", "Pads"}});
     inputs_.refresh();
     EXPECT_EQ(inputs_.open_count(), 2U);
@@ -176,6 +184,64 @@ TEST_F(DeviceMidiInputsTest, CloseAllStopsEveryPortWithPanic) {
     EXPECT_EQ(inputs_.open_count(), 0U);
     std::vector<ac::MidiEvent> events;
     EXPECT_TRUE(pull(*queue, events).panic);
+}
+
+TEST_F(DeviceMidiInputsTest, OpensOnlyTheWantedPorts) {
+    inputs_.set_wanted({"b", "missing"});
+    catalog_.set_devices({{"a", "Keyboard"}, {"b", "Pads"}});
+    inputs_.refresh();
+    EXPECT_EQ(listener_.log, (std::vector<std::string>{"opened:b"}));
+    EXPECT_EQ(inputs.count("a"), 0U);
+}
+
+TEST_F(DeviceMidiInputsTest, PortThatIsNoLongerWantedIsClosedWithPanic) {
+    catalog_.set_devices({{"a", "Keyboard"}});
+    inputs_.refresh();
+    auto queue = listener_.queues["a"];
+    inputs_.set_wanted({});
+    inputs_.refresh();
+    EXPECT_EQ(listener_.log, (std::vector<std::string>{"opened:a", "closed:a"}));
+    EXPECT_EQ(inputs_.open_count(), 0U);
+    std::vector<ac::MidiEvent> events;
+    EXPECT_TRUE(pull(*queue, events).panic);
+
+    // 選び直せば、同じポートを新しいキューで開き直す。
+    inputs_.set_wanted({"a"});
+    inputs_.refresh();
+    EXPECT_EQ(listener_.log.back(), "opened:a");
+    EXPECT_NE(listener_.queues["a"], queue);
+}
+
+TEST_F(DeviceMidiInputsTest, PortThatCouldNotBeOpenedIsRetriedWhenSelectedAgain) {
+    busy_ = "a";
+    catalog_.set_devices({{"a", "Keyboard"}});
+    inputs_.refresh();
+    EXPECT_EQ(opened, 1);
+    busy_.clear();
+    inputs_.set_wanted({});
+    inputs_.set_wanted({"a"});
+    inputs_.refresh();
+    EXPECT_EQ(opened, 2);
+    EXPECT_EQ(inputs_.open_count(), 1U);
+}
+
+TEST_F(DeviceMidiInputsTest, ReportsTheListOnlyWhenItChanges) {
+    inputs_.set_wanted({});
+    catalog_.set_devices({});
+    inputs_.refresh();
+    ASSERT_EQ(listener_.lists.size(), 1U);  // 空でも最初の一覧は知らせる
+    EXPECT_TRUE(listener_.lists[0].empty());
+    catalog_.set_devices({{"a", "Keyboard"}});
+    inputs_.refresh();
+    inputs_.refresh();
+    ASSERT_EQ(listener_.lists.size(), 2U);
+    ASSERT_EQ(listener_.lists[1].size(), 1U);
+    EXPECT_EQ(listener_.lists[1][0].id, "a");
+    // 選んでいないポートも、選べるように一覧には出す。
+    EXPECT_EQ(inputs_.open_count(), 0U);
+    catalog_.set_devices({{"a", "Keyboard 2"}});
+    inputs_.refresh();
+    EXPECT_EQ(listener_.lists.size(), 3U);
 }
 
 }  // namespace

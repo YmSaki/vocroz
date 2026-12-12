@@ -21,6 +21,7 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_media_library.h"
 #include "fakes/fake_media_player_control.h"
+#include "fakes/fake_midi_input_control.h"
 #include "fakes/fake_mixer_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_peer_link.h"
@@ -57,10 +58,11 @@ protected:
     HostSession& session() {
         if (!session_) {
             session_.emplace(
-                config_, HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_,
-                                            random_, clock_, logger_, playout_, external_output_,
-                                            secrets_, plugins_, plugin_scan_, recorder_,
-                                            media_player_, media_library_, video_process_});
+                config_,
+                HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
+                                   clock_, logger_, playout_, external_output_, secrets_, plugins_,
+                                   plugin_scan_, recorder_, media_player_, media_library_,
+                                   video_process_, midi_inputs_});
             session_->start();
         }
         return *session_;
@@ -223,6 +225,7 @@ protected:
     FakeMediaPlayerControl media_player_;
     FakeMediaLibrary media_library_;
     FakeVideoProcessControl video_process_;
+    FakeMidiInputControl midi_inputs_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
     std::optional<HostSession> session_;
@@ -1462,7 +1465,7 @@ TEST_F(HostSessionTest, RestoresSavedInsertsAndDropsThoseOfMissingPlugins) {
         config_,
         HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
                            logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
-                           recorder_, media_player_, media_library_, video_process_});
+                           recorder_, media_player_, media_library_, video_process_, midi_inputs_});
     session_->set_available_plugins(insert_plugins());
     session_->start();
 
@@ -1554,7 +1557,7 @@ TEST_F(HostSessionTest, RestoresSavedPluginStatesWhenLoadingSavedInserts) {
         config_,
         HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
                            logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
-                           recorder_, media_player_, media_library_, video_process_});
+                           recorder_, media_player_, media_library_, video_process_, midi_inputs_});
     session_->set_available_plugins(insert_plugins());
     session_->start();
 
@@ -1972,6 +1975,174 @@ TEST_F(HostSessionTest, OpensTheEditorOnlyForALoadedInsert) {
     ASSERT_TRUE(notice);
     EXPECT_EQ(notice->code, "plugin_editor_failed");
     EXPECT_EQ(notice->params.at("name"), "EQ");
+}
+
+// --- 音源と MIDI の経路（docs/adr/0056-instrument-and-midi-routing.md） ---
+
+std::vector<PluginDescription> instrument_plugins() {
+    auto plugins = insert_plugins();
+    PluginDescription synth;
+    synth.name = "Synth";
+    synth.identifier = "VST3-Synth-9";
+    synth.is_instrument = true;
+    synth.output_channels = 2;
+    plugins.push_back(synth);
+    return plugins;
+}
+
+/// MIDI デバイスと子機の MIDI で鳴らす音源を Master へ流す構成。
+cp::RoutingConfig instrument_routing(const std::string& strip_id) {
+    cp::RoutingConfig config;
+    config.instruments.push_back(cp::RoutingInstrument{"inst-1", "Keys", "VST3-Synth-9", "master"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "port-a", "inst-1"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-2", cp::MidiSourceKind::kStrip, strip_id, "inst-1"});
+    return config;
+}
+
+TEST_F(HostSessionTest, InstrumentsLoadLikeInsertsAndJoinTheGraphOnceLoaded) {
+    session().set_available_plugins(instrument_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{instrument_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+
+    // 読み込みの前は VSTi を渡さず、音源の段は無音のまま。
+    EXPECT_TRUE(mixer_.plugins().empty());
+    ASSERT_EQ(plugins_.loads().size(), 1U);
+    EXPECT_EQ(plugins_.loads()[0].insert_id, "inst-1");
+    EXPECT_EQ(plugins_.loads()[0].plugin_id, "VST3-Synth-9");
+    // 音源のフェーダーはミュートで始まる（初期ミュート）。
+    const auto levels = session().snapshot().routing.levels;
+    ASSERT_EQ(levels.size(), 1U);
+    EXPECT_EQ(levels[0].entity_id, "inst-1");
+    EXPECT_TRUE(levels[0].muted);
+
+    const auto synth = fake_processor();
+    session().on_plugin_loaded("inst-1", plugins_.loads()[0].ticket, synth);
+    ASSERT_EQ(mixer_.plugins().size(), 1U);
+    EXPECT_EQ(mixer_.plugins()[0].entity_id, "inst-1");
+    EXPECT_EQ(mixer_.plugins()[0].processor, synth);
+    const auto status = ui_.last<cp::PluginsUpdated>();
+    ASSERT_TRUE(status);
+    ASSERT_EQ(status->plugins.inserts.size(), 1U);
+    EXPECT_EQ(status->plugins.inserts[0].entity_id, "inst-1");
+    EXPECT_EQ(status->plugins.inserts[0].state, cp::PluginInsertState::kReady);
+
+    // 音源を外したら、インスタンスの破棄を依頼する（Note Off を送れなくても音は残らない）。
+    ASSERT_TRUE(command("routing", cp::StageRouting{cp::RoutingConfig{}}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    EXPECT_EQ(plugins_.releases(), std::vector<std::string>{"inst-1"});
+}
+
+TEST_F(HostSessionTest, OpensOnlyTheMidiDevicesOfTheAppliedRoutes) {
+    session().set_available_plugins(instrument_plugins());
+    // 起動時は経路がないので、どのデバイスも開かない。
+    EXPECT_GE(midi_inputs_.selections(), 1);
+    EXPECT_TRUE(midi_inputs_.devices().empty());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{instrument_routing(a)}));
+    // ステージングだけではデバイスを開かない。
+    EXPECT_TRUE(midi_inputs_.devices().empty());
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    EXPECT_EQ(midi_inputs_.devices(), std::vector<std::string>{"port-a"});
+
+    ASSERT_TRUE(command("routing", cp::StageRouting{cp::RoutingConfig{}}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    EXPECT_TRUE(midi_inputs_.devices().empty());
+}
+
+TEST_F(HostSessionTest, MidiPanicReachesEveryInputEvenWithAStaleRevision) {
+    session().set_available_plugins(instrument_plugins());
+    ASSERT_TRUE(command("plugins", cp::MidiPanic{}));
+    EXPECT_EQ(midi_inputs_.panics(), 1);
+    // "plugins" の revision は固定なので、競合で弾かれない。
+    ASSERT_TRUE(command("plugins", cp::MidiPanic{}, 1));
+    EXPECT_EQ(midi_inputs_.panics(), 2);
+    // ほかの entity には送れない。
+    EXPECT_FALSE(command("routing", cp::MidiPanic{}));
+    EXPECT_EQ(midi_inputs_.panics(), 2);
+}
+
+TEST_F(HostSessionTest, PublishesTheMidiDeviceListOnlyWhenItChanges) {
+    session();
+    ui_.clear();
+    const auto revision = session().snapshot().session.revision;
+    const std::vector<cp::MidiDevice> devices{{"port-a", "Keyboard"}, {"", "No id"}};
+    session().on_midi_devices_listed(devices);
+    const auto updated = ui_.last<cp::SessionUpdated>();
+    ASSERT_TRUE(updated);
+    // ID のないデバイスは載せない。観測値なので revision は進めない。
+    EXPECT_EQ(updated->session.midi_devices, (std::vector<cp::MidiDevice>{{"port-a", "Keyboard"}}));
+    EXPECT_EQ(updated->session.revision, revision);
+
+    ui_.clear();
+    session().on_midi_devices_listed(devices);
+    EXPECT_FALSE(ui_.last<cp::SessionUpdated>());
+}
+
+TEST_F(HostSessionTest, SavesInstrumentsAndDeviceRoutesAndRestoresThemMuted) {
+    session().set_available_plugins(instrument_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{instrument_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    ASSERT_TRUE(command("inst-1", cp::SetRouteMute{false}));
+    ASSERT_TRUE(command("session", cp::EndSession{}));
+    const auto saved = *settings_.host();
+    ASSERT_EQ(saved.routing.instruments.size(), 1U);
+    // 子機の MIDI の経路はストリップを指すので保存しない。
+    ASSERT_EQ(saved.routing.midi_routes.size(), 1U);
+    EXPECT_EQ(saved.routing.midi_routes[0].entity_id, "midi-1");
+
+    session_.emplace(
+        config_,
+        HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
+                           logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
+                           recorder_, media_player_, media_library_, video_process_, midi_inputs_});
+    session_->set_available_plugins(instrument_plugins());
+    session_->start();
+    const auto routing = session().snapshot().routing;
+    EXPECT_EQ(routing.applied, saved.routing);
+    ASSERT_EQ(routing.levels.size(), 1U);
+    EXPECT_TRUE(routing.levels[0].muted);
+    EXPECT_EQ(midi_inputs_.devices(), std::vector<std::string>{"port-a"});
+}
+
+TEST_F(HostSessionTest, RestoreDropsInstrumentsWhoseVstiIsMissingWithTheirRoutes) {
+    cp::RoutingConfig config;
+    config.instruments.push_back(cp::RoutingInstrument{"inst-1", "", "VST3-Gone-3", "master"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "port-a", "inst-1"});
+    config.buses.push_back(cp::RoutingBus{"bus-fx", "FX", cp::BusKind::kUser});
+    HostSettings saved;
+    saved.routing = config;
+    settings_.host() = saved;
+    session_.emplace(
+        config_,
+        HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
+                           logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
+                           recorder_, media_player_, media_library_, video_process_, midi_inputs_});
+    session_->set_available_plugins(instrument_plugins());
+    session_->start();
+    const auto& applied = session().snapshot().routing.applied;
+    EXPECT_TRUE(applied.instruments.empty());
+    EXPECT_TRUE(applied.midi_routes.empty());
+    EXPECT_EQ(applied.buses.size(), 1U);
+    EXPECT_TRUE(midi_inputs_.devices().empty());
+}
+
+TEST_F(HostSessionTest, OpensTheEditorOfALoadedInstrument) {
+    session().set_available_plugins(instrument_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{instrument_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    EXPECT_FALSE(command("plugins", cp::OpenPluginEditor{"inst-1"}));
+    session().on_plugin_loaded("inst-1", plugins_.loads()[0].ticket, fake_processor());
+    EXPECT_TRUE(command("plugins", cp::OpenPluginEditor{"inst-1"}));
 }
 
 }  // namespace

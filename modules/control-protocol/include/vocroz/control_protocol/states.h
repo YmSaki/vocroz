@@ -125,8 +125,19 @@ enum class RoutingIssue {
     kOverlappingOutputs,  ///< OVERLAPPING_OUTPUTS: 複数の出力が同じデバイスのチャンネルに書く
     kUndelayedLoop,  ///< UNDELAYED_LOOP: 遅延ノードを通らないループがある。承認しても適用できない
     kUnknownPlugin,  ///< UNKNOWN_PLUGIN: 挿入のプラグインがプラグインの一覧にない
-    /// UNSUPPORTED_PLUGIN: 挿入にできないプラグイン（音声入力を持たない VSTi）
+    /// UNSUPPORTED_PLUGIN: 挿入にできないプラグイン（音声入力を持たない VSTi）か、
+    /// 音源にできないプラグイン（音声入力を持つエフェクト）
     kUnsupportedPlugin,
+    /// INVALID_MIDI_ROUTE: MIDI の経路の送り先が音源でない、ソースのストリップがない、
+    /// ソースのデバイスの ID が空、同じソースと音源の組が重複する、のいずれか
+    /// （docs/adr/0056-instrument-and-midi-routing.md）
+    kInvalidMidiRoute,
+};
+
+/// MIDI の経路のソースの種類（docs/adr/0056-instrument-and-midi-routing.md）。
+enum class MidiSourceKind {
+    kDevice,  ///< DEVICE: 親機につないだ MIDI デバイス（ポートの永続 ID で指す）
+    kStrip,  ///< STRIP: 子機の MIDI（その子機のストリップの entity_id で指す）
 };
 
 /// 子機の入力の種類。ストリップの表示（マイク、アプリ音声）に使う。

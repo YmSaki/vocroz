@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 
 #include "vocroz/audio_core/mixer.h"
 #include "vocroz/audio_core/ports/audio_device_catalog.h"
@@ -61,6 +62,7 @@
 #include "disk_io_worker.h"
 #include "engine_activity.h"
 #include "engine_media_player.h"
+#include "engine_midi_inputs.h"
 #include "engine_mixer.h"
 #include "engine_output_devices.h"
 #include "engine_plugin_rack.h"
@@ -135,6 +137,13 @@ private:
     // MIDI デバイスの一覧を読み直すよう、メッセージスレッドへ頼む。
     // JUCE を使わないビルドでは何もしない。
     void request_midi_refresh();
+    // 開く MIDI デバイスを置き換え、すぐに一覧を読み直すよう、メッセージスレッドへ頼む。
+    // JUCE を使わないビルドでは何もしない。
+    void request_midi_selection(std::set<std::string, std::less<>> device_ids);
+#if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
+    // MIDI デバイスの入力をまだ作っていなければ作る。メッセージスレッドから呼ぶ。
+    DeviceMidiInputs& device_midi();
+#endif
     // JUCE のメッセージスレッドを動かし、挿入のプラグインの読み込み（メッセージスレッド）と
     // スキャン（専用のスレッド）を用意する。JUCE を使わないビルドでは何もせず、挿入は
     // 読み込まない（NoPluginRack）。
@@ -215,8 +224,11 @@ private:
     // 子機の MIDI
     // の受け口。ストリップのキューはグラフも参照する（docs/adr/0029-midi-and-vsti.md）。
     session::PeerMidiInbox midi_inbox_;
-    // MIDI デバイスの開閉を、ループでグラフに反映する。
+    // MIDI デバイスの開閉を、ループでグラフに反映する。一覧の変化は session に知らせる。
     DeviceMidiRelay device_midi_relay_;
+    // session が使う MIDI の入力の操作（開くデバイスの選択と Panic。
+    // docs/adr/0056-instrument-and-midi-routing.md）。
+    EngineMidiInputs engine_midi_inputs_;
     // 抜去の後始末は session に任せる（session が出力を閉じ、Master を SAFETY でミュートする）。
     DeviceLossRelay device_loss_relay_;
     // 開いている出力はミキサーと device_loss_relay_ を呼ぶので、それらより後に宣言する。

@@ -85,7 +85,11 @@ export type RoutingIssue =
   | "OVERLAPPING_OUTPUTS"
   | "UNDELAYED_LOOP"
   | "UNKNOWN_PLUGIN"
-  | "UNSUPPORTED_PLUGIN";
+  | "UNSUPPORTED_PLUGIN"
+  | "INVALID_MIDI_ROUTE";
+
+/** MIDI の経路の送り元の種類。DEVICE は親機につないだ MIDI デバイス、STRIP は子機の MIDI。 */
+export type MidiSourceKind = "DEVICE" | "STRIP";
 
 /** SRTP 外部出力の状態。起動時は STOPPED（docs/adr/0040-srtp-external-output.md）。 */
 export type ExternalOutputState = "STOPPED" | "RUNNING" | "TESTING";
@@ -176,6 +180,13 @@ export interface OutputDevice {
   name: string;
 }
 
+/** 親機で選べる MIDI 入力ポート。 */
+export interface MidiDevice {
+  /** ポートの永続 ID。抜き差しや再起動をまたいで同じポートを指す。 */
+  id: string;
+  name: string;
+}
+
 /** 親機のセッション全体の状態。ステータス帯に表示する。 */
 export interface SessionInfo {
   entity_id: string;
@@ -195,6 +206,8 @@ export interface SessionInfo {
   output_devices: OutputDevice[];
   /** 全チャンネル共通の目標レイテンシー（ジッターバッファの上限、ms）。 */
   latency_target_ms: number;
+  /** 親機につながっている MIDI 入力ポート。MIDI の経路の送り元として選ぶ。 */
+  midi_devices: MidiDevice[];
 }
 
 /** 入力チャンネルストリップ 1 本の状態。並び順はエンジンが決め、UI は並べ替えない。 */
@@ -290,6 +303,31 @@ export interface RoutingInsert {
   plugin_id: string;
 }
 
+/**
+ * 音源（VSTi）。entity_id は "inst-" で始める。VSTi の音を、フェーダーとミュートを持つ段を通して
+ * target（"master" かバスの entity_id）へ流す。新しい音源はミュートで作られる
+ * （docs/adr/0056-instrument-and-midi-routing.md）。
+ */
+export interface RoutingInstrument {
+  entity_id: string;
+  /** 表示名。空ならプラグインの名前で示す。 */
+  name: string;
+  /** VSTi の識別子（プラグインの一覧の plugin_id）。 */
+  plugin_id: string;
+  target: string;
+}
+
+/**
+ * MIDI の経路。entity_id は "midi-" で始める。source_id は DEVICE なら MIDI 入力ポートの永続 ID、
+ * STRIP ならストリップの entity_id。instrument は送り先の音源の entity_id。
+ */
+export interface RoutingMidiRoute {
+  entity_id: string;
+  source_kind: MidiSourceKind;
+  source_id: string;
+  instrument: string;
+}
+
 /** ルーティングの構成。UI がステージングし、エンジンが検証して適用する。 */
 export interface RoutingConfig {
   buses: RoutingBus[];
@@ -298,6 +336,8 @@ export interface RoutingConfig {
   delays: RoutingDelay[];
   input_delays: InputDelay[];
   inserts: RoutingInsert[];
+  instruments: RoutingInstrument[];
+  midi_routes: RoutingMidiRoute[];
 }
 
 /** ステージングした構成の検証の結果。 */
@@ -317,7 +357,7 @@ export interface StagedRouting {
   check: RoutingCheck;
 }
 
-/** バスかセンドのフェーダーとミュート。新しいバスとセンドはミュートで作られる。 */
+/** バス、音源、センドのフェーダーとミュート。新しいバス、音源、センドはミュートで作られる。 */
 export interface RouteLevel {
   entity_id: string;
   revision: number;
@@ -650,6 +690,8 @@ export type DiscreteCommandBody =
   | { type: "test_external_output" }
   | { type: "rescan_plugins" }
   | { type: "open_plugin_editor"; insert_id: string }
+  /** すべての MIDI の入力の発音中のノートを止める。entity_id は "plugins"。 */
+  | { type: "midi_panic" }
   | { type: "set_recorder_config"; config: RecorderConfig }
   | { type: "set_recording"; recording: boolean }
   | { type: "load_media"; path: string }

@@ -37,7 +37,7 @@ bool has_route_level(const cp::RoutingConfig& config, const std::string& entity_
         return std::any_of(items.begin(), items.end(),
                            [&](const auto& item) { return item.entity_id == entity_id; });
     };
-    return has(config.buses) || has(config.sends);
+    return has(config.buses) || has(config.sends) || has(config.instruments);
 }
 
 }  // namespace
@@ -97,13 +97,13 @@ void HostContext::reapply_routing(const char* context) {
     const auto& info = routing.info();
     // 構成は変わらないか、参照を取り除いただけなのでループは増えず、承認の状態はそのまま引き継げる。
     if (!ports.mixer.apply_routing(info.applied, info.feedback_approved,
-                                   inserts.ready_for(info.applied.inserts))) {
+                                   inserts.ready_for(plugin_slots(info.applied)))) {
         log(common::LogLevel::kWarning, context);
     }
 }
 
 void HostContext::reconcile_inserts() {
-    inserts.reconcile(routing.info().applied.inserts, routing.plugins(), plugin_states);
+    inserts.reconcile(plugin_slots(routing.info().applied), routing.plugins(), plugin_states);
     publish_plugins();
 }
 
@@ -111,6 +111,7 @@ void HostContext::forget_strip_in_routing(const std::string& strip_id) {
     if (routing.forget_strip(strip_id, strip_ids())) {
         reapply_routing("ストリップを削除したあとのルーティングをミキサーに適用できませんでした");
         reconcile_inserts();
+        sync_midi_devices();
     }
     publish_routing();
     // 片付けたストリップを録音の対象から外す（録音中のトラックは無音を録り続ける）。
@@ -125,7 +126,7 @@ common::Result<void, ErrorCode> HostContext::commit_staged_routing(bool approve_
     // 新しい挿入はまだ読み込んでいないので、その経路を切ったグラフで先に適用する。
     // 読み込みが済むたびに reapply_routing() でつなぐ（docs/adr/0042-plugin-insert.md）。
     if (!ports.mixer.apply_routing(staged.config, staged.check.needs_approval,
-                                   inserts.ready_for(staged.config.inserts))) {
+                                   inserts.ready_for(plugin_slots(staged.config)))) {
         // ミキサーが受け付けなければ今のグラフのまま音を出し続け、ステージングも残す。
         log(common::LogLevel::kWarning, "ルーティングをミキサーに適用できませんでした");
         return common::make_unexpected(ErrorCode::kEngineError);
@@ -133,6 +134,8 @@ common::Result<void, ErrorCode> HostContext::commit_staged_routing(bool approve_
     routing.commit();
     // 外した挿入の破棄は、グラフを差し替えてから依頼する。
     reconcile_inserts();
+    // 選ばなくなったデバイスは、グラフから経路を外してから閉じる（閉じるときに Panic を求める）。
+    sync_midi_devices();
     stop_external_output_without_source();
     sync_media_with_routing();
     return {};
@@ -225,6 +228,24 @@ void HostContext::restore_routing() {
     if (missing > 0) {
         log(common::LogLevel::kWarning,
             "保存した挿入のうち、見つからないプラグインのものを外して起動します");
+    }
+    // 音源も同じく、一覧にない VSTi のものだけを外す。その音源からのセンドと MIDI の経路も外す。
+    std::vector<std::string> missing_instruments;
+    for (const auto& instrument : restored.instruments) {
+        if (std::none_of(plugins.begin(), plugins.end(), [&](const PluginDescription& d) {
+                return d.identifier == instrument.plugin_id;
+            })) {
+            missing_instruments.push_back(instrument.entity_id);
+        }
+    }
+    const auto instruments_before = restored.instruments.size();
+    restored = without_instruments(std::move(restored), [&](const std::string& id) {
+        return std::find(missing_instruments.begin(), missing_instruments.end(), id) !=
+               missing_instruments.end();
+    });
+    if (restored.instruments.size() != instruments_before) {
+        log(common::LogLevel::kWarning,
+            "保存した音源のうち、見つからない VSTi のものを外して起動します");
     }
     if (restored == cp::RoutingConfig{}) {
         return;
@@ -359,6 +380,10 @@ bool HostContext::open_output(const std::string& device_id) {
         save_settings();
     }
     return true;
+}
+
+void HostContext::sync_midi_devices() {
+    ports.midi_inputs.use_devices(midi_device_ids(routing.info().applied));
 }
 
 void HostContext::refresh_output_devices() {
@@ -516,7 +541,8 @@ void HostContext::save_settings() {
 
 void HostContext::capture_plugin_states() {
     // ストリップへの挿入は保存しない。保存するルーティング（settings.routing）にはもう入っていない。
-    auto ready = inserts.ready_for(settings.routing.inserts);
+    // 音源の VSTi の状態（音色）も挿入と同じく保存する。
+    auto ready = inserts.ready_for(plugin_slots(settings.routing));
     if (ready.empty()) {
         store_plugin_states({});
         return;
@@ -530,7 +556,7 @@ void HostContext::capture_plugin_states() {
 }
 
 void HostContext::store_plugin_states(std::vector<SavedPluginState> captured) {
-    const auto& saved_inserts = settings.routing.inserts;
+    const auto saved_inserts = plugin_slots(settings.routing);
     const auto is_saved_insert = [&](const SavedPluginState& state) {
         return std::any_of(
             saved_inserts.begin(), saved_inserts.end(), [&](const cp::RoutingInsert& insert) {
@@ -601,7 +627,7 @@ void HostContext::publish_external_output() {
 
 void HostContext::publish_plugins() {
     ports.ui.publish(
-        cp::PluginsUpdated{plugin_status.info(routing.info().applied.inserts, inserts)});
+        cp::PluginsUpdated{plugin_status.info(plugin_slots(routing.info().applied), inserts)});
 }
 
 void HostContext::publish_plugin_catalog() {

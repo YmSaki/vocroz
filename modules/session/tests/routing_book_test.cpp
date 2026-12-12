@@ -194,5 +194,107 @@ TEST(RoutingBookTest, RemovingAStripDropsItsInsertsAndRevalidatesWithThePluginLi
     EXPECT_EQ(book.info().revision, revision);
 }
 
+// --- 音源と MIDI の経路（docs/adr/0056-instrument-and-midi-routing.md） ---
+
+/// Master へ流す音源に、MIDI デバイス 2 台と子機（ch1）の MIDI をつなぐ構成。
+cp::RoutingConfig synth_config() {
+    cp::RoutingConfig config;
+    config.instruments.push_back(cp::RoutingInstrument{"inst-1", "", "synth", "master"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "port-a", "inst-1"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-2", cp::MidiSourceKind::kStrip, "ch1", "inst-1"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-3", cp::MidiSourceKind::kDevice, "port-b", "inst-1"});
+    return config;
+}
+
+RoutingBook committed_synth_book() {
+    PluginDescription synth;
+    synth.identifier = "synth";
+    synth.is_instrument = true;
+    RoutingBook book;
+    book.set_plugins({synth}, kStrips);
+    book.stage(synth_config(), kStrips);
+    EXPECT_TRUE(book.prepare_commit(false, kStrips));
+    book.commit();
+    return book;
+}
+
+TEST(RoutingBookTest, NewInstrumentsStartMutedBetweenBusesAndSends) {
+    auto book = committed_synth_book();
+    auto config = synth_config();
+    config.buses.push_back(cp::RoutingBus{"bus-a", "A", cp::BusKind::kUser});
+    config.sends.push_back(cp::RoutingSend{"send-1", "inst-1", "bus-a", cp::SendTap::kPostFader});
+    book.stage(config, kStrips);
+    ASSERT_TRUE(book.prepare_commit(false, kStrips));
+    book.commit();
+    const auto& levels = book.info().levels;
+    ASSERT_EQ(levels.size(), 3U);
+    EXPECT_EQ(levels[0].entity_id, "bus-a");
+    EXPECT_EQ(levels[1].entity_id, "inst-1");
+    EXPECT_EQ(levels[2].entity_id, "send-1");
+    // 読み込んだ VSTi が既定の状態で音を出しても、ミュートを解くまで後段へ流さない。
+    EXPECT_TRUE(levels[1].muted);
+}
+
+TEST(RoutingBookTest, RemovingAStripDropsTheMidiRoutesFromItsClient) {
+    auto book = committed_synth_book();
+    EXPECT_TRUE(book.forget_strip("ch1", std::vector<std::string>{"ch2"}));
+    const auto& routes = book.info().applied.midi_routes;
+    ASSERT_EQ(routes.size(), 2U);
+    EXPECT_EQ(routes[0].entity_id, "midi-1");
+    EXPECT_EQ(routes[1].entity_id, "midi-3");
+    // 子機の MIDI の経路がないストリップの削除では、適用し直さない。
+    EXPECT_FALSE(book.forget_strip("ch2", std::vector<std::string>{}));
+}
+
+TEST(WithoutStripReferencesTest, KeepsInstrumentsAndDeviceMidiRoutesOnly) {
+    auto config = synth_config();
+    config.sends.push_back(cp::RoutingSend{"send-1", "inst-1", "master", cp::SendTap::kPreFader});
+    const auto kept = without_strip_references(config);
+    EXPECT_EQ(kept.instruments, config.instruments);
+    EXPECT_EQ(kept.sends, config.sends);
+    ASSERT_EQ(kept.midi_routes.size(), 2U);
+    EXPECT_EQ(kept.midi_routes[0].entity_id, "midi-1");
+    EXPECT_EQ(kept.midi_routes[1].entity_id, "midi-3");
+}
+
+TEST(WithoutInstrumentsTest, DropsTheInstrumentWithItsSendsAndMidiRoutes) {
+    auto config = synth_config();
+    config.instruments.push_back(cp::RoutingInstrument{"inst-2", "", "keys", "master"});
+    config.buses.push_back(cp::RoutingBus{"bus-a", "A", cp::BusKind::kUser});
+    config.sends.push_back(cp::RoutingSend{"send-1", "inst-1", "bus-a", cp::SendTap::kPostFader});
+    config.sends.push_back(cp::RoutingSend{"send-2", "inst-2", "bus-a", cp::SendTap::kPostFader});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-4", cp::MidiSourceKind::kDevice, "port-a", "inst-2"});
+
+    const auto kept =
+        without_instruments(config, [](const std::string& id) { return id == "inst-1"; });
+    ASSERT_EQ(kept.instruments.size(), 1U);
+    EXPECT_EQ(kept.instruments[0].entity_id, "inst-2");
+    ASSERT_EQ(kept.sends.size(), 1U);
+    EXPECT_EQ(kept.sends[0].entity_id, "send-2");
+    ASSERT_EQ(kept.midi_routes.size(), 1U);
+    EXPECT_EQ(kept.midi_routes[0].entity_id, "midi-4");
+}
+
+TEST(PluginSlotsTest, ListsInsertsThenInstrumentsAsSlotsNamedByTheInstrument) {
+    auto config = synth_config();
+    config.inserts.push_back(cp::RoutingInsert{"fx-1", "master", "eq"});
+    const auto slots = plugin_slots(config);
+    ASSERT_EQ(slots.size(), 2U);
+    EXPECT_EQ(slots[0], config.inserts[0]);
+    EXPECT_EQ(slots[1], (cp::RoutingInsert{"inst-1", "inst-1", "synth"}));
+}
+
+TEST(MidiDeviceIdsTest, ListsEachReferencedDeviceOnceInRouteOrder) {
+    auto config = synth_config();
+    config.instruments.push_back(cp::RoutingInstrument{"inst-2", "", "synth", "master"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-4", cp::MidiSourceKind::kDevice, "port-a", "inst-2"});
+    EXPECT_EQ(midi_device_ids(config), (std::vector<std::string>{"port-a", "port-b"}));
+}
+
 }  // namespace
 }  // namespace vocroz::session

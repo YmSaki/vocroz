@@ -19,6 +19,7 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_media_library.h"
 #include "fakes/fake_media_player_control.h"
+#include "fakes/fake_midi_input_control.h"
 #include "fakes/fake_mixer_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_peer_link.h"
@@ -71,7 +72,7 @@ protected:
                 HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
                                    clock_, logger_, playout_, external_output_, secrets_, plugins_,
                                    plugin_scan_, recorder_, media_player_, media_library_,
-                                   video_process_});
+                                   video_process_, midi_inputs_});
             session_->start();
             session_->handle_ui_message(cp::Hello{});
         }
@@ -178,6 +179,7 @@ protected:
     FakeMediaPlayerControl media_player_;
     FakeMediaLibrary media_library_;
     FakeVideoProcessControl video_process_;
+    FakeMidiInputControl midi_inputs_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
     std::optional<HostSession> session_;

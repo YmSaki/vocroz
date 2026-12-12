@@ -43,7 +43,9 @@ protected:
     DeviceMidiRelayTest()
         : mixer_(ac::MixerConfig{kMixerFaderCapacity, kMixerMeterCapacity}),
           engine_mixer_(mixer_, logger_),
-          relay_(loop_, engine_mixer_) {}
+          relay_(loop_, engine_mixer_, [this](std::vector<ac::MidiDeviceInfo> devices) {
+              listed_.push_back(std::move(devices));
+          }) {}
 
     // ループに積まれた処理を、このスレッドで実行し終える。
     void drain() {
@@ -73,6 +75,7 @@ protected:
     ac::Mixer mixer_;
     EngineMixer engine_mixer_;
     ControlLoop loop_;
+    std::vector<std::vector<ac::MidiDeviceInfo>> listed_;
     DeviceMidiRelay relay_;
 };
 
@@ -99,6 +102,31 @@ TEST_F(DeviceMidiRelayTest, ClosedDeviceLeavesTheGraph) {
     push_note(*queue);
     render();
     EXPECT_FALSE(drained(*queue));
+}
+
+TEST_F(DeviceMidiRelayTest, DeviceListReachesTheHandlerOnTheLoop) {
+    std::thread message_thread(
+        [&] { relay_.on_midi_devices_listed({ac::MidiDeviceInfo{"a", "Keyboard"}}); });
+    message_thread.join();
+    EXPECT_TRUE(listed_.empty());
+    drain();
+    ASSERT_EQ(listed_.size(), 1U);
+    ASSERT_EQ(listed_[0].size(), 1U);
+    EXPECT_EQ(listed_[0][0].id, "a");
+    EXPECT_EQ(listed_[0][0].name, "Keyboard");
+}
+
+TEST_F(DeviceMidiRelayTest, PanicAllReachesOnlyTheOpenQueues) {
+    auto open = std::make_shared<ac::MidiInputQueue>();
+    auto closed = std::make_shared<ac::MidiInputQueue>();
+    relay_.on_midi_device_opened("a", open);
+    relay_.on_midi_device_opened("b", closed);
+    relay_.on_midi_device_closed("b");
+    drain();
+    relay_.panic_all();
+    std::vector<ac::MidiEvent> events(4);
+    EXPECT_TRUE(open->pull(block_clock(), events).panic);
+    EXPECT_FALSE(closed->pull(block_clock(), events).panic);
 }
 
 }  // namespace

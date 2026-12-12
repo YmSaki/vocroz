@@ -4,7 +4,16 @@ import type { RoutingConfig, RoutingInfo } from "../../ipc/messages";
 import { addOutput, nextRoutingId, reloadInsert, removeNode } from "./routing-edit";
 
 function empty(): RoutingConfig {
-  return { buses: [], outputs: [], sends: [], delays: [], input_delays: [], inserts: [] };
+  return {
+    buses: [],
+    outputs: [],
+    sends: [],
+    delays: [],
+    input_delays: [],
+    inserts: [],
+    instruments: [],
+    midi_routes: [],
+  };
 }
 
 function info(applied: RoutingConfig): RoutingInfo {

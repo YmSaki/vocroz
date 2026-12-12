@@ -198,7 +198,15 @@ struct RescanPlugins {
     friend bool operator==(const RescanPlugins&, const RescanPlugins&) = default;
 };
 
-/// 挿入のプラグインのエディターを開く（親機）。対象は "plugins"。
+/// すべての MIDI の入力（MIDI デバイスと子機）に Panic を求める（親機）。対象は "plugins"。
+/// すべての経路で、発音中のノートに Note Off を、踏まれたペダルにサステインのオフを送る。
+/// "plugins" の revision は固定なので、表示が古くても REVISION_CONFLICT で拒否されない
+/// （docs/adr/0056-instrument-and-midi-routing.md）。
+struct MidiPanic {
+    friend bool operator==(const MidiPanic&, const MidiPanic&) = default;
+};
+
+/// 挿入か音源のプラグインのエディターを開く（親機）。対象は "plugins"。
 /// 開いていれば前面に出す。挿入がなければ NOT_FOUND、読み込みが済んでいなければ（読み込み中か
 /// 失敗）INVALID_STATE で拒否する。ウィンドウを開けなかったことは、後で通知
 /// （plugin_editor_failed）で知らせる（docs/adr/0041-plugin-editor-and-failure-notice.md）。
@@ -341,10 +349,10 @@ using DiscreteCommandBody = std::variant<
     RemoveStrip, Join, Leave, SelectInput, SetSendMute, StageRouting, CommitRouting, DiscardRouting,
     SetRouteMute, SelectOutput, SetReturnMute, SetInputChannels, SetAppAudio, SetLatencyTarget,
     SetExternalOutputConfig, SetExternalOutputKey, SetExternalOutputRunning, TestExternalOutput,
-    RescanPlugins, OpenPluginEditor, SetRecorderConfig, SetRecording, LoadMedia, SetMediaTransport,
-    SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
-    RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
-    SetVideoCanvas, CheckUpdate, ApplyUpdate>;
+    RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig, SetRecording, LoadMedia,
+    SetMediaTransport, SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource,
+    SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
+    SetProgramScene, SetVideoCanvas, CheckUpdate, ApplyUpdate>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

@@ -68,6 +68,7 @@ const kIssueKey: Record<RoutingIssue, MessageKey> = {
   UNDELAYED_LOOP: "routing.issue.UNDELAYED_LOOP",
   UNKNOWN_PLUGIN: "routing.issue.UNKNOWN_PLUGIN",
   UNSUPPORTED_PLUGIN: "routing.issue.UNSUPPORTED_PLUGIN",
+  INVALID_MIDI_ROUTE: "routing.issue.INVALID_MIDI_ROUTE",
 };
 
 /** ノードの表示名を引く関数を作る。名前のないバスや出力は entity_id で示す。 */

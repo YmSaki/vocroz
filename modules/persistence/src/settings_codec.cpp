@@ -139,6 +139,27 @@ std::optional<control_protocol::SendTap> read_send_tap(const json& object) {
     return std::nullopt;
 }
 
+const char* midi_source_kind_name(control_protocol::MidiSourceKind kind) {
+    switch (kind) {
+        case control_protocol::MidiSourceKind::kDevice:
+            return "device";
+        case control_protocol::MidiSourceKind::kStrip:
+            return "strip";
+    }
+    return "device";
+}
+
+std::optional<control_protocol::MidiSourceKind> read_midi_source_kind(const json& object) {
+    const auto name = read_string(object, "source_kind");
+    if (name == "device") {
+        return control_protocol::MidiSourceKind::kDevice;
+    }
+    if (name == "strip") {
+        return control_protocol::MidiSourceKind::kStrip;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::uint64_t> read_unsigned(const json& object, const char* key) {
     const auto it = object.find(key);
     if (it == object.end() || !it->is_number_unsigned()) {
@@ -180,8 +201,28 @@ json routing_to_json(const control_protocol::RoutingConfig& config) {
                            {"target", insert.target},
                            {"plugin_id", insert.plugin_id}});
     }
-    return {{"buses", buses},   {"outputs", outputs},           {"sends", sends},
-            {"delays", delays}, {"input_delays", input_delays}, {"inserts", inserts}};
+    json instruments = json::array();
+    for (const auto& instrument : config.instruments) {
+        instruments.push_back({{"entity_id", instrument.entity_id},
+                               {"name", instrument.name},
+                               {"plugin_id", instrument.plugin_id},
+                               {"target", instrument.target}});
+    }
+    json midi_routes = json::array();
+    for (const auto& route : config.midi_routes) {
+        midi_routes.push_back({{"entity_id", route.entity_id},
+                               {"source_kind", midi_source_kind_name(route.source_kind)},
+                               {"source_id", route.source_id},
+                               {"instrument", route.instrument}});
+    }
+    return {{"buses", buses},
+            {"outputs", outputs},
+            {"sends", sends},
+            {"delays", delays},
+            {"input_delays", input_delays},
+            {"inserts", inserts},
+            {"instruments", instruments},
+            {"midi_routes", midi_routes}};
 }
 
 // 配列の要素を 1 つずつ読む。要素が 1 つでも読めなければ、配列全体を読めなかったものとする。
@@ -270,6 +311,34 @@ std::optional<control_protocol::RoutingConfig> read_routing(const json& object) 
                         }
                         return cp::RoutingInsert{std::move(*id), std::move(*target),
                                                  std::move(*plugin_id)};
+                    })) &&
+        // 音源と MIDI の経路を保存する前のバージョンのファイルにはない。なしとして読む
+        // （docs/adr/0056-instrument-and-midi-routing.md）。
+        (!object.contains("instruments") ||
+         read_array(object, "instruments", config.instruments,
+                    [](const json& e) -> std::optional<cp::RoutingInstrument> {
+                        auto id = read_string(e, "entity_id");
+                        auto name = read_string(e, "name");
+                        auto plugin_id = read_string(e, "plugin_id");
+                        auto target = read_string(e, "target");
+                        if (!id || !name || !plugin_id || !target) {
+                            return std::nullopt;
+                        }
+                        return cp::RoutingInstrument{std::move(*id), std::move(*name),
+                                                     std::move(*plugin_id), std::move(*target)};
+                    })) &&
+        (!object.contains("midi_routes") ||
+         read_array(object, "midi_routes", config.midi_routes,
+                    [](const json& e) -> std::optional<cp::RoutingMidiRoute> {
+                        auto id = read_string(e, "entity_id");
+                        const auto kind = read_midi_source_kind(e);
+                        auto source_id = read_string(e, "source_id");
+                        auto instrument = read_string(e, "instrument");
+                        if (!id || !kind || !source_id || !instrument) {
+                            return std::nullopt;
+                        }
+                        return cp::RoutingMidiRoute{std::move(*id), *kind, std::move(*source_id),
+                                                    std::move(*instrument)};
                     }));
     if (!ok) {
         return std::nullopt;
