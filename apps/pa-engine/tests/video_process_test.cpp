@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -57,6 +58,10 @@ namespace cp = control_protocol;
 using namespace std::chrono_literals;
 
 constexpr std::size_t kCallbackFrames = 128;
+// 1 回休むまでに回すコールバックの数。Windows の sleep_for(1ms) はタイマーの分解能で 15 ms ほど
+// 休むことがあるので、休む間隔によらず実時間より速く回し、リング（2 秒分）があふれる場面を
+// 短い時間で起こせるようにする。
+constexpr std::uint64_t kCallbacksPerWake = 16;
 // コールバック 1 回の処理の上限の目安。実際は数十 µs で終わる。待つ処理が混じれば秒の単位になる。
 constexpr auto kMaxCallbackDuration = 50ms;
 // プロセスの起動と接続を待つ上限。CI の Windows のランナーでも間に合う長さにする。
@@ -71,6 +76,7 @@ public:
     explicit AudioThread(ac::Mixer& mixer)
         : thread_([this, &mixer] {
               std::vector<float> out(kCallbackFrames * 2);
+              std::uint64_t callbacks = 0;
               while (!stop_.load()) {
                   const auto started = std::chrono::steady_clock::now();
                   mixer.render(ac::InterleavedBuffer{out, 2});
@@ -81,7 +87,9 @@ public:
                   if (out[out.size() - 2] != 0.0F) {
                       audible_callbacks_.fetch_add(1);
                   }
-                  std::this_thread::sleep_for(1ms);
+                  if (++callbacks % kCallbacksPerWake == 0) {
+                      std::this_thread::sleep_for(1ms);
+                  }
               }
           }) {}
     AudioThread(const AudioThread&) = delete;
