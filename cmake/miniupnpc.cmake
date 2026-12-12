@@ -6,6 +6,8 @@
 # Windows のアダプター（modules/network/src/win/）だけが使うので、Windows のビルドでだけ取得する。
 # リリースの tar ボールがなく、リポジトリには miniupnpd なども含まれるので、
 # タグで浅く取得してコミットのハッシュを検査し、miniupnpc のディレクトリだけをビルドする。
+# minixml の範囲外読み取り（CVE-2026-110655、CVE-2026-110656）の修正は 2.3.4 から入っている。
+# 2.3.4 は配布用の tar ボールに不備があり、上流が出し直した 2.3.5 を使う。2.3.4 より前には戻さない。
 if(NOT TARGET miniupnpc::miniupnpc)
   set(UPNPC_BUILD_STATIC ON CACHE BOOL "" FORCE)
   set(UPNPC_BUILD_SHARED OFF CACHE BOOL "" FORCE)
@@ -15,11 +17,11 @@ if(NOT TARGET miniupnpc::miniupnpc)
 
   FetchContent_Declare(miniupnpc
     GIT_REPOSITORY https://github.com/miniupnp/miniupnp.git
-    GIT_TAG miniupnpc_2_3_3
+    GIT_TAG miniupnpc_2_3_5
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR miniupnpc
     SYSTEM)  # 外部ヘッダーの警告を出さない
   FetchContent_MakeAvailable(miniupnpc)
   vocroz_verify_git_revision(miniupnpc "${miniupnpc_SOURCE_DIR}"
-    bf4215a7574f88aa55859db9db00e3ae58cf42d6)
+    e1db7c47295d38b2b416c892779dae9afa434016)
 endif()
