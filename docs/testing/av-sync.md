@@ -70,7 +70,7 @@ build/tests/tools/vocroz-av-sync measure --video /tmp/v.y4m --audio /tmp/a.wav -
 
 ADR-0046 の許容値は、中央値が ±20 ms 以内、ずれの絶対値の 95 パーセンタイルが 40 ms 以内、1 時間の録画の最初の 1 分と最後の 1 分の中央値の差が 1 フレーム以内です。
 CI の結合テスト（`tests/integration/video_recording_av_sync_test.cpp`）は、フェイクのエンコーダーで同じパターンを録画し、この許容値を確かめています。
-実機での手順は `docs/testing/beta6-video.md` の V7 にあります。
+実機での手順は `docs/testing/beta6-video.md` の B6-17（録画）と B6-21（外部出力）にあります。
 
 ## まだできないこと
 

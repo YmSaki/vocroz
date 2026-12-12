@@ -26,7 +26,7 @@ constexpr std::uint32_t kBytesPerFrame = kChannels * kBitsPerSample / 8;
 // AAC-LC の 1 フレームのサンプル数。
 constexpr std::uint32_t kAacFrameSamples = 1024;
 // Windows の AAC エンコーダーの先頭の遅れ。出力の最初のフレームは、復号すると入力より前に
-// 1 フレーム分の無音を含む。実機での確かめ方は docs/testing/beta6-video.md の V7（A/V 同期の
+// 1 フレーム分の無音を含む。実機での確かめ方は docs/testing/beta6-video.md の B6-17（A/V 同期の
 // 試験パターンで、音の時刻が映像に対してずれないこと）。
 constexpr std::uint32_t kAacPrimingSamples = 1024;
 
