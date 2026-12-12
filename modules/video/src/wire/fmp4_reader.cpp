@@ -604,6 +604,11 @@ Fmp4ReadAt make_memory_read_at(std::span<const std::uint8_t> bytes) {
         if (offset > bytes.size() || out.size() > bytes.size() - offset) {
             return false;
         }
+        // 中身のないボックスでは 0 バイトを読む。空の span のポインターは null のことがあり、
+        // memcpy に null を渡すのは 0 バイトでも未定義の動作になるので、写さずに返す。
+        if (out.empty()) {
+            return true;
+        }
         std::memcpy(out.data(), bytes.data() + offset, out.size());
         return true;
     };
