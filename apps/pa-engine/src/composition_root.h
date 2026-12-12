@@ -57,6 +57,7 @@
 #include "device_loss_relay.h"
 #include "device_midi_inputs.h"
 #include "device_midi_relay.h"
+#include "disabled_video_process_control.h"
 #include "disk_io_worker.h"
 #include "engine_activity.h"
 #include "engine_media_player.h"
@@ -145,6 +146,8 @@ private:
     void create_video_process();
     // 映像のプロセスの状態の変化を、音声のストリームタップと UI に反映する。
     void on_video_process_state(control_protocol::VideoProcessState state);
+    // session に渡す映像のプロセスの起動の依頼先。用意できなかったときは何もしないものを返す。
+    [[nodiscard]] session::VideoProcessControl& video_process_control();
 
     LaunchOptions options_;
     // 絶対パスにそろえた --data-dir。決められなければ空（start() が終了コード 1 で終わる）。
@@ -259,6 +262,7 @@ private:
     std::unique_ptr<control_protocol::MessageChannel> video_link_;
     std::unique_ptr<win::Win32VideoProcessLauncher> video_launcher_;
     std::unique_ptr<VideoProcessSupervisor> video_supervisor_;
+    DisabledVideoProcessControl disabled_video_process_;
     std::unique_ptr<VideoLinkReceiver> video_link_receiver_;
     std::unique_ptr<session::HostSession> session_;
     std::unique_ptr<UiMessageReceiver> ui_receiver_;

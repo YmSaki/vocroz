@@ -33,6 +33,7 @@
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_settings_store.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "fakes/fake_video_process_control.h"
 
 namespace vocroz::session {
 namespace {
@@ -76,7 +77,7 @@ protected:
                 std::move(config),
                 HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
                                    clock_, logger_, playout_, external_output_, secrets_, plugins_,
-                                   plugin_scan_, recorder_, player_, library_});
+                                   plugin_scan_, recorder_, player_, library_, video_process_});
             session_->start();
         }
         return *session_;
@@ -166,6 +167,7 @@ protected:
     FakeRecorderControl recorder_;
     FakeMediaPlayerControl player_;
     FakeMediaLibrary library_;
+    FakeVideoProcessControl video_process_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
     std::optional<HostSession> session_;

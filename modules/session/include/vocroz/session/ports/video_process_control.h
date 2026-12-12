@@ -4,9 +4,12 @@
 // pa-video は映像を使わない本番で GPU とメモリを使わないよう、映像のプロセスを必要とする最初の
 // コマンド（プレビューの購読、キャプチャの対象の一覧、録画や外部出力の開始、シーンを番組に出す
 // 操作）を受けたときに起動する。session はその判断をし、起動、死活監視、再起動は pa-engine の
-// VideoProcessSupervisor が行う。プロセスの状態は pa-engine が UI へ知らせる。
+// VideoProcessSupervisor が行う。状態の変化は pa-engine が UI へ知らせ、UI の接続時の状態は
+// session が映像の全体に続けて送る（state()）。
 // pa-video へ送るシーンとソースの状態は、それを持つ WP で足す。
 #pragma once
+
+#include "vocroz/control_protocol/states.h"
 
 namespace vocroz::session {
 
@@ -23,6 +26,9 @@ public:
     /// FAILED か止まっている映像のプロセスを、自動の再起動の回数を数え直して起動し直す
     /// （オペレーターの restart_video_process の操作）。動いているか、起動中なら何もしない。
     virtual void restart() = 0;
+
+    /// 今の映像のプロセスの状態。UI の接続時に送る。
+    [[nodiscard]] virtual control_protocol::VideoProcessState state() const = 0;
 };
 
 }  // namespace vocroz::session

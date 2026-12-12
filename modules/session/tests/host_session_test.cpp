@@ -32,6 +32,7 @@
 #include "fakes/fake_secure_random.h"
 #include "fakes/fake_settings_store.h"
 #include "fakes/fake_ui_event_sink.h"
+#include "fakes/fake_video_process_control.h"
 #include "session_constants.h"
 #include "wire/peer_message_codec.h"
 
@@ -54,10 +55,10 @@ protected:
     HostSession& session() {
         if (!session_) {
             session_.emplace(
-                config_,
-                HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
-                                   clock_, logger_, playout_, external_output_, secrets_, plugins_,
-                                   plugin_scan_, recorder_, media_player_, media_library_});
+                config_, HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_,
+                                            random_, clock_, logger_, playout_, external_output_,
+                                            secrets_, plugins_, plugin_scan_, recorder_,
+                                            media_player_, media_library_, video_process_});
             session_->start();
         }
         return *session_;
@@ -212,6 +213,7 @@ protected:
     FakeRecorderControl recorder_;
     FakeMediaPlayerControl media_player_;
     FakeMediaLibrary media_library_;
+    FakeVideoProcessControl video_process_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
     std::optional<HostSession> session_;
@@ -1385,9 +1387,10 @@ TEST_F(HostSessionTest, RestoresSavedInsertsAndDropsThoseOfMissingPlugins) {
     saved.routing = config;
     settings_.host() = saved;
     session_.emplace(
-        config_, HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
-                                    clock_, logger_, playout_, external_output_, secrets_, plugins_,
-                                    plugin_scan_, recorder_, media_player_, media_library_});
+        config_,
+        HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
+                           logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
+                           recorder_, media_player_, media_library_, video_process_});
     session_->set_available_plugins(insert_plugins());
     session_->start();
 
@@ -1476,9 +1479,10 @@ TEST_F(HostSessionTest, RestoresSavedPluginStatesWhenLoadingSavedInserts) {
     settings_.plugin_states() = std::vector<SavedPluginState>{{"fx-verb", "VST3-Verb-2", {7, 8}},
                                                               {"fx-eq", "VST3-Other", {9}}};
     session_.emplace(
-        config_, HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_,
-                                    clock_, logger_, playout_, external_output_, secrets_, plugins_,
-                                    plugin_scan_, recorder_, media_player_, media_library_});
+        config_,
+        HostSession::Ports{ui_, mixer_, outputs_, peers_, rendezvous_, settings_, random_, clock_,
+                           logger_, playout_, external_output_, secrets_, plugins_, plugin_scan_,
+                           recorder_, media_player_, media_library_, video_process_});
     session_->set_available_plugins(insert_plugins());
     session_->start();
 
@@ -1781,10 +1785,11 @@ TEST_F(HostSessionTest, HelloSendsThePluginStateAndCatalogPagesAfterTheSnapshot)
     session().handle_ui_message(cp::Hello{});
 
     const auto& messages = ui_.messages();
-    // 最後は映像の番組（ソースとシーンがなければ全体の 1 つだけ）。
-    ASSERT_EQ(messages.size(), 5U);
+    // 最後は映像の番組（ソースとシーンがなければ全体の 1 つだけ）と、映像のプロセスの状態。
+    ASSERT_EQ(messages.size(), 6U);
     EXPECT_TRUE(std::holds_alternative<cp::MixerSnapshotEvent>(messages[0]));
     EXPECT_TRUE(std::holds_alternative<cp::VideoUpdated>(messages[4]));
+    EXPECT_TRUE(std::holds_alternative<cp::VideoProcessUpdated>(messages[5]));
     const auto& plugins = std::get<cp::PluginsUpdated>(messages[1]).plugins;
     EXPECT_EQ(plugins.entity_id, "plugins");
     EXPECT_EQ(plugins.catalog_size, 30U);

@@ -22,7 +22,7 @@
 - プラグインの挿入: ルーティングの構成の挿入の検証、挿入ごとの読み込みの状態（読み込み中、使える、失敗）と、読み込みと破棄の依頼、処理中の失敗の検知（`src/plugin_insert_book`、`docs/adr/0042-plugin-insert.md`）
 - プラグインの一覧とスキャンの状態: 一覧の世代、ページ分け、上限を超える項目の除外、読み込み不可のファイル、再スキャンとエディターを開くコマンド（`src/plugin_status_book`、`docs/adr/0042-plugin-insert.md`）
 
-- 映像: ソースとシーンの追加、変更、削除、プログラムのシーンの切り替え、キャンバスの変更のコマンドの適用と revision、レイヤーのドラッグの後勝ち、ソースを見失ったときの通知、設定への保存と起動時の復元（`src/video_desk`。規則は `video` の `VideoProduction`、`docs/adr/0046-video-architecture.md`）
+- 映像: ソースとシーンの追加、変更、削除、プログラムのシーンの切り替え、キャンバスの変更のコマンドの適用と revision、レイヤーのドラッグの後勝ち、ソースを見失ったときの通知、設定への保存と起動時の復元、番組にシーンを出したときの映像のプロセスの起動の依頼と、UI の接続時のプロセスの状態の送信（`src/video_desk`。規則は `video` の `VideoProduction`、`docs/adr/0046-video-architecture.md`）
 
 ワイヤーフォーマットの外枠と暗号化（`transport`）、DSP（`audio-core`）、ソケットと HTTP（`network`）、設定ファイルの形式（`persistence`）は持ちません。
 
@@ -61,7 +61,7 @@
 | `vocroz/session/ports/plugin_editor_host.h` | `PluginEditorHost`、`PluginEditorError`（プラグインのエディターのウィンドウ。`docs/adr/0041-plugin-editor-and-failure-notice.md`） |
 | `vocroz/session/ports/plugin_rack.h` | `PluginRack`、`PluginLoadTicket`（挿入のプラグインの読み込みと破棄の依頼。結果は `HostSession::on_plugin_loaded()` に届く。`docs/adr/0042-plugin-insert.md`） |
 | `vocroz/session/ports/plugin_scan_control.h` | `PluginScanControl`（プラグインの再スキャンの依頼。`docs/adr/0042-plugin-insert.md`） |
-| `vocroz/session/ports/video_process_control.h` | `VideoProcessControl`（映像のプロセス `pa-video` の起動と、FAILED からの起動し直しの依頼。`pa-engine` の `VideoProcessSupervisor` が実装する。`docs/adr/0046-video-architecture.md`） |
+| `vocroz/session/ports/video_process_control.h` | `VideoProcessControl`（映像のプロセス `pa-video` の起動と、FAILED からの起動し直しの依頼、今の状態。`pa-engine` の `VideoProcessSupervisor` が実装する。`docs/adr/0046-video-architecture.md`） |
 
 テストでは `vocroz::session_fakes` をリンクすると、`fakes/fake_<役割名>.h` で各ポートのフェイクを使えます。
 

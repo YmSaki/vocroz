@@ -279,10 +279,11 @@ std::optional<int> CompositionRoot::start() {
         path_utf8(win::default_media_folder().value_or(data_dir_ / L"media"));
     session_ = std::make_unique<session::HostSession>(
         std::move(config),
-        session::HostSession::Ports{
-            *ui_publisher_, engine_mixer_, *outputs_, *peer_links_, *rendezvous_tap_, *settings_,
-            random_, clock_, *logger_, *peer_links_, *external_output_, *secrets_, *plugin_rack_,
-            *plugin_scan_control_, *recorder_, *media_player_, media_library_});
+        session::HostSession::Ports{*ui_publisher_, engine_mixer_, *outputs_, *peer_links_,
+                                    *rendezvous_tap_, *settings_, random_, clock_, *logger_,
+                                    *peer_links_, *external_output_, *secrets_, *plugin_rack_,
+                                    *plugin_scan_control_, *recorder_, *media_player_,
+                                    media_library_, video_process_control()});
     peer_events_.bind(session_.get());
     const auto on_registered =
         [this](
@@ -380,6 +381,23 @@ void CompositionRoot::on_video_process_state(control_protocol::VideoProcessState
         engine_mixer_.detach_video_feed();
     }
     ui_publisher_->publish(control_protocol::VideoProcessUpdated{state});
+    if (state == VideoProcessState::kStarting) {
+        // 起動したばかりの pa-video はどのソースも捕まえていないので、session のソースを PENDING に
+        // 戻す（異常終了の前の ACTIVE や LOST を残さない）。この知らせは session のコマンドの
+        // 処理の途中（ensure_started()）からも来るので、ループに積んで処理の後で反映する。
+        loop_.post([this] {
+            if (session_) {
+                session_->on_video_process_restarted();
+            }
+        });
+    }
+}
+
+session::VideoProcessControl& CompositionRoot::video_process_control() {
+    if (video_supervisor_) {
+        return *video_supervisor_;
+    }
+    return disabled_video_process_;
 }
 
 void CompositionRoot::create_rendezvous_client() {
