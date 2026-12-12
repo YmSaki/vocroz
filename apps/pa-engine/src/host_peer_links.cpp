@@ -564,6 +564,9 @@ void HostPeerLinks::accept(const network::UdpAddress& from,
     static_cast<void>(ports_.endpoint.send_to(from, peer.response));
     // 子機の 1 つ目のメッセージが届いた経路が開いたので、その候補へのホールパンチは要らない。
     ports_.rendezvous.mark_established(from);
+    // 申請までの期限と、申請のない接続の数の上限は session が判断して close() する
+    // （docs/adr/0055-unrequested-peer-limits.md）。
+    defer([&events = ports_.events, handle] { events.on_peer_connected(handle); });
 }
 
 void HostPeerLinks::create_return_encoder(Peer& peer) {

@@ -12,6 +12,7 @@
 #include "vocroz/session/identifiers.h"
 
 #include "host_context.h"
+#include "unrequested_peer_book.h"
 #include "wire/peer_messages.h"
 
 namespace vocroz::session {
@@ -24,6 +25,7 @@ public:
     /// @param context 親機のセッションの状態。このオブジェクトより長く生存すること。
     explicit HostPeerHandler(HostContext& context);
 
+    void on_peer_connected(PeerHandle peer);
     void on_peer_message(PeerHandle peer, std::span<const std::uint8_t> bytes);
     void on_peer_established(PeerHandle peer);
     void on_peer_path_failed(PeerHandle peer);
@@ -31,6 +33,9 @@ public:
     void on_peer_resumed(PeerHandle peer);
     void on_peer_closed(PeerHandle peer);
     void on_signal_state(PeerHandle peer, control_protocol::SignalState signal);
+
+    /// 申請までの期限が来た未申請の接続を閉じる。HostSession::tick() から呼ぶ。
+    void tick();
 
 private:
     void handle_join_request(PeerHandle peer, const wire::JoinRequest& request);
@@ -42,6 +47,8 @@ private:
     void handle_peer_left(PeerHandle peer);
 
     HostContext& ctx_;
+    // 鍵交換を終えたが、参加の申請も再接続の申請もまだ届いていない接続。
+    UnrequestedPeerBook unrequested_;
 };
 
 }  // namespace vocroz::session

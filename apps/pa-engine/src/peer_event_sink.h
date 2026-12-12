@@ -19,6 +19,8 @@ class PeerEventSink {
 public:
     virtual ~PeerEventSink() = default;
 
+    /// 鍵交換が成り立ち、新しい接続ができた。
+    virtual void on_peer_connected(session::PeerHandle peer) = 0;
     /// 制御メッセージが届いた。
     virtual void on_peer_message(session::PeerHandle peer,
                                  std::span<const std::uint8_t> message) = 0;

@@ -10,6 +10,7 @@
 add_library(vocroz_test_harness STATIC
   src/ensemble_simulation.cpp
   src/harness_mixer.cpp
+  src/idle_peer.cpp
   src/latency_measurement.cpp
   src/media_link_simulation.cpp
   src/media_receiver.cpp

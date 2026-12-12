@@ -23,6 +23,7 @@
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/netsim/fault_profile.h"
 #include "vocroz/netsim/simulated_network.h"
+#include "vocroz/test_harness/idle_peer.h"
 #include "vocroz/test_harness/simulated_client.h"
 #include "vocroz/test_harness/simulated_host.h"
 #include "vocroz/transport/opus_frame_encoder.h"
@@ -104,6 +105,12 @@ public:
     /// @param index 子機の番号
     void restore(std::size_t index);
 
+    /// 申請を送らずキープアライブだけを続ける接続を 1 つ足す。作った時点で親機との鍵交換を始め、
+    /// 以後は run() が時間を進めるたびに動かす。回線は子機と同じ設定にする。
+    /// @param address 接続のアドレス（子機と重ならないもの）
+    /// @return 足した接続
+    IdlePeer& add_idle_peer(const netsim::NodeAddress& address);
+
     /// 親機。
     [[nodiscard]] SimulatedHost& host() noexcept {
         return *host_;
@@ -141,6 +148,7 @@ private:
     netsim::SimulatedNetwork network_{clock_};
     std::unique_ptr<SimulatedHost> host_;
     std::vector<std::unique_ptr<SimulatedClient>> clients_;
+    std::vector<std::unique_ptr<IdlePeer>> idle_peers_;
     std::size_t served_registrations_ = 0;
     std::vector<std::size_t> served_resolutions_;
     std::uint64_t now_samples_ = 0;

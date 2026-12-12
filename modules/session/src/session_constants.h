@@ -28,6 +28,20 @@ inline constexpr std::size_t kRememberedRequestIds = 256;
 /// 招待コードを知る第三者による申請の連打とみなして拒否する。
 inline constexpr std::size_t kMaxPendingParticipants = 16;
 
+/// 鍵交換を終えてから、参加か再接続の申請が届くまでの期限。過ぎたら接続を閉じる
+/// （docs/adr/0055-unrequested-peer-limits.md）。正規の子機は鍵交換を終えたらすぐに申請を送り、
+/// 失われても信頼制御層が 250 ms から倍々に最大 1 秒の間隔で送り直すので、10 秒あれば 9 回ほど
+/// 送り直せる。それでも届かない回線では、音声も保てない。受信途絶の判定（5 秒）より長くして、
+/// 申請の遅れを途絶より先に咎めないようにする。
+inline constexpr std::chrono::seconds kPeerRequestDeadline{10};
+
+/// 申請の届いていない接続（未申請の接続）の数の上限。超えたらいちばん古いものを閉じる
+/// （docs/adr/0055-unrequested-peer-limits.md）。正規の子機が未申請でいるのは鍵交換から申請が届く
+/// までの往復 1 回ほどなので、同時に参加しようとする子機が多くても数台で済む。承認待ちの上限
+/// （kMaxPendingParticipants）と同じ数にして、両方が埋まっても pa-engine の接続の上限（64）の
+/// 半分を承認済みの子機に残す。
+inline constexpr std::size_t kMaxUnrequestedPeers = 16;
+
 /// 入力チャンネルストリップの上限。スナップショットが kMaxMessageBytes（64 KiB）に収まる数
 /// （control-protocol の見積もりで 64 本で 20 KiB 程度）。Alpha の保証は 8 本。
 inline constexpr std::size_t kMaxChannelStrips = 64;

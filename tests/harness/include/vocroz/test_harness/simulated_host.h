@@ -120,6 +120,11 @@ public:
     /// 接続の数（閉じたものを除く）。
     [[nodiscard]] std::size_t peer_count() const noexcept;
 
+    /// 接続の上限に達していたために断った鍵交換の数。
+    [[nodiscard]] std::size_t refused_handshakes() const noexcept {
+        return refused_handshakes_;
+    }
+
     /// すべての接続の統計の合計。閉じた接続の分も含む。
     [[nodiscard]] HostPeerStats total_stats() const noexcept;
 
@@ -174,6 +179,7 @@ private:
     std::vector<float> scratch_;
     std::map<std::string, StripOutput> strip_outputs_;
     HostPeerStats closed_stats_;
+    std::size_t refused_handshakes_ = 0;
 };
 
 }  // namespace vocroz::test_harness

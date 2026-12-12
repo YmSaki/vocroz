@@ -6,6 +6,12 @@
 
 namespace vocroz::engine {
 
+void SessionPeerEvents::on_peer_connected(session::PeerHandle peer) {
+    if (session_ != nullptr) {
+        session_->on_peer_connected(peer);
+    }
+}
+
 void SessionPeerEvents::on_peer_message(session::PeerHandle peer,
                                         std::span<const std::uint8_t> message) {
     if (session_ != nullptr) {

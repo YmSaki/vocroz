@@ -421,6 +421,65 @@ TEST_F(HostSessionTest, ClosesAConnectionThatTimesOutBeforeAnyRequest) {
     EXPECT_EQ(strip(a).connection_state, ConnectionState::kConnected);
 }
 
+// 申請を送らずキープアライブだけを続ける接続は、受信が途絶えないので on_peer_timeout() が来ない。
+// 鍵交換から期限が過ぎたら閉じ、接続の枠を占め続けさせない。
+TEST_F(HostSessionTest, ClosesAConnectionThatSendsNoRequestWithinTheDeadline) {
+    create();
+    session().on_peer_connected(9);
+    clock_.advance(9s);
+    session().tick();
+    EXPECT_FALSE(peers_.closed(9));
+    clock_.advance(1s);
+    session().tick();
+    EXPECT_TRUE(peers_.closed(9));
+    EXPECT_TRUE(session().snapshot().pending.empty());
+}
+
+TEST_F(HostSessionTest, KeepsPendingAndReconnectingConnectionsPastTheRequestDeadline) {
+    create();
+    const auto a = connect(1, "Vo");
+    const auto token = approved_token(1);
+    ASSERT_TRUE(token);
+    session().on_peer_timeout(1);
+    // 承認待ちの子機と、再接続の申請を送った子機は、期限の対象から外れる。
+    session().on_peer_connected(7);
+    request_join(7, "Tp");
+    session().on_peer_connected(8);
+    send_from(8, wire::ReconnectRequest{*token});
+    clock_.advance(60s);
+    session().tick();
+    EXPECT_FALSE(peers_.closed(7));
+    EXPECT_FALSE(peers_.closed(8));
+    EXPECT_EQ(session().snapshot().pending.size(), 1U);
+    EXPECT_EQ(peers_.admitted().at(8), a);
+}
+
+// 申請のない接続で枠を埋めても、新しく来た子機は申請を送るまでの間に追い出されず、承認待ちに入れる。
+TEST_F(HostSessionTest, EvictsTheOldestUnrequestedConnectionSoNewcomersCanJoin) {
+    create();
+    for (PeerHandle peer = 100; peer < 100 + 40; ++peer) {
+        session().on_peer_connected(peer);
+        clock_.advance(10ms);
+    }
+    // 上限（16）を超えた分は、古いものから閉じる。
+    EXPECT_TRUE(peers_.closed(100));
+    EXPECT_TRUE(peers_.closed(123));
+    EXPECT_FALSE(peers_.closed(124));
+    EXPECT_FALSE(peers_.closed(139));
+
+    session().on_peer_connected(1);
+    request_join(1, "Vo");
+    EXPECT_FALSE(peers_.closed(1));
+    ASSERT_EQ(session().snapshot().pending.size(), 1U);
+    // 申請の届いた接続は、その後どれだけ未申請の接続が来ても追い出されない。
+    for (PeerHandle peer = 200; peer < 200 + 40; ++peer) {
+        session().on_peer_connected(peer);
+    }
+    EXPECT_FALSE(peers_.closed(1));
+    EXPECT_TRUE(command(session().snapshot().pending.front().entity_id, cp::ApproveParticipant{}));
+    EXPECT_EQ(session().snapshot().channels.size(), 1U);
+}
+
 TEST_F(HostSessionTest, TimeoutOfAParticipantKeepsItsConnectionForTheGracePeriod) {
     create();
     const auto a = connect(1, "Vo");
