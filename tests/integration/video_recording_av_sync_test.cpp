@@ -11,8 +11,12 @@
 // エンコーダーの待ち行列で捨てたフレーム、pa-engine がリングに入れられずに捨てた音声を入れる。
 // エンコーダーは圧縮しないフェイクで、フレームの番号と音声のサンプルをそのままファイルに書く。
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <map>
+#include <vector>
 
 #include <gtest/gtest.h>
 
