@@ -62,4 +62,17 @@ inline constexpr std::int64_t kHundredNanosecondsPerSecond = 10'000'000;
 /// 失敗するうえ、OS とほかのアプリの動作に要る空きもなくなるため。
 inline constexpr std::uint64_t kMinRecordingFreeDiskBytes = 64ULL * 1024 * 1024;
 
+/// SRT の接続を待つ上限（ms、宛先のアドレス 1 つあたり）。libsrt の既定（3 秒）と同じ。
+/// 外部出力の送信スレッドはこの間待つが、音声の処理とは別のスレッドなので音声は止まらない。
+inline constexpr int kSrtConnectTimeoutMs = 3000;
+
+/// ホスト名を解決したアドレスのうち、接続を試す数の上限。IPv6 と IPv4 の両方があるときに
+/// どちらでも待ち受けている受信側に届くようにしつつ、停止と終了の待ちを
+/// kSrtConnectTimeoutMs の数倍に抑える。
+inline constexpr int kSrtMaxConnectAttempts = 2;
+
+/// SRT の 1 回の送信で渡すバイト数。live モードのペイロードの既定（1316 バイト）で、MPEG-TS の
+/// パケット 7 つ分。受信側（OBS、ffmpeg など）はこの大きさを前提にする。
+inline constexpr std::size_t kSrtChunkBytes = 1316;
+
 }  // namespace vocroz::video_io

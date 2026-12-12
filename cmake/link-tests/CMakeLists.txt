@@ -22,6 +22,10 @@ target_link_libraries(nlohmann_json_link_test PRIVATE nlohmann_json::nlohmann_js
 if(WIN32)
   vocroz_add_unit_test(miniupnpc_link_test miniupnpc_link_test.cpp)
   target_link_libraries(miniupnpc_link_test PRIVATE miniupnpc::miniupnpc)
+
+  # Mbed TLS は libsrt の暗号のバックエンドとしてだけ使うので、libsrt の確認に含める。
+  vocroz_add_unit_test(libsrt_link_test libsrt_link_test.cpp)
+  target_link_libraries(libsrt_link_test PRIVATE srt::srt)
 endif()
 
 if(VOCROZ_WITH_JUCE)

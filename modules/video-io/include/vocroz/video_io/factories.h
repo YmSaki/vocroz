@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// video-io のアダプター（Direct3D 11、Windows Graphics Capture、WIC）のファクトリー関数。
+// video-io のアダプター（Direct3D 11、Windows Graphics Capture、WIC、Media Foundation、libsrt）の
+// ファクトリー関数。
 // 具象クラスは公開せず、コンポジションルート（pa-video）はここから video のポートとして受け取る
 // （AGENTS.md 5.1、docs/adr/0046-video-architecture.md）。Windows でだけ定義がある。
 //
@@ -14,6 +15,7 @@
 #include <memory>
 #include <string_view>
 
+#include "vocroz/common/ports/logger.h"
 #include "vocroz/common/result.h"
 #include "vocroz/video/ports/audio_encoder.h"
 #include "vocroz/video/ports/capture_target_catalog.h"
@@ -22,6 +24,7 @@
 #include "vocroz/video/ports/frame_source_listener.h"
 #include "vocroz/video/ports/preview_encoder.h"
 #include "vocroz/video/ports/recording_storage.h"
+#include "vocroz/video/ports/stream_publisher_factory.h"
 #include "vocroz/video/ports/video_encoder.h"
 #include "vocroz/video/video_canvas.h"
 #include "vocroz/video/video_io_error.h"
@@ -143,5 +146,15 @@ make_mf_aac_encoder(std::uint32_t bitrate);
 /// 調べ、下限（64 MiB）を下回るなら書かずに kDiskFull を返す。
 /// スレッド安全性: どのスレッドで作ってもよい。返した部品は録画の書き出しスレッドだけが使う。
 [[nodiscard]] std::unique_ptr<video::RecordingStorage> make_win32_recording_storage();
+
+/// 外部出力の受信側に libsrt で接続する部品を作る（V8）。SRT の caller、live モードで、AES の
+/// passphrase を必ず設定し、暗号化していない受信側には接続しない。接続は宛先のアドレスごとに
+/// 3 秒まで待つ。送信は待たず、送信のバッファがいっぱいなら kBufferFull を返す。
+/// passphrase と stream ID はログに出さない。
+/// @param logger 接続の結果を記録する先。返した部品より長く生存させる
+/// スレッド安全性: コンポジションルートで作る。connect() と、返した送信の部品は外部出力の
+/// 送信スレッドだけが使う。
+[[nodiscard]] std::unique_ptr<video::StreamPublisherFactory> make_srt_stream_publisher_factory(
+    common::Logger& logger);
 
 }  // namespace vocroz::video_io

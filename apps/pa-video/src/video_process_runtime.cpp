@@ -41,14 +41,12 @@ void VideoProcessRuntime::tick() {
 void VideoProcessRuntime::apply_inbox() {
     std::optional<video::VideoProgramState> state;
     std::optional<bool> preview;
-    std::vector<std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
-                             video::VideoRecoveryRequest>>
-        recording;
+    std::vector<OrderedCommand> commands;
     {
         const std::lock_guard lock(inbox_mutex_);
         state = std::exchange(inbox_state_, std::nullopt);
         preview = std::exchange(inbox_preview_, std::nullopt);
-        recording.swap(inbox_recording_);
+        commands.swap(inbox_commands_);
     }
     if (state) {
         canvas_ = state->canvas;
@@ -57,19 +55,41 @@ void VideoProcessRuntime::apply_inbox() {
                               "録画中にキャンバスが変わったため、録画を止めます");
             ports_.recorder.stop();
         }
+        if (stream_canvas_ && *stream_canvas_ != state->canvas) {
+            ports_.logger.log(common::LogLevel::kWarning,
+                              "外部出力中にキャンバスが変わったため、外部出力を止めます");
+            ports_.streamer.stop();
+        }
         ports_.pipeline.apply_state(*state);
     }
     if (preview) {
         ports_.pipeline.set_preview_enabled(*preview);
     }
-    for (const auto& command : recording) {
-        apply_recording_command(command);
+    for (const auto& command : commands) {
+        apply_command(command);
     }
 }
 
-void VideoProcessRuntime::apply_recording_command(
-    const std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
-                       video::VideoRecoveryRequest>& command) {
+void VideoProcessRuntime::apply_command(const OrderedCommand& command) {
+    if (const auto* start = std::get_if<video::VideoStreamStart>(&command)) {
+        if (!canvas_) {
+            // 録画と同じく、大きさが分からないので始めない。
+            send(video::VideoStreamReport{video::StreamEvent::kFailed,
+                                          video::StreamFailure::kEncodeFailed});
+            return;
+        }
+        ports_.streamer.start(start->target, *canvas_);
+        stream_canvas_ = *canvas_;
+        return;
+    }
+    if (std::holds_alternative<video::VideoStreamStop>(command)) {
+        ports_.streamer.stop();
+        return;
+    }
+    if (const auto* test = std::get_if<video::VideoStreamTest>(&command)) {
+        ports_.streamer.test(test->target);
+        return;
+    }
     if (const auto* start = std::get_if<video::VideoRecordingStart>(&command)) {
         if (!canvas_) {
             // pa-engine は接続の直後に状態を送るので、ここには来ないはず。大きさが分からないので
@@ -93,6 +113,19 @@ void VideoProcessRuntime::apply_recording_command(
 void VideoProcessRuntime::stop_recording() {
     if (recording_) {
         ports_.recorder.stop();
+    }
+    if (stream_canvas_) {
+        ports_.streamer.stop();
+    }
+}
+
+void VideoProcessRuntime::send_stream_reports() {
+    for (auto& report : ports_.streamer.take_reports()) {
+        if (report.event == video::StreamEvent::kStopped ||
+            report.event == video::StreamEvent::kFailed) {
+            stream_canvas_.reset();
+        }
+        send(report);
     }
 }
 
@@ -131,6 +164,7 @@ void VideoProcessRuntime::maintain_renderer() {
 
 void VideoProcessRuntime::send_reports() {
     send_recording_reports();
+    send_stream_reports();
     for (auto& report : ports_.pipeline.take_source_reports()) {
         send(video::VideoSourceReport{std::move(report.source_id), report.event});
     }
@@ -183,12 +217,10 @@ void VideoProcessRuntime::on_message(std::string_view message) {
                 const std::lock_guard lock(inbox_mutex_);
                 inbox_preview_ = m.enabled;
             } else {
-                // 録画の求めは、番組の状態と違って最新だけでなく、届いた順にすべて渡す。
-                static_assert(std::is_same_v<T, video::VideoRecordingStart> ||
-                              std::is_same_v<T, video::VideoRecordingStop> ||
-                              std::is_same_v<T, video::VideoRecoveryRequest>);
+                // 録画と外部出力の求めは、番組の状態と違って最新だけでなく、届いた順にすべて
+                // 渡す。
                 const std::lock_guard lock(inbox_mutex_);
-                inbox_recording_.emplace_back(std::move(m));
+                inbox_commands_.emplace_back(std::move(m));
             }
         },
         decoded.value());
