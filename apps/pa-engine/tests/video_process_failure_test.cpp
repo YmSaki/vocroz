@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <new>
 #include <optional>
@@ -50,6 +51,10 @@ using namespace std::chrono_literals;
 
 // オーディオスレッドの 1 回のコールバックの長さ（48 kHz で約 2.7 ms）。
 constexpr std::size_t kCallbackFrames = 128;
+// 1 回休むまでに回すコールバックの数。Windows の sleep_for(1ms) はタイマーの分解能で 15 ms ほど
+// 休むことがあるので、休む間隔によらず実時間より速く回し、リング（2 秒分）があふれる場面を
+// 短い時間で起こせるようにする。
+constexpr std::uint64_t kCallbacksPerWake = 16;
 // コールバック 1 回の処理の上限の目安。実際は数十 µs で終わる。CI のスレッドの割り込みで誤って
 // 失敗しないよう、デバイスの周期と同じ桁で緩く取る。待つ処理が混じれば秒の単位になる。
 constexpr auto kMaxCallbackDuration = 50ms;
@@ -90,9 +95,9 @@ public:
                   if (out[out.size() - 2] != 0.0F) {
                       audible_callbacks_.fetch_add(1);
                   }
-                  callbacks_.fetch_add(1);
-                  // デバイスの周期に近い間隔で回す（実時間の半分ほどに縮める）。
-                  std::this_thread::sleep_for(1ms);
+                  if (callbacks_.fetch_add(1) % kCallbacksPerWake == 0) {
+                      std::this_thread::sleep_for(1ms);
+                  }
               }
           }) {}
 
