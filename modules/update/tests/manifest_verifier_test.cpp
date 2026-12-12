@@ -6,7 +6,9 @@
 
 #include <chrono>
 #include <string>
+#include <string_view>
 #include <variant>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -61,6 +63,69 @@ TEST_F(ManifestVerifierTest, AcceptsManifestSignedByReleaseTool) {
         "signature=654f841033300ffdd074a4f1360943c3e5cca59f5ae6a6d9eb1906b0f5c4ecd9"
         "14403c000c0c7a29ef1c00cf60e96547de2b67d576de96b0a5341dc39142040d\n";
     EXPECT_TRUE(std::holds_alternative<UpdateManifest>(ManifestVerifier{public_key}.verify(text)));
+}
+
+// tools/release（Go の crypto/ed25519）が署名した値。現用の鍵はシード 0x00〜0x1f、予備の鍵は
+// シード 0x20〜0x3f から作った。tools/release/manifest_test.go が同じ値を確かめる。
+constexpr std::string_view kGoCurrentPublicKey =
+    "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8";
+constexpr std::string_view kGoBackupPublicKey =
+    "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7";
+constexpr std::string_view kGoManifestBody =
+    "format=2\nproduct=vocroz\nversion=0.1.0-alpha.2\n"
+    "url=https://example.invalid/vocroz-0.1.0-alpha.2.zip\n"
+    "sha256=abababababababababababababababababababababababababababababababab\n"
+    "size=1234\npublisher=\nexpires=2027-01-11T00:00:00Z\n";
+constexpr std::string_view kGoSignedByBackupKey =
+    "signature=a08738db7d2337a36e9b0997ac1be3dc7b3230ac90dac4ebb75e6f005d6892a6"
+    "3d0817fe3f14ab7624cebcc198c62a5e320aadb24b742c9e8bc70963a8566703\n";
+
+TEST_F(ManifestVerifierTest, AcceptsManifestSignedByReleaseToolWithBackupKey) {
+    // 現用の鍵を失ったり漏らしたりした後に、予備の鍵で署名したマニフェストで更新を届けられる
+    // ことを、署名する側（Go）と同じ値で確かめる（docs/adr/0065-update-signing-key-rotation.md）。
+    const std::string text = std::string{kGoManifestBody} + std::string{kGoSignedByBackupKey};
+    const ManifestVerifier both{parse_trusted_keys(kGoCurrentPublicKey, kGoBackupPublicKey)};
+    EXPECT_TRUE(std::holds_alternative<UpdateManifest>(both.verify(text)));
+    // 予備を埋め込まないビルドは、予備の鍵の署名を受け付けない。
+    const ManifestVerifier current_only{parse_trusted_keys(kGoCurrentPublicKey, "")};
+    EXPECT_EQ(error_of(current_only.verify(text)), ManifestError::kBadSignature);
+}
+
+TEST(ManifestVerifierKeySetTest, AcceptsManifestSignedByEitherCurrentOrBackupKey) {
+    const auto current = make_key_pair(0x11);
+    const auto backup = make_key_pair(0x33);
+    const ManifestVerifier verifier{std::vector{current.public_key, backup.public_key}};
+    const std::string body = manifest_body("1.0.0", kSha, 1);
+    EXPECT_TRUE(
+        std::holds_alternative<UpdateManifest>(verifier.verify(sign_manifest(body, current))));
+    EXPECT_TRUE(
+        std::holds_alternative<UpdateManifest>(verifier.verify(sign_manifest(body, backup))));
+}
+
+TEST(ManifestVerifierKeySetTest, RejectsManifestSignedByKeyOutsideTheSet) {
+    const auto current = make_key_pair(0x11);
+    const auto backup = make_key_pair(0x33);
+    const auto other = make_key_pair(0x22);
+    const ManifestVerifier verifier{std::vector{current.public_key, backup.public_key}};
+    EXPECT_EQ(error_of(verifier.verify(sign_manifest(manifest_body("1.0.0", kSha, 1), other))),
+              ManifestError::kBadSignature);
+}
+
+TEST(ManifestVerifierKeySetTest, TamperedBodyIsRejectedUnderEveryKey) {
+    // 鍵を複数試しても、改ざんした本文がどれかの鍵で通ることはない。
+    const auto current = make_key_pair(0x11);
+    const auto backup = make_key_pair(0x33);
+    const ManifestVerifier verifier{std::vector{current.public_key, backup.public_key}};
+    std::string text = sign_manifest(manifest_body("1.0.0", kSha, 1234), backup);
+    text.replace(text.find("size=1234"), 9, "size=1235");
+    EXPECT_EQ(error_of(verifier.verify(text)), ManifestError::kBadSignature);
+}
+
+TEST(ManifestVerifierKeySetTest, RejectsEverythingWithEmptyKeySet) {
+    const auto key = make_key_pair(0x11);
+    const ManifestVerifier verifier{std::vector<Ed25519PublicKey>{}};
+    EXPECT_EQ(error_of(verifier.verify(sign_manifest(manifest_body("1.0.0", kSha, 1), key))),
+              ManifestError::kNoPublicKey);
 }
 
 TEST_F(ManifestVerifierTest, RejectsEverythingWithoutEmbeddedKey) {
@@ -187,6 +252,29 @@ TEST(ParsePublicKeyHexTest, AcceptsOnly64LowercaseHexDigits) {
     EXPECT_FALSE(parse_public_key_hex("").has_value());
     EXPECT_FALSE(parse_public_key_hex(std::string(63, 'f')).has_value());
     EXPECT_FALSE(parse_public_key_hex(std::string(64, 'F')).has_value());
+}
+
+TEST(ParseTrustedKeysTest, UsesOnlyCurrentKeyWhenBackupIsEmpty) {
+    const auto keys = parse_trusted_keys(kGoCurrentPublicKey, "");
+    ASSERT_EQ(keys.size(), 1U);
+    EXPECT_EQ(keys[0], parse_public_key_hex(kGoCurrentPublicKey));
+}
+
+TEST(ParseTrustedKeysTest, ReturnsCurrentThenBackup) {
+    const auto keys = parse_trusted_keys(kGoCurrentPublicKey, kGoBackupPublicKey);
+    ASSERT_EQ(keys.size(), 2U);
+    EXPECT_EQ(keys[0], parse_public_key_hex(kGoCurrentPublicKey));
+    EXPECT_EQ(keys[1], parse_public_key_hex(kGoBackupPublicKey));
+}
+
+TEST(ParseTrustedKeysTest, TrustsNothingWhenAnyGivenKeyIsInvalid) {
+    // 現用の鍵がなければ、予備があっても何も信頼しない（今までの 1 つの鍵のときと同じ）。
+    EXPECT_TRUE(parse_trusted_keys("", kGoBackupPublicKey).empty());
+    EXPECT_TRUE(parse_trusted_keys(std::string(64, 'F'), kGoBackupPublicKey).empty());
+    // 予備を入れたつもりで打ち間違えたビルドを、予備のないまま配らない。
+    EXPECT_TRUE(parse_trusted_keys(kGoCurrentPublicKey, std::string(63, 'f')).empty());
+    // 現用と同じ鍵を予備にしても、切り替えの手段にならない。
+    EXPECT_TRUE(parse_trusted_keys(kGoCurrentPublicKey, kGoCurrentPublicKey).empty());
 }
 
 }  // namespace

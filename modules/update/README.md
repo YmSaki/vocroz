@@ -6,7 +6,7 @@
 ## 責務
 
 - セマンティックバージョンのパースと比較（`semantic_version.h`）
-- 署名付き更新マニフェストの検証（`manifest_verifier.h`）。Ed25519 と SHA-256 は libsodium
+- 署名付き更新マニフェストの検証（`manifest_verifier.h`）。Ed25519 と SHA-256 は libsodium。現用と予備の公開鍵のどちらの署名も受け付ける（`docs/adr/0065-update-signing-key-rotation.md`）
 - 更新を適用してよいかの判断。セッションの稼働中は適用しない（`update_policy.h`）
 - 更新の確認とダウンロードの検証（`update_checker.h`）。期限切れのマニフェストでは更新を判断しない
 - 更新トランザクションの実行とロールバック（`update_applier.h`、遷移表は `src/state/`）

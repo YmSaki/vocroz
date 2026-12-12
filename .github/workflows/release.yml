@@ -17,6 +17,9 @@
 #   secrets.VOCROZ_SIGN_CERT_PASSWORD    その PFX のパスワード
 #   secrets.VOCROZ_UPDATE_SIGNING_KEY    更新マニフェストの Ed25519 の秘密鍵（tools/release の keygen の出力）
 #   vars.VOCROZ_UPDATE_PUBLIC_KEY        その公開鍵。pa-updater に埋め込む（空ならすべてのマニフェストを拒否する）
+#   vars.VOCROZ_UPDATE_BACKUP_PUBLIC_KEY 予備の鍵の公開鍵。pa-updater に埋め込む。予備の秘密鍵はオフラインで保管し、
+#                                         Secrets には登録しない（docs/adr/0065-update-signing-key-rotation.md、
+#                                         手順は tools/release/README.md）
 #   vars.VOCROZ_UPDATE_MANIFEST_URL      pa-updater が読むマニフェストの URL
 #                                         （例: https://github.com/<owner>/<repo>/releases/latest/download/vocroz-update.manifest）
 #   vars.VOCROZ_UPDATE_PUBLISHER         マニフェストの publisher（Authenticode の署名者の名前。証明書が届くまで空）
@@ -97,16 +100,20 @@ jobs:
       - name: Configure
         env:
           UPDATE_PUBLIC_KEY: ${{ vars.VOCROZ_UPDATE_PUBLIC_KEY }}
+          UPDATE_BACKUP_PUBLIC_KEY: ${{ vars.VOCROZ_UPDATE_BACKUP_PUBLIC_KEY }}
           UPDATE_MANIFEST_URL: ${{ vars.VOCROZ_UPDATE_MANIFEST_URL }}
           RENDEZVOUS_URL: ${{ vars.VOCROZ_RENDEZVOUS_URL }}
         run: |
           if (-not $env:UPDATE_PUBLIC_KEY -or -not $env:UPDATE_MANIFEST_URL) {
             Write-Host '::warning title=Update disabled::VOCROZ_UPDATE_PUBLIC_KEY か VOCROZ_UPDATE_MANIFEST_URL が未設定です。この版の pa-updater は更新を確認できません。'
+          } elseif (-not $env:UPDATE_BACKUP_PUBLIC_KEY) {
+            Write-Host '::warning title=No backup update key::VOCROZ_UPDATE_BACKUP_PUBLIC_KEY が未設定です。この版の利用者は、署名の鍵を失ったり漏らしたりしたときに再インストールが要ります。'
           }
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVOCROZ_WITH_JUCE=ON `
             "-DVOCROZ_SOURCE_URL=${{ github.server_url }}/${{ github.repository }}" `
             "-DVOCROZ_SOURCE_REVISION=${{ github.sha }}" `
             "-DVOCROZ_UPDATE_PUBLIC_KEY=$env:UPDATE_PUBLIC_KEY" `
+            "-DVOCROZ_UPDATE_BACKUP_PUBLIC_KEY=$env:UPDATE_BACKUP_PUBLIC_KEY" `
             "-DVOCROZ_UPDATE_MANIFEST_URL=$env:UPDATE_MANIFEST_URL" `
             "-DVOCROZ_RENDEZVOUS_URL=$env:RENDEZVOUS_URL"
           if ($LASTEXITCODE -ne 0) { throw 'configure に失敗しました' }

@@ -28,7 +28,9 @@ namespace fs = std::filesystem;
 }
 
 [[nodiscard]] update::ManifestVerifier make_verifier() {
-    return update::ManifestVerifier{update::parse_public_key_hex(kPublicKeyHex)};
+    // 現用と予備のどちらで署名したマニフェストも受け付ける
+    // （docs/adr/0065-update-signing-key-rotation.md）。
+    return update::ManifestVerifier{update::parse_trusted_keys(kPublicKeyHex, kBackupPublicKeyHex)};
 }
 
 [[nodiscard]] update::SemanticVersion running_version() {

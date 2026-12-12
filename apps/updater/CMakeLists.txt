@@ -6,6 +6,25 @@
 # 配信先と公開鍵はビルド時に埋め込む。空のままのビルドは更新を確認せず、受け付けもしない。
 set(VOCROZ_UPDATE_MANIFEST_URL "" CACHE STRING "更新マニフェストの HTTPS の URL")
 set(VOCROZ_UPDATE_PUBLIC_KEY "" CACHE STRING "更新マニフェストの Ed25519 公開鍵（64 桁の小文字の 16 進数）")
+set(VOCROZ_UPDATE_BACKUP_PUBLIC_KEY "" CACHE STRING
+  "更新マニフェストの予備の Ed25519 公開鍵（64 桁の小文字の 16 進数）。空なら現用の鍵だけを信頼する")
+# 予備の鍵は、現用の鍵を失ったり漏らしたりしたときの唯一の切り替えの手段になる
+# （docs/adr/0065-update-signing-key-rotation.md）。打ち間違えた予備の鍵は実行時に「すべて拒否」に
+# なるので、配る前に気付けるよう configure の時点で止める。
+if(NOT VOCROZ_UPDATE_BACKUP_PUBLIC_KEY STREQUAL "")
+  if(NOT VOCROZ_UPDATE_BACKUP_PUBLIC_KEY MATCHES "^[0-9a-f]+$" OR
+     NOT VOCROZ_UPDATE_PUBLIC_KEY MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "VOCROZ_UPDATE_PUBLIC_KEY と VOCROZ_UPDATE_BACKUP_PUBLIC_KEY は 64 桁の小文字の 16 進数で指定します")
+  endif()
+  string(LENGTH "${VOCROZ_UPDATE_PUBLIC_KEY}" _vocroz_current_key_length)
+  string(LENGTH "${VOCROZ_UPDATE_BACKUP_PUBLIC_KEY}" _vocroz_backup_key_length)
+  if(NOT _vocroz_current_key_length EQUAL 64 OR NOT _vocroz_backup_key_length EQUAL 64)
+    message(FATAL_ERROR "VOCROZ_UPDATE_PUBLIC_KEY と VOCROZ_UPDATE_BACKUP_PUBLIC_KEY は 64 桁の小文字の 16 進数で指定します")
+  endif()
+  if(VOCROZ_UPDATE_BACKUP_PUBLIC_KEY STREQUAL VOCROZ_UPDATE_PUBLIC_KEY)
+    message(FATAL_ERROR "VOCROZ_UPDATE_BACKUP_PUBLIC_KEY には VOCROZ_UPDATE_PUBLIC_KEY と別の鍵を指定します")
+  endif()
+endif()
 configure_file(src/update_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/update_config.h @ONLY)
 
 vocroz_add_app(pa_updater pa-updater src/main.cpp src/launch_options.cpp)
