@@ -211,7 +211,9 @@ OS に依存しない部分は Linux の CI で確かめています。
 Windows の CI（`Windows (MSVC)`）では `video_io_tests` が次のことを確かめています。CI には GPU がないので、
 H.264 はソフトウェアのエンコーダー（Media Foundation の Microsoft のエンコーダー）を WARP のデバイスで使います。
 
-- `mf_h264_encoder_test`: NV12 のフレームを H.264 にし、最初のフレームが SPS と PPS 付きの IDR になること、IDR の求めが効くこと
+- `mf_h264_encoder_test`: NV12 のフレームを H.264 にし、最初のフレームが SPS と PPS 付きの IDR になること、IDR の求めが効くこと。
+  NV12 への変換と同じく、WARP がビデオプロセッサーを持たない環境ではスキップされます。今の CI の runner ではスキップされるので、
+  実機の試験 1 で必ず確かめます
 - `mf_aac_encoder_test`: 48 kHz ステレオの PCM を AAC-LC にし、AudioSpecificConfig と時刻が続くこと
 - `win32_recording_storage_test`: 目印とファイルの作成、既にあるファイルを上書きしないこと、切り詰め、目印の削除
 
@@ -219,7 +221,8 @@ H.264 はソフトウェアのエンコーダー（Media Foundation の Microsof
 
 CI では次のことを確かめられないので、実機で確かめます。
 
-- 実際の GPU のハードウェアエンコーダー（NVENC、Quick Sync、AMF）を選び、1080p60 で遅れずにエンコードできること
+- H.264 のエンコード（`mf_h264_encoder_test`。CI ではスキップされる）と、実際の GPU のハードウェアエンコーダー（NVENC、Quick Sync、AMF）を
+  選び、1080p60 で遅れずにエンコードできること
 - AAC のエンコーダーの先頭の遅延（priming）を 1024 サンプルとして時刻を合わせていることが、実際のエンコーダーで正しいこと
 - `pa-video` と `pa-engine` を強制終了したファイルの復旧と、再生ソフトでの再生
 - 実際のディスクでの容量不足と書き出しの停滞
@@ -239,7 +242,8 @@ CI では次のことを確かめられないので、実機で確かめます�
 
 ### V7.3 試験
 
-1. **実機での単体テスト**: PC-A と PC-C で `video_io_tests.exe` を実行し、エンコーダーのテストがスキップされずに成功することを確かめる。
+1. **実機での単体テスト**: PC-A と PC-C で `video_io_tests.exe` を実行し、エンコーダーのテスト（`MfH264EncoderTest`、`MfAacEncoderTest`）が
+   スキップされずに成功することを確かめる。
    録画中にタスクマネージャーのパフォーマンスのタブで、GPU の「Video Encode」の使用率が上がること（ハードウェアの
    エンコーダーが使われていること）を記録する。
 2. **録画と再生**: 1080p60 のキャンバスで番組を出し、録画を 5 分して止める。メディアフォルダのテイクのフォルダ（`YYYYMMDD-HHMMSS`）に
