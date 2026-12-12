@@ -2,7 +2,9 @@
 // ルーティング画面（Container）。
 // 構成の編集はすべてステージングとしてエンジンへ送り、検証の結果とともに戻った構成を表示する。
 // 音が変わるのは「適用」を押したときだけで、遅延ノードを通るループは承認の操作がなければ適用しない
-// （docs/adr/0026-routing-staging.md）。適用中のバスとセンドのフェーダーとミュートは下の段で操作する。
+// （docs/adr/0026-routing-staging.md）。適用中のバス、音源、センドのフェーダーとミュートは下の段で操作する。
+// 音源（VSTi）と MIDI の経路もここで編集し、MIDI の Panic もここから送る
+// （docs/adr/0056-instrument-and-midi-routing.md）。
 
 import { useState } from "preact/hooks";
 import { t, type MessageKey } from "../../i18n/i18n";
@@ -10,6 +12,8 @@ import type { EngineClient } from "../../ipc/engine-client";
 import type {
   ChannelStrip,
   DiscreteCommandBody,
+  MidiDevice,
+  MidiSourceKind,
   RoutingConfig,
   RoutingInfo,
   RoutingIssue,
@@ -25,6 +29,8 @@ import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
 import { InsertsSection } from "./InsertsSection";
+import { InstrumentsSection } from "./InstrumentsSection";
+import { MidiRoutesSection } from "./MidiRoutesSection";
 import { PluginScanView } from "./PluginScanView";
 import { RouteLevelsView } from "./RouteLevelsView";
 import { RoutingEditor, type NodeOption } from "./RoutingEditor";
@@ -52,7 +58,7 @@ export interface RoutingScreenProps {
 /** entity "plugins" に送るコマンド。 */
 type PluginCommandBody = Extract<
   DiscreteCommandBody,
-  { type: "rescan_plugins" } | { type: "open_plugin_editor" }
+  { type: "rescan_plugins" } | { type: "open_plugin_editor" } | { type: "midi_panic" }
 >;
 
 const kIssueKey: Record<RoutingIssue, MessageKey> = {
@@ -71,11 +77,26 @@ const kIssueKey: Record<RoutingIssue, MessageKey> = {
   INVALID_MIDI_ROUTE: "routing.issue.INVALID_MIDI_ROUTE",
 };
 
+/** MIDI の経路の送り元の表示名。つながっていないデバイスは ID で示す。 */
+function makeSourceLabelOf(
+  devices: readonly MidiDevice[],
+  nodeLabel: (entityId: string) => string,
+): (kind: MidiSourceKind, sourceId: string) => string {
+  return (kind, sourceId) => {
+    if (kind === "STRIP") return t("routing.midi_source_strip", { name: nodeLabel(sourceId) });
+    const device = devices.find((d) => d.id === sourceId);
+    return device !== undefined
+      ? device.name || device.id
+      : t("routing.midi_device_missing", { id: sourceId });
+  };
+}
+
 /** ノードの表示名を引く関数を作る。名前のないバスや出力は entity_id で示す。 */
 function makeLabelOf(
   config: RoutingConfig,
   applied: RoutingConfig,
   channels: readonly ChannelStrip[],
+  devices: readonly MidiDevice[],
   pluginName: (pluginId: string) => string,
 ): (entityId: string) => string {
   const labels = new Map<string, string>();
@@ -88,8 +109,13 @@ function makeLabelOf(
     for (const d of source.delays) {
       labels.set(d.entity_id, t("routing.delay_name", { ms: d.delay_ms }));
     }
+    // 名前のない音源は VSTi の名前で示す。
+    for (const i of source.instruments) {
+      labels.set(i.entity_id, i.name || pluginName(i.plugin_id));
+    }
   }
   const nodeLabel = (entityId: string) => labels.get(entityId) ?? entityId;
+  const sourceLabel = makeSourceLabelOf(devices, nodeLabel);
   for (const source of [applied, config]) {
     for (const s of source.sends) {
       labels.set(s.entity_id, `${nodeLabel(s.from)} → ${nodeLabel(s.to)}`);
@@ -97,6 +123,12 @@ function makeLabelOf(
     // 挿入は、挿す先とプラグインの名前で示す（検証の問題の箇所を読めるようにするため）。
     for (const i of source.inserts) {
       labels.set(i.entity_id, `${nodeLabel(i.target)} / ${pluginName(i.plugin_id)}`);
+    }
+    for (const r of source.midi_routes) {
+      labels.set(
+        r.entity_id,
+        `${sourceLabel(r.source_kind, r.source_id)} → ${nodeLabel(r.instrument)}`,
+      );
     }
   }
   return nodeLabel;
@@ -138,15 +170,12 @@ export function RoutingScreen({
     return <EngineWaiting engineLink={engineLink} />;
   }
 
-  const { routing, channels } = state;
+  const { routing, channels, session } = state;
   const config = editingConfig(routing);
   const check = routing.staged?.check ?? null;
-  const labelOf = makeLabelOf(
-    config,
-    routing.applied,
-    channels,
-    (pluginId) => plugins.find(pluginId)?.name ?? pluginId,
-  );
+  const pluginName = (pluginId: string) => plugins.find(pluginId)?.name ?? pluginId;
+  const labelOf = makeLabelOf(config, routing.applied, channels, session.midi_devices, pluginName);
+  const sourceLabelOf = makeSourceLabelOf(session.midi_devices, labelOf);
   const pending = command.isPending(routing.entity_id);
   const approved = approvedRevision === routing.revision;
 
@@ -154,7 +183,9 @@ export function RoutingScreen({
   const strips = channels.map((c) => option(c.entity_id));
   const buses = config.buses.map((b) => option(b.entity_id));
   const delays = config.delays.map((d) => option(d.entity_id));
-  const sources = [option("master"), ...strips, ...buses, ...delays];
+  // 音源はセンドの送り元にはなれるが、送り先にはなれない（音声の入力を持たないため）。
+  const instrumentNodes = config.instruments.map((i) => option(i.entity_id));
+  const sources = [option("master"), ...strips, ...buses, ...instrumentNodes, ...delays];
   const destinations = [
     option("master"),
     ...buses,
@@ -165,11 +196,13 @@ export function RoutingScreen({
   // 挿せる先はストリップ、バス、Master。挿せるのは音声入力を持つプラグインだけ（VSTi は挿入にしない）。
   const insertTargets = [option("master"), ...strips, ...buses];
   const effects = pluginState.catalog.filter((p) => !p.is_instrument);
+  const synths = pluginState.catalog.filter((p) => p.is_instrument);
   const pluginInfo = pluginState.info;
-  // 読み込みの状態は適用中の挿入にだけある。ステージング中に足しただけの挿入には出さない。
-  const statusOf = (insertId: string) =>
-    routing.applied.inserts.some((i) => i.entity_id === insertId)
-      ? pluginInfo?.inserts.find((s) => s.entity_id === insertId)
+  // 読み込みの状態は適用中の挿入と音源にだけある。ステージング中に足しただけのものには出さない。
+  const statusOf = (slotId: string) =>
+    routing.applied.inserts.some((i) => i.entity_id === slotId) ||
+    routing.applied.instruments.some((i) => i.entity_id === slotId)
+      ? pluginInfo?.inserts.find((s) => s.entity_id === slotId)
       : undefined;
   const pluginCommand = (body: PluginCommandBody) => {
     if (pluginInfo !== null) command.send(pluginInfo.entity_id, pluginInfo.revision, body);
@@ -255,6 +288,33 @@ export function RoutingScreen({
             onOpenEditor={(insertId) =>
               pluginCommand({ type: "open_plugin_editor", insert_id: insertId })
             }
+          />
+          <InstrumentsSection
+            config={config}
+            check={check}
+            targets={[option("master"), ...buses]}
+            plugins={synths}
+            statusOf={statusOf}
+            labelOf={labelOf}
+            newId={(prefix) => nextRoutingId(prefix, routing, config)}
+            disabled={pending}
+            onChange={stage}
+            onOpenEditor={(instrumentId) =>
+              pluginCommand({ type: "open_plugin_editor", insert_id: instrumentId })
+            }
+          />
+          <MidiRoutesSection
+            config={config}
+            devices={session.midi_devices}
+            strips={strips}
+            check={check}
+            labelOf={labelOf}
+            sourceLabelOf={sourceLabelOf}
+            newId={(prefix) => nextRoutingId(prefix, routing, config)}
+            disabled={pending}
+            panicPending={pluginInfo === null || command.isPending(pluginInfo.entity_id)}
+            onChange={stage}
+            onPanic={() => pluginCommand({ type: "midi_panic" })}
           />
           <PluginScanView
             info={pluginInfo}

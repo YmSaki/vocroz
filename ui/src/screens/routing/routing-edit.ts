@@ -10,6 +10,8 @@ import type {
   RoutingConfig,
   RoutingInfo,
   RoutingInsert,
+  RoutingInstrument,
+  RoutingMidiRoute,
   RoutingOutput,
   RoutingSend,
 } from "../../ipc/messages";
@@ -21,6 +23,8 @@ export const kRoutingIdPrefix = {
   send: "send-",
   delay: "delay-",
   insert: "fx-",
+  instrument: "inst-",
+  midiRoute: "midi-",
 } as const;
 
 /** 新しい遅延ノードの遅延（ms）。フィードバックの戻りとして聞き分けやすい長さにする。 */
@@ -74,6 +78,8 @@ function allIds(config: RoutingConfig): string[] {
     ...config.sends.map((s) => s.entity_id),
     ...config.delays.map((d) => d.entity_id),
     ...config.inserts.map((i) => i.entity_id),
+    ...config.instruments.map((i) => i.entity_id),
+    ...config.midi_routes.map((r) => r.entity_id),
   ];
 }
 
@@ -126,6 +132,12 @@ export function removeNode(config: RoutingConfig, entityId: string): RoutingConf
     sends: config.sends.filter((s) => s.from !== entityId && s.to !== entityId),
     // 挿す先がなくなった挿入は、エンジンの検証で UNKNOWN_NODE になるので一緒に取り除く。
     inserts: config.inserts.filter((i) => i.target !== entityId),
+    // 流す先のバスがなくなった音源は、音源と MIDI の経路を残して Master へ流し直す。音源を消すと
+    // 弾いている人の音が消えるうえ、VSTi の読み込みからやり直しになるため。音源の段は初期ミュートの
+    // ままなので、流し直しても適用の前後で急に音が出ることはない。
+    instruments: config.instruments.map((i) =>
+      i.target === entityId ? { ...i, target: "master" } : i,
+    ),
   };
 }
 
@@ -240,4 +252,79 @@ export function updateInputDelay(
       d.strip_id === stripId ? { ...d, delay_ms: delayMs } : d,
     ),
   };
+}
+
+/** 音源を足す。 */
+export function addInstrument(config: RoutingConfig, instrument: RoutingInstrument): RoutingConfig {
+  return { ...config, instruments: [...config.instruments, instrument] };
+}
+
+/**
+ * 音源を取り除く。その音源へ送る MIDI の経路と、音源から出るセンドも一緒に取り除く。
+ * 送り先のない経路やセンドを残しても適用できないので、操作 1 回で適用できる形に戻せるようにする。
+ */
+export function removeInstrument(config: RoutingConfig, entityId: string): RoutingConfig {
+  return {
+    ...config,
+    instruments: config.instruments.filter((i) => i.entity_id !== entityId),
+    midi_routes: config.midi_routes.filter((r) => r.instrument !== entityId),
+    sends: config.sends.filter((s) => s.from !== entityId),
+  };
+}
+
+/** 音源の名前、VSTi、流す先を変える。VSTi を選び直すと、エンジンは新しい VSTi を読み込む。 */
+export function updateInstrument(
+  config: RoutingConfig,
+  entityId: string,
+  patch: Partial<Omit<RoutingInstrument, "entity_id">>,
+): RoutingConfig {
+  return {
+    ...config,
+    instruments: config.instruments.map((i) => (i.entity_id === entityId ? { ...i, ...patch } : i)),
+  };
+}
+
+/**
+ * 音源の VSTi を読み込み直す。entity_id だけを新しくし、MIDI の経路とセンドも新しい entity_id へ
+ * 付け替える。挿入と同じく、失敗した VSTi を新しい音源として読み込み直させるのが失敗を解く操作になる。
+ * 新しい entity_id の音源の段はミュートで始まる。
+ * @param newId 新しい entity_id
+ */
+export function reloadInstrument(
+  config: RoutingConfig,
+  entityId: string,
+  newId: string,
+): RoutingConfig {
+  return {
+    ...config,
+    instruments: config.instruments.map((i) =>
+      i.entity_id === entityId ? { ...i, entity_id: newId } : i,
+    ),
+    midi_routes: config.midi_routes.map((r) =>
+      r.instrument === entityId ? { ...r, instrument: newId } : r,
+    ),
+    sends: config.sends.map((s) => (s.from === entityId ? { ...s, from: newId } : s)),
+  };
+}
+
+/** MIDI の経路を足す。 */
+export function addMidiRoute(config: RoutingConfig, route: RoutingMidiRoute): RoutingConfig {
+  return { ...config, midi_routes: [...config.midi_routes, route] };
+}
+
+/** MIDI の経路の送り元か送り先を変える。 */
+export function updateMidiRoute(
+  config: RoutingConfig,
+  entityId: string,
+  patch: Partial<Omit<RoutingMidiRoute, "entity_id">>,
+): RoutingConfig {
+  return {
+    ...config,
+    midi_routes: config.midi_routes.map((r) => (r.entity_id === entityId ? { ...r, ...patch } : r)),
+  };
+}
+
+/** MIDI の経路を取り除く。 */
+export function removeMidiRoute(config: RoutingConfig, entityId: string): RoutingConfig {
+  return { ...config, midi_routes: config.midi_routes.filter((r) => r.entity_id !== entityId) };
 }

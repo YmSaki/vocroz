@@ -261,6 +261,121 @@ describe("プラグインの挿入", () => {
   });
 });
 
+describe("音源と MIDI の経路", () => {
+  const instrumentsSection = () => screen.getByRole("region", { name: "音源（VSTi）" });
+  const midiSection = () => screen.getByRole("region", { name: "MIDI の経路" });
+
+  /** Demo Synth の音源を Master へ流し、MIDI キーボードから送る構成。 */
+  function pianoConfig(): RoutingConfig {
+    return {
+      ...echoConfigWithoutLoop(),
+      instruments: [
+        { entity_id: "inst-1", name: "Piano", plugin_id: "VST3-DemoSynth", target: "master" },
+      ],
+      midi_routes: [
+        {
+          entity_id: "midi-1",
+          source_kind: "DEVICE",
+          source_id: "fake-midi-keyboard",
+          instrument: "inst-1",
+        },
+      ],
+    };
+  }
+
+  it("音源は VSTi だけを選べ、適用するとミュートのレベルと読み込みの状態が出る", async () => {
+    const add = within(midiSection()).getByRole("button", { name: "MIDI の経路を追加" });
+    // 音源がなければ MIDI の経路は足せない。
+    expect(add).toHaveProperty("disabled", true);
+    fireEvent.click(within(instrumentsSection()).getByRole("button", { name: "音源を追加" }));
+    await advance(20);
+    expect(engine.snapshot().routing.staged?.config.instruments).toEqual([
+      { entity_id: "inst-1", name: "音源 1", plugin_id: "VST3-DemoSynth", target: "master" },
+    ]);
+    const select = within(instrumentsSection()).getByRole("combobox", { name: "音源 1 の VSTi" });
+    const names = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(names).toEqual(["Demo Synth"]);
+
+    fireEvent.click(applyButton());
+    await advance(20);
+    expect(within(instrumentsSection()).getByText("使用中")).toBeTruthy();
+    // 新しい音源の段はミュートで始まる（初期ミュート）。
+    const level = screen.getByRole("group", { name: "音源 1" });
+    expect(within(level).getByRole("button", { name: "音源 1 のミュート" })).toHaveProperty(
+      "ariaPressed",
+      "true",
+    );
+  });
+
+  it("MIDI の経路はつながっている MIDI デバイスと子機を送り元に選べる", async () => {
+    await stage({ ...pianoConfig(), midi_routes: [] });
+    fireEvent.click(within(midiSection()).getByRole("button", { name: "MIDI の経路を追加" }));
+    await advance(20);
+    expect(engine.snapshot().routing.staged?.config.midi_routes).toEqual([
+      {
+        entity_id: "midi-1",
+        source_kind: "DEVICE",
+        source_id: "fake-midi-keyboard",
+        instrument: "inst-1",
+      },
+    ]);
+    const source = within(midiSection()).getByRole("combobox", {
+      name: "Demo MIDI Keyboard → Piano の送り元",
+    });
+    const names = Array.from(source.querySelectorAll("option")).map((o) => o.textContent);
+    expect(names[0]).toBe("Demo MIDI Keyboard");
+    expect(names).toContain("子機 Vo 山田");
+    fireEvent.change(source, { target: { value: "STRIP:ch1" } });
+    await advance(20);
+    expect(engine.snapshot().routing.staged?.config.midi_routes[0]).toMatchObject({
+      source_kind: "STRIP",
+      source_id: "ch1",
+    });
+  });
+
+  it("つながっていないデバイスへの経路も、そのデバイスとわかる形で残す", async () => {
+    await stage({
+      ...pianoConfig(),
+      midi_routes: [
+        { entity_id: "midi-1", source_kind: "DEVICE", source_id: "gone", instrument: "inst-1" },
+      ],
+    });
+    expect(within(midiSection()).getByText("つながっていないデバイス（gone）")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("未適用の変更があります");
+  });
+
+  it("同じ送り元と音源の組を重ねた構成は、理由を示して適用させない", async () => {
+    const config = pianoConfig();
+    await stage({
+      ...config,
+      midi_routes: [...config.midi_routes, { ...config.midi_routes[0]!, entity_id: "midi-2" }],
+    });
+    expect(screen.getByRole("status").textContent).toContain(
+      "MIDI の経路の送り元か送り先が正しくないか、同じ経路が重なっています",
+    );
+    expect(applyButton()).toHaveProperty("disabled", true);
+  });
+
+  it("音源を消すと、その音源への MIDI の経路も一緒に消す", async () => {
+    await stage(pianoConfig());
+    fireEvent.click(within(instrumentsSection()).getByRole("button", { name: "Piano を削除" }));
+    await advance(20);
+    const staged = engine.snapshot().routing.staged?.config;
+    expect(staged?.instruments).toEqual([]);
+    expect(staged?.midi_routes).toEqual([]);
+  });
+
+  it("MIDI Panic は構成を変えずに midi_panic を送る", async () => {
+    const send = vi.spyOn(engine, "send");
+    fireEvent.click(within(midiSection()).getByRole("button", { name: "MIDI Panic" }));
+    await advance(20);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "midi_panic", entity_id: "plugins" }),
+    );
+    expect(engine.snapshot().routing.staged).toBeNull();
+  });
+});
+
 describe("プラグインのスキャン", () => {
   it("再スキャンを押すとすぐにスキャン中になり、終わると使えるプラグインの数を出す", async () => {
     const section = screen.getByRole("region", { name: "プラグインのスキャン" });

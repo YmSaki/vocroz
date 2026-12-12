@@ -138,9 +138,13 @@ async function main(): Promise<void> {
     }
     // プラグインの失敗はミキサーの窓で知らせる。ルーティングの窓でも知らせると、2 つの窓に同じ通知が出るため。
     connectPluginNotices(plugins, toasts, (insertId) => {
-      const insert = store.get()?.routing.applied.inserts.find((i) => i.entity_id === insertId);
-      if (insert === undefined) return insertId;
-      return plugins.find(insert.plugin_id)?.name ?? insert.plugin_id;
+      // 音源（VSTi）も挿入と同じ読み込みの状態を持つので、同じ通知を出す。
+      const applied = store.get()?.routing.applied;
+      const slot =
+        applied?.inserts.find((i) => i.entity_id === insertId) ??
+        applied?.instruments.find((i) => i.entity_id === insertId);
+      if (slot === undefined) return insertId;
+      return plugins.find(slot.plugin_id)?.name ?? slot.plugin_id;
     });
     // ブラウザでの開発時は窓を開けないので、同じ窓で切り替える。
     // ストアは画面をまたいで共有するので、切り替えてもエンジンの状態を取り直さない。
@@ -155,6 +159,7 @@ async function main(): Promise<void> {
           linkStats,
           toasts,
           updates,
+          plugins,
           onOpenRouting: windows !== undefined ? () => windows.openRouting() : showRouting,
           onOpenMedia: windows !== undefined ? () => windows.openMedia() : showMedia,
         }),

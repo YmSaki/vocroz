@@ -2,7 +2,7 @@
 // 親機のミキサー画面（Container）。
 // ストアを購読して描画し、操作をコマンドにしてエンジンへ送る。
 //
-// レイアウト: 上部のステータス帯、ルーティング画面とメディア画面と外部出力と開発中の機能のツールバー、
+// レイアウト: 上部のステータス帯、ルーティング画面とメディア画面と外部出力と MIDI の Panic と開発中の機能のツールバー、
 // 中央のチャンネル領域（横スクロール）、必要に応じて承認パネルと外部出力のパネルと通知履歴、右端に固定した Master。
 
 import { useState } from "preact/hooks";
@@ -21,6 +21,7 @@ import type { MeterStore } from "../../state/meter-store";
 import type { EngineLinkStore } from "../../state/engine-link-store";
 import type { MixerStore } from "../../state/mixer-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
+import type { PluginStore } from "../../state/plugin-store";
 import type { ToastStore } from "../../state/toast-store";
 import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
@@ -50,6 +51,8 @@ export interface MixerScreenProps {
   toasts: ToastStore;
   /** 更新の確認と適用の状態（remote-pa が持つ）。 */
   updates: UpdateStore;
+  /** プラグインの状態。MIDI の Panic の送り先（entity "plugins"）に使う。 */
+  plugins: PluginStore;
   /** ルーティング画面を開く。 */
   onOpenRouting: () => void;
   /** メディア画面（録音とメディアプレイヤー）を開く。 */
@@ -62,7 +65,6 @@ export interface MixerScreenProps {
 export const kMixerPlannedFeatures: readonly MessageKey[] = [
   "feature.virtual_device",
   "feature.vst",
-  "feature.midi",
   "feature.video",
 ];
 
@@ -78,6 +80,7 @@ export function MixerScreen({
   linkStats,
   toasts,
   updates: updateStore,
+  plugins,
   onOpenRouting,
   onOpenMedia,
   writeClipboard = defaultWriteClipboard,
@@ -85,6 +88,7 @@ export function MixerScreen({
   const state = useStore(store);
   const toastState = useStore(toasts);
   const links = useStore(linkStats);
+  const pluginInfo = useStore(plugins).info;
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
   const updates = useUpdate(client, updateStore, toasts);
@@ -167,6 +171,22 @@ export function MixerScreen({
         </button>
         <button type="button" class="mixer-toolbar__button" onClick={onOpenMedia}>
           {t("feature.media")}
+        </button>
+        {/* 音源（VSTi）と MIDI の経路はルーティング画面で編集する（docs/adr/0056-instrument-and-midi-routing.md）。 */}
+        <button type="button" class="mixer-toolbar__button" onClick={onOpenRouting}>
+          {t("feature.midi")}
+        </button>
+        {/* 鳴りっぱなしのノートは本番中にすぐ止めたいので、ルーティング画面を開かずに押せるようにする。 */}
+        <button
+          type="button"
+          class="mixer-toolbar__button midi-panic"
+          disabled={pluginInfo === null || command.isPending(pluginInfo.entity_id)}
+          onClick={() => {
+            if (pluginInfo === null) return;
+            command.send(pluginInfo.entity_id, pluginInfo.revision, { type: "midi_panic" });
+          }}
+        >
+          {t("midi.panic")}
         </button>
         <button
           type="button"
