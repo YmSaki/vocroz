@@ -15,6 +15,11 @@ export interface Toast {
   id: number;
   severity: ToastSeverity;
   text: string;
+  /**
+   * 利用者が次に何をすればよいかの一文（ローカライズ済み）。エラーコードやエンジンの通知のように、
+   * 原因だけでは次の手が分からないものに添える。
+   */
+  hint?: string;
   /** 通知した時刻（Date.now() の値）。履歴の表示に使う。 */
   createdAt: number;
 }
@@ -53,10 +58,17 @@ export class ToastStore extends Store<ToastState> {
    * 通知を出す。
    * @param severity 通知の種類
    * @param text 表示する文言（ローカライズ済み）
+   * @param hint 対処案の一文（ローカライズ済み）。なければ省く
    * @returns 通知の ID
    */
-  push(severity: ToastSeverity, text: string): number {
-    const toast: Toast = { id: this.nextId++, severity, text, createdAt: this.clock() };
+  push(severity: ToastSeverity, text: string, hint?: string): number {
+    const toast: Toast = {
+      id: this.nextId++,
+      severity,
+      text,
+      ...(hint !== undefined ? { hint } : {}),
+      createdAt: this.clock(),
+    };
     const current = this.get();
     let visible = [...current.visible, toast];
     while (visible.length > kMaxVisibleToasts) {

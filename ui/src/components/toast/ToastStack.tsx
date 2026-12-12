@@ -11,6 +11,8 @@ export interface ToastItem {
   id: number;
   severity: "info" | "warning" | "error";
   text: string;
+  /** 対処案の一文。あれば本文の下に添える。 */
+  hint?: string;
 }
 
 /** トーストの表示の props。 */
@@ -33,7 +35,10 @@ export function ToastStack({ toasts, rightInset, onDismiss }: ToastStackProps) {
           class={`toast toast--${toast.severity}`}
           role={toast.severity === "info" ? "status" : "alert"}
         >
-          <span class="toast__text">{toast.text}</span>
+          <span class="toast__text">
+            {toast.text}
+            {toast.hint !== undefined ? <span class="toast__hint">{toast.hint}</span> : null}
+          </span>
           <button
             type="button"
             class="toast__close"

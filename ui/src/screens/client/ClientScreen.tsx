@@ -27,7 +27,7 @@ import type { OptimisticStore } from "../../state/optimistic-store";
 import type { ToastStore } from "../../state/toast-store";
 import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
-import { errorText } from "../shared/feedback";
+import { errorHint, errorText } from "../shared/feedback";
 import { NotificationHistoryLayer } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
@@ -143,10 +143,14 @@ export function ClientScreen({
                 {state.client_state === "FAILED" && state.failure_code !== null ? (
                   <p class="client-alert" role="alert">
                     {errorText(state.failure_code)}
+                    <span class="client-alert__hint">{errorHint(state.failure_code)}</span>
                   </p>
                 ) : null}
                 {state.client_state === "DISCONNECTED" && state.failure_code !== null ? (
-                  <p class="client-note">{errorText(state.failure_code)}</p>
+                  <p class="client-note">
+                    {errorText(state.failure_code)}
+                    <span class="client-note__hint">{errorHint(state.failure_code)}</span>
+                  </p>
                 ) : null}
                 <label class="client-field">
                   <span>{t("client.invite_label")}</span>

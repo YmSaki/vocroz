@@ -149,6 +149,13 @@
     color: var(--color-text-dim);
 }
 
+/* 接続できなかった原因の次の行に、次に何をすればよいかを出す。 */
+.client-alert__hint,
+.client-note__hint {
+    display: block;
+    margin-top: 4px;
+}
+
 .client-send {
     display: flex;
     gap: 16px;

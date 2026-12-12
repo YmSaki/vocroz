@@ -18,14 +18,48 @@ export function errorText(code: string): string {
 }
 
 /**
- * 離散コマンドが失敗したときにエラーのトーストを出す。成功したときは何もしない
+ * エラーコードに添える対処案（利用者が次に何をすればよいかの一文）を返す。
+ * 原因の文だけでは次の手が分からず、本番中に操作が止まるため、すべてのコードに対処案を用意する。
+ * 未知のコードには汎用の対処案を返す。
+ * @param code エンジンが返したエラーコード
+ */
+export function errorHint(code: string): string {
+  const key = `error_hint.${code}`;
+  return isMessageKey(key) ? t(key) : t("error_hint.unknown");
+}
+
+/**
+ * エラーの原因と対処案を 2 行にまとめる。ストリップやステータス帯のように、
+ * 原因を短く出してツールチップで詳しく見せる場所に使う。
+ * @param code エンジンが返したエラーコード
+ */
+export function errorDetail(code: string): string {
+  return `${errorText(code)}\n${errorHint(code)}`;
+}
+
+/**
+ * エンジンからの通知に添える対処案を返す。未知のコードには汎用の対処案を返す。
+ * @param code 通知の種別
+ * @param params 文言に埋め込む値（参加者名など）
+ */
+export function noticeHint(code: string, params: Readonly<Record<string, string>> = {}): string {
+  const key = `notice_hint.${code}`;
+  return isMessageKey(key) ? t(key, params) : t("notice_hint.unknown");
+}
+
+/**
+ * 離散コマンドが失敗したときに、対処案を添えたエラーのトーストを出す。成功したときは何もしない
  * （表示はエンジンから届く状態で更新される）。
  * @param result コマンドの結果
  * @param toasts トーストのストア
  */
 export function reportCommandResult(result: CommandResult, toasts: ToastStore): void {
   if (result.ok) return;
-  toasts.push("error", t("toast.command_failed", { reason: errorText(result.error_code) }));
+  toasts.push(
+    "error",
+    t("toast.command_failed", { reason: errorText(result.error_code) }),
+    errorHint(result.error_code),
+  );
 }
 
 /**
@@ -64,7 +98,7 @@ export function connectContinuousFeedback(
 }
 
 /**
- * エンジンからの通知（notice）をトーストで表示するようにつなぐ。
+ * エンジンからの通知（notice）を、対処案を添えてトーストで表示するようにつなぐ。
  * @param client エンジンのクライアント
  * @param toasts トーストのストア
  * @returns つなぎを外す関数
@@ -76,7 +110,7 @@ export function connectNotices(client: EngineClient, toasts: ToastStore): () => 
     const text = isMessageKey(key)
       ? t(key, message.params)
       : t("notice.unknown", { code: message.code });
-    toasts.push(message.severity, text);
+    toasts.push(message.severity, text, noticeHint(message.code, message.params));
   });
 }
 

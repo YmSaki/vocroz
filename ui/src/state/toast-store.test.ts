@@ -4,6 +4,15 @@ import { FakeTimers } from "../utils/fake-timers";
 import { kInfoToastMs, kMaxVisibleToasts, kWarningToastMs, ToastStore } from "./toast-store";
 
 describe("ToastStore", () => {
+  it("対処案は通知と一緒に表示と履歴に残し、渡さなければ持たない", () => {
+    const store = new ToastStore(new FakeTimers(), () => 0);
+    store.push("error", "原因", "対処案");
+    store.push("info", "情報");
+    expect(store.get().visible.map((t) => t.hint)).toEqual(["対処案", undefined]);
+    expect(store.get().history[1]?.hint).toBe("対処案");
+    expect("hint" in (store.get().history[0] ?? {})).toBe(false);
+  });
+
   it("同時に表示するのは最大 3 件で、あふれた古い通知は履歴にだけ残す", () => {
     const store = new ToastStore(new FakeTimers(), () => 0);
     for (let i = 1; i <= 5; i++) store.push("info", `n${i}`);
