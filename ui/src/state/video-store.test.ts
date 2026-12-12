@@ -71,6 +71,28 @@ describe("VideoStore", () => {
     expect(store.get().sources.size).toBe(0);
   });
 
+  it("映像の外部出力を取り込み、エンジンの喪失で捨てる", () => {
+    const store = new VideoStore();
+    const output = {
+      entity_id: "video_output",
+      revision: 3,
+      config: {
+        host: "192.0.2.10",
+        port: 9000,
+        latency_ms: 120,
+        key_length: "AES_256" as const,
+        stream_id: "",
+      },
+      passphrase_configured: true,
+      state: "RUNNING" as const,
+      last_result: "OK" as const,
+    };
+    store.apply({ type: "video_output_updated", output });
+    expect(store.get().output).toEqual(output);
+    store.apply({ type: "engine_lost" });
+    expect(store.get().output).toBeNull();
+  });
+
   it("プレビューとほかの画面のメッセージでは変わらない", () => {
     const store = new VideoStore();
     const before = store.get();

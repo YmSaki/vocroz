@@ -25,6 +25,11 @@
 
 - 映像: ソースとシーンの追加、変更、削除、プログラムのシーンの切り替え、キャンバスの変更のコマンドの適用と revision、レイヤーのドラッグの後勝ち、ソースを見失ったときの通知、設定への保存と起動時の復元、番組にシーンを出したときの映像のプロセスの起動の依頼と、UI の接続時のプロセスの状態の送信（`src/video_desk`。規則は `video` の `VideoProduction`、`docs/adr/0046-video-architecture.md`）
 - 映像の録画: `video_recorder` の開始と停止のコマンドの適用と revision、映像のプロセスからの録画の知らせの反映、失敗ごとの通知、映像のプロセスの異常終了での停止と復旧の依頼、起動時に見つかった閉じられなかった録画の復旧の依頼、録画中のキャンバスの変更の拒否（`src/video_recorder_desk`。`docs/adr/0046-video-architecture.md`）
+- 映像の外部出力: `video_output` の設定、passphrase、開始と停止、接続テストのコマンドの適用と revision、設定の保存と起動時の復元
+  （passphrase は `SecretStore` の `kVideoOutputPassphrase` に置き、UI へは設定済みかどうかだけを返す）、映像のプロセスからの
+  知らせの反映（止めた後に届く古い知らせは、開始と接続テストの数を数えて捨てる）、失敗ごとの通知、映像のプロセスの異常終了での停止、
+  接続中と送信中のキャンバスの変更の拒否（`src/video_output_desk`。`docs/adr/0046-video-architecture.md`）。起動時は止まった状態から始め、
+  映像のプロセスが起動し直しても自動では再開しない
 
 ワイヤーフォーマットの外枠と暗号化（`transport`）、DSP（`audio-core`）、ソケットと HTTP（`network`）、設定ファイルの形式（`persistence`）は持ちません。
 

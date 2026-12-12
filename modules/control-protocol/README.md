@@ -1,7 +1,7 @@
 # control-protocol
 
 UI とエンジンの間でやり取りするメッセージを 1 か所で定義するモジュールです。レイヤーはドメインで、依存してよいのは `common` だけです（AGENTS.md 4.2）。
-メッセージの形、revision の進め方、検証の範囲は `docs/adr/0015-control-protocol-messages.md` で、ルーティングのメッセージは `docs/adr/0026-routing-staging.md` で、SRTP 外部出力のメッセージは `docs/adr/0040-srtp-external-output.md` で決めています。
+メッセージの形、revision の進め方、検証の範囲は `docs/adr/0015-control-protocol-messages.md` で、ルーティングのメッセージは `docs/adr/0026-routing-staging.md` で、SRTP 外部出力のメッセージは `docs/adr/0040-srtp-external-output.md` で、映像（映像の外部出力の `set_video_output_config`、`set_video_output_passphrase`、`set_video_output_running`、`test_video_output` と `video_output_updated` を含む）のメッセージは `docs/adr/0046-video-architecture.md` で決めています。
 
 ## 責務
 

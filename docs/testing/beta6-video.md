@@ -2,7 +2,7 @@
 
 この文書は、Beta6 の映像（`docs/adr/0046-video-architecture.md`）を Windows の実機で確かめるための手順書です。
 作業パッケージごとに節を足し、V10 で通しの手順にまとめます。
-今あるのは V4（キャプチャ: 静止画、ウィンドウ、画面。Issue #139）、V5（GPU 合成とシーンの切り替え。Issue #140）、V6（Production Editor。Issue #141）、V7（音声と同期した録画と、異常終了からの復旧。Issue #142）の節です。
+今あるのは V4（キャプチャ: 静止画、ウィンドウ、画面。Issue #139）、V5（GPU 合成とシーンの切り替え。Issue #140）、V6（Production Editor。Issue #141）、V7（音声と同期した録画と、異常終了からの復旧。Issue #142）、V8（映像の外部出力。SRT 上の MPEG-TS。Issue #143）の節です。
 
 ## V4. キャプチャ
 
@@ -271,4 +271,104 @@ CI では次のことを確かめられないので、実機で確かめます�
 - コミット、OS の版、GPU とドライバーの版、録画中の GPU の「Video Encode」の使用率のキャプチャ
 - 試験 2 の `ffprobe` の出力、試験 3 と 4 の `vocroz-av-sync` の出力
 - 試験 5 から 9 の通知の画面のキャプチャと、`<data-dir>\logs` の `pa-engine` と `pa-video` のログ
+- 失敗した試験は、手順の番号、期待した結果、実際の結果を Issue に書く
+
+## V8. 映像の外部出力（SRT 上の MPEG-TS）
+
+### V8.1 CI で確かめていること
+
+OS に依存しない部分は Linux の CI で確かめています。
+
+- `modules/video`: MPEG-TS の多重化（`mpegts_muxer_test`。パケットの長さ、PAT と PMT と CRC、連続性カウンター、PTS と PCR、
+  IDR の前の SPS と PPS、ADTS。任意の入力はファジングの `video_mpegts_muxer_fuzz` も）、外部出力の開始、停止、接続テスト、
+  接続の失敗と切断、送信のバッファがいっぱいのときに次の IDR まで捨てること、録画とエンコーダーを共有すること（`video_streamer_test`）、
+  `pa-engine` と `pa-video` の間の `start_stream`、`stop_stream`、`test_stream`、`stream` のメッセージ（`link_message_codec_test`）
+- `apps/pa-video` の `video_process_runtime_test`: 外部出力の求めを順に処理して知らせを返すこと、キャンバスを変えたら送信を止めること
+- `apps/pa-engine` の `video_process_supervisor_test`: 映像のプロセスの起動中に受けた求めを、状態を送った後に順に送ること、
+  映像のプロセスが失敗したら求めを捨てること
+- `modules/session` の `host_video_output_test`: `video_output` の状態と revision、宛先と passphrase がそろうまで始めないこと、
+  passphrase を `SecretStore` に置いて UI へは設定済みかどうかだけを返すこと、失敗ごとの通知、止めた後に届く古い知らせを捨てること、
+  映像のプロセスの異常終了での停止、接続中と送信中のキャンバスの変更の拒否、起動時に止まった状態から始めること
+- `modules/persistence`: 設定の `video_output` の欄の読み書きと、passphrase の保存先が SRTP の鍵と別であること
+- `ui`: 映像の画面の外部出力の欄（宛先と passphrase がそろうまで始められない、送った passphrase を入力欄に残さない、
+  送信中はキャンバスを変えられない、失敗の結果と通知）
+
+Windows の CI（`Windows (MSVC)`）では、`video_io_tests` の `SrtStreamPublisherTest` がループバックで次のことを確かめています。
+テストの中で libsrt の listener を passphrase 付きで待ち受け、`video-io` の SRT の送信の部品から接続します。
+
+- 送ったバイト列が 1316 バイト（TS パケット 7 つ）ずつ同じ順で届くこと、ストリーム ID が listener に届くこと、AES-256 でも届くこと
+- passphrase が違うとき、listener が暗号化していないときは `kRejected`、listener がないときは `kConnectFailed`、
+  名前を解決できないとき（`.invalid`）は `kResolveFailed`、listener が閉じたら `kConnectionFailed` になること
+- ログに宛先、passphrase、ストリーム ID が出ないこと
+
+CI では次のことを確かめられないので、実機で確かめます。
+
+- 実際の受信側（OBS、ffmpeg）が MPEG-TS を復号して映像と音声を出せること、映像と音声がずれないこと
+- 実際の回線での損失と遅れ、回線の断からの止まり方、受信側の再起動
+- 送信が詰まっても、また映像のプロセスが落ちても、`pa-engine` の音声が途切れないこと
+- passphrase が設定ファイルとログに平文で残らず、DPAPI で保護したファイルにだけ置かれること
+
+### V8.2 準備
+
+| 名前 | 条件 |
+| --- | --- |
+| PC-A | V7 と同じ。親機（`remote-pa` と `pa-engine`）を動かし、番組を出しておく |
+| PC-R | 受信側。Windows か Linux に OBS Studio（30 以降）と ffmpeg（libsrt 付きのビルド）を入れる。同じ LAN につなぐ |
+| 回線の模擬 | PC-A と PC-R の間に、遅延と損失を入れられるもの（Linux のルーターの `tc netem`、または Windows の clumsy） |
+| 子機 | V5 と同じ。試験中に音声を送り続け、途切れがないかを聞く |
+
+受信側の待ち受けは、たとえば次のとおりです（passphrase と鍵長は親機の設定と同じにする。`pbkeylen` は 16 が AES-128、32 が AES-256）。
+
+```sh
+# ffmpeg で受けて表示する
+ffplay -fflags nobuffer "srt://0.0.0.0:9000?mode=listener&passphrase=<passphrase>&pbkeylen=16&latency=120000"
+# ffprobe で中身を確かめる
+ffprobe -show_streams "srt://0.0.0.0:9000?mode=listener&passphrase=<passphrase>&pbkeylen=16"
+```
+
+OBS では「メディアソース」を足し、「ローカルファイル」を外して入力に `srt://0.0.0.0:9000?mode=listener&passphrase=<passphrase>&pbkeylen=16`
+を入れ、入力の形式に `mpegts` を指定します。
+
+### V8.3 試験
+
+1. **実機での単体テスト**: PC-A で `video_io_tests.exe --gtest_filter=SrtStreamPublisherTest.*` を実行し、すべて成功することを確かめる。
+   Windows のファイアウォールの確認が出たら、許可せずに閉じても成功すること（ループバックだけを使う）を確かめる。
+2. **設定と送信**: 映像の画面の「映像の外部出力」を開き、PC-R の IP アドレス、ポート 9000、鍵長 AES-128 を保存し、passphrase を設定する。
+   PC-R で ffplay を待ち受け、「送信を開始」を押す。状態が「接続中」から「送信中」になり、ffplay に番組の映像と音声が出ることを確かめる。
+   `ffprobe` で H.264 と AAC（48 kHz、2 ch）の 2 つのストリームがあることを確かめる。シーンを切り替え、受信側にも切り替わりが出ることを確かめる。
+3. **OBS での受信と A/V 同期**: 試験 2 を OBS で受け、`docs/testing/av-sync.md` の試験パターンを番組に出して、映像と音声のずれが
+   録画（V7 の試験 3）と同じ許容に収まることを目で確かめる（OBS の「同期オフセット」を 0 にしておく）。
+4. **接続テスト**: 送信を止め、「接続テスト」を押す。「接続テスト中」の後に「停止中」に戻り、直前の結果が「接続できました」になり、
+   成功の通知が出ることを確かめる。受信側には映像が出ない（接続してすぐに切る）ことを確かめる。
+5. **passphrase と鍵長の違い**: 受信側の passphrase を変えて待ち受け、送信を開始する。「受信側に断られました」の結果と通知が出て、
+   停止に戻ることを確かめる。鍵長だけを違えた場合（受信側 `pbkeylen=32`）も同じであることを確かめる。
+   受信側を passphrase なしで待ち受けた場合も断られる（暗号化しない相手には送らない）ことを確かめる。
+6. **届かない宛先と名前**: 待ち受けていないポートと、存在しないホスト名（`example.invalid`）で接続テストをし、それぞれ
+   「宛先に接続できませんでした」「宛先の名前を解決できませんでした」になることを確かめる。接続テストは数秒で結果が出ることを確かめる。
+7. **回線の遅れと損失**: 送信中に回線の模擬で 50 ms の遅延と 2% の損失を入れ、受信側の映像が latency（120 ms）の範囲で続くことを確かめる。
+   損失を 30% に上げて映像が乱れても、親機の音声（子機の音）が途切れず、親機の操作が遅れないことを確かめる。
+8. **送信が詰まる**: 回線の模擬で帯域を 1 Mbps に絞る。親機の音声が途切れないこと、受信側の映像は止まるか乱れても、
+   帯域を戻すと次の IDR（1 秒以内）から正しく出ることを確かめる。
+9. **回線の断と受信側の終了**: 送信中に PC-R の ffplay を終了するか、LAN ケーブルを抜く。数秒以内に「接続が切れたため、送信を止めました」
+   の通知が出て停止に戻ること、自動ではつなぎ直さないこと、親機の音声が途切れないことを確かめる。
+10. **映像のプロセスの異常終了**: 送信中にタスクマネージャーで `pa-video.exe` を強制終了する。音声が途切れないこと、
+    「映像の処理が止まったため、映像の外部出力を止めました」の通知が出て停止に戻ること、映像のプロセスが起動し直しても自動では
+    送信を再開しないことを確かめる。
+11. **録画と同時**: 録画（V7）と外部出力を同時に動かし、どちらも続くこと、GPU の「Video Encode」が 1 系統分だけ使われる
+    （エンコーダーを共有している）ことを確かめる。
+12. **送信中のキャンバスの変更**: 送信中は映像の画面の「出力」を変えられないことを確かめる。
+13. **起動時の状態と保存**: `remote-pa` と `pa-engine` を終了して起動し直す。外部出力は停止の状態から始まり、宛先、ポート、latency、鍵長、
+    ストリーム ID が戻っていること、passphrase は「設定済み」と表示されることを確かめる。
+14. **passphrase を平文で残さない**: 試験 2 から 13 の後に、`<data-dir>` の親機の設定ファイル（`host-settings.json` と `.bak`）と `<data-dir>\logs` の
+    すべてのログを passphrase の文字列で検索し、見つからないことを確かめる。`<data-dir>\secrets` の `video-output-passphrase.bin` の
+    ファイルにも平文の文字列がないこと（DPAPI で暗号化されていること）を確かめる。ほかのユーザーで同じファイルを読んでも
+    passphrase を取り出せないことも確かめる。
+
+### V8.4 記録すること
+
+- コミット、OS の版、GPU とドライバーの版、受信側のソフトの名前と版（OBS、ffmpeg）
+- 試験 2 の `ffprobe` の出力と、受信側の画面のキャプチャ
+- 試験 4 から 6、9、10 の通知の画面のキャプチャと、`<data-dir>\logs` の `pa-engine` と `pa-video` のログ
+- 試験 7 と 8 の回線の模擬の設定と、そのときの親機の音声の途切れの有無（子機の音を録音して確かめる）
+- 試験 14 の検索のコマンドと結果
 - 失敗した試験は、手順の番号、期待した結果、実際の結果を Issue に書く

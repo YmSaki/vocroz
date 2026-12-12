@@ -9,7 +9,9 @@
 //   表示する（楽観的更新。AGENTS.md 第 12 節）。
 // - 番組に出ていないシーンの編集は番組に出ず、「番組に出す」で一度に出る（スタジオモード）。
 // - プレビューは画面が出ている間だけ購読する。
-// - 録画と外部出力（V7、V8）、取り込む対象の一覧から選ぶ操作は開発中で、押しても「開発中」と知らせるだけ。
+// - 映像の外部出力（SRT）は右の列の欄で設定し、開始と停止、接続テストを行う。接続中と送信中は受信側の
+//   解像度を途中で変えないよう、キャンバスを変えられない（エンジンも断る）。
+// - 録画（V7）、取り込む対象の一覧から選ぶ操作は開発中で、押しても「開発中」と知らせるだけ。
 
 import { useState } from "preact/hooks";
 import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
@@ -48,6 +50,7 @@ import { ScenePanel, sceneLabel } from "./ScenePanel";
 import { SourceForm } from "./SourceForm";
 import { SourcePanel, sourceLabel } from "./SourcePanel";
 import { useLayerGeometry } from "./use-layer-geometry";
+import { VideoOutputPanel } from "./VideoOutputPanel";
 import { usePreviewSubscription } from "./use-preview-subscription";
 import "./ProductionScreen.css";
 
@@ -78,11 +81,8 @@ function canvasKey(canvas: VideoCanvas): string {
   return `${canvas.width}x${canvas.height}@${canvas.fps}`;
 }
 
-/** 開発中の映像の機能（録画は V7、外部出力は V8）。 */
-export const kProductionPlannedFeatures: readonly MessageKey[] = [
-  "feature.video_recording",
-  "feature.video_output",
-];
+/** 開発中の映像の機能（録画は V7）。 */
+export const kProductionPlannedFeatures: readonly MessageKey[] = ["feature.video_recording"];
 
 /** 削除の確認の対象。 */
 type RemoveTarget = { kind: "source"; id: string } | { kind: "scene"; id: string };
@@ -109,6 +109,7 @@ export function ProductionScreen({
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [sourceForm, setSourceForm] = useState<SourceFormMode | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<RemoveTarget | null>(null);
+  const [outputOpen, setOutputOpen] = useState(false);
   const video = link === "attached" ? state.video : null;
   usePreviewSubscription(client, video);
 
@@ -143,6 +144,10 @@ export function ProductionScreen({
       warning: status === "LOST" || status === "UNSUPPORTED",
     };
   });
+  const output = state.output;
+  // 外部出力の接続中と送信中は、キャンバスを変えられない（エンジンも断る）。
+  const canvasLocked =
+    output !== null && (output.state === "CONNECTING" || output.state === "RUNNING");
   const editingSource =
     sourceForm?.mode === "edit" ? state.sources.get(sourceForm.sourceId) : undefined;
 
@@ -185,7 +190,8 @@ export function ProductionScreen({
           <span>{t("production.canvas")}</span>
           <select
             value={canvasKey(video.canvas)}
-            disabled={command.isPending(video.entity_id)}
+            title={canvasLocked ? t("production.canvas_locked") : undefined}
+            disabled={command.isPending(video.entity_id) || canvasLocked}
             onChange={(e) => {
               const canvas = kCanvases.find((c) => canvasKey(c) === e.currentTarget.value);
               if (canvas !== undefined) sendVideo({ type: "set_video_canvas", canvas });
@@ -201,6 +207,21 @@ export function ProductionScreen({
           </select>
         </label>
         <span class="production-header__spacer" />
+        {output !== null && (
+          <button
+            type="button"
+            aria-pressed={outputOpen}
+            onClick={() => setOutputOpen((open) => !open)}
+          >
+            {t("production.output_toggle")}
+            {output.state !== "STOPPED" && (
+              <span class={`video-output-state video-output-state--${output.state.toLowerCase()}`}>
+                {" "}
+                {t(`video_output.state.${output.state}`)}
+              </span>
+            )}
+          </button>
+        )}
         {kProductionPlannedFeatures.map((feature) => (
           <PlannedButton
             key={feature}
@@ -331,6 +352,33 @@ export function ProductionScreen({
         <div class="production-side">
           <ProgramPreview client={client} process={state.process} />
           <p class="production-hint">{t("production.preview_hint")}</p>
+          {output !== null && outputOpen && (
+            <VideoOutputPanel
+              output={output}
+              pending={command.isPending(output.entity_id)}
+              onSaveConfig={(config) =>
+                command.send(output.entity_id, output.revision, {
+                  type: "set_video_output_config",
+                  config,
+                })
+              }
+              onSetPassphrase={(passphrase) =>
+                command.send(output.entity_id, output.revision, {
+                  type: "set_video_output_passphrase",
+                  passphrase,
+                })
+              }
+              onSetRunning={(running) =>
+                command.send(output.entity_id, output.revision, {
+                  type: "set_video_output_running",
+                  running,
+                })
+              }
+              onTest={() =>
+                command.send(output.entity_id, output.revision, { type: "test_video_output" })
+              }
+            />
+          )}
         </div>
       </div>
       {confirmRemove !== null && (

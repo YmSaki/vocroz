@@ -22,6 +22,7 @@ import type {
   VideoSource,
   VideoSourceConfig,
 } from "../messages";
+import { FakeVideoOutput, kFakeVideoOutputId } from "./fake-video-output";
 
 /** 映像の全体の entity。 */
 export const kFakeVideoId = "video";
@@ -173,6 +174,8 @@ export class FakeVideo {
   /** レイヤーのドラッグの、送り元とレイヤーごとの適用済みの seq（SetGain と同じ後勝ち）。 */
   private readonly geometrySeq = new Map<string, number>();
   private previewSerial = 0;
+  /** 映像の外部出力。送るのは映像のプロセスなので、プロセスの起動と失敗をここから伝える。 */
+  readonly output: FakeVideoOutput;
 
   /**
    * @param emit UI へのメッセージの送り先
@@ -192,6 +195,7 @@ export class FakeVideo {
       source_ids: [],
       scene_ids: [],
     };
+    this.output = new FakeVideoOutput(emit, { ensureStarted: () => this.ensureProcess() }, timers);
     if (demo) this.seedDemo();
   }
 
@@ -226,11 +230,16 @@ export class FakeVideo {
    */
   revisionOf(entityId: string): number | undefined {
     if (entityId === kFakeVideoId) return this.info.revision;
+    if (entityId === kFakeVideoOutputId) return this.output.info().revision;
     return this.sources.get(entityId)?.revision ?? this.scenes.get(entityId)?.revision;
   }
 
-  /** 接続した UI へ、映像の全体、ソース、シーン、映像のプロセスの状態を順に送る（hello の応答）。 */
+  /**
+   * 接続した UI へ、外部出力、映像の全体、ソース、シーン、映像のプロセスの状態を順に送る（hello の応答。
+   * pa-engine と同じ順）。
+   */
   sendAll(): void {
+    this.output.send();
     this.emit({ type: "video_updated", video: this.info });
     for (const id of this.info.source_ids) {
       const s = this.sources.get(id);
@@ -328,6 +337,7 @@ export class FakeVideo {
     this.process = "STOPPED";
     this.preview = false;
     this.geometrySeq.clear();
+    this.output.restart();
     for (const s of this.sources.values())
       this.sources.set(s.entity_id, { ...s, status: "PENDING" });
   }
@@ -350,6 +360,8 @@ export class FakeVideo {
   simulateProcessFailed(): void {
     this.setProcess("FAILED");
     this.emit({ type: "notice", severity: "warning", code: "video_process_failed", params: {} });
+    // 送っていた外部出力も止まる。
+    this.output.processFailed();
   }
 
   private seedDemo(): void {
@@ -523,6 +535,8 @@ export class FakeVideo {
         (canvas.width === 1280 && canvas.height === 720)) &&
       (canvas.fps === 30 || canvas.fps === 60);
     if (!supported) return { ok: false, error: "INVALID_STATE" };
+    // 外部出力の接続中と送信中は、受信側が受け取っている解像度を途中で変えないよう断る。
+    if (this.output.active()) return { ok: false, error: "INVALID_STATE" };
     const c = this.info.canvas;
     if (c.width !== canvas.width || c.height !== canvas.height || c.fps !== canvas.fps) {
       this.bumpVideo({ canvas });
@@ -532,6 +546,12 @@ export class FakeVideo {
 
   private ensureStarted(): void {
     if (this.process === "STOPPED") this.start();
+  }
+
+  /** 止まっていれば映像のプロセスを起動し、起動中か動いていれば true（自動の再起動を使い切っていれば false）。 */
+  private ensureProcess(): boolean {
+    this.ensureStarted();
+    return this.process !== "FAILED";
   }
 
   private start(): void {

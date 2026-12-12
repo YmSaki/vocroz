@@ -10,7 +10,7 @@
 - `common::Logger` の実装。`<data-dir>/logs` のファイルに 1 件 1 行で書き、大きさでローテーションする（既定 10MB × 5）
 - ログと診断レポートの秘密情報（鍵、トークン、招待コード）と個人情報（グローバルな IP アドレス、ユーザー名、セッション名、バスと出力の名前）の伏せ字
 - マスキング済みの診断レポートの書き出し
-- `session::SecretStore` の実装。秘密情報（静的秘密鍵、SRTP 外部出力の鍵）を DPAPI で暗号化して `<data-dir>/secrets` に保存する（Windows だけ）
+- `session::SecretStore` の実装。秘密情報（静的秘密鍵、SRTP 外部出力の鍵、映像の外部出力の SRT の passphrase）を DPAPI で暗号化して `<data-dir>/secrets` に保存する（Windows だけ）。映像の外部出力の宛先などの設定は親機の設定の `video_output` の欄に置き、passphrase は設定ファイルに書かない
 - クラッシュダンプ。未処理の例外で `<data-dir>/crash/<プロセス名>-YYYYMMDD-HHMMSS-<pid>.dmp` に最小限のミニダンプ（`MiniDumpWithDataSegs`）を書き、プロセス名ごとに最新の 5 件だけを残す（Windows だけ。`docs/adr/0008-runtime-behavior.md`）。`pa-engine` と `remote-pa`（親機モードと子機モード）が同じ規則で使う
 
 設定値の意味づけ（既定値、値の範囲、起動時のミュート）は `session` が持ちます。

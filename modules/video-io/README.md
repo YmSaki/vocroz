@@ -41,7 +41,15 @@ V7 で足したもの:
 - 録画のファイル（`Win32RecordingFile`、`Win32RecordingStorage`）。目印（`.partial`）をファイルより先に作り、`WriteFile` で
   OS に渡すまでにして断片ごとには同期しない。書くたびに空きを調べ、64 MiB を下回るなら書かずに `kDiskFull` を返す
 
-V8 で足すもの: SRT の送信。
+V8 で足したもの:
+
+- SRT の送信（`SrtStreamPublisherFactory`、`SrtStreamPublisher`、libsrt。暗号のバックエンドは Mbed TLS）。caller で接続し、
+  live のモード、AES（passphrase と鍵長 16 か 32 バイト）、`SRTO_ENFORCEDENCRYPTION` で暗号化しない相手には接続しない。
+  名前の解決は `getaddrinfo` で、最初の 2 つのアドレスまで試す。接続は 3 秒で諦め、断られた理由で `kRejected`
+  （passphrase の違いなど。ほかのアドレスは試さない）と `kConnectFailed`（届かない）を分ける。接続の後は送信を非ブロッキングにし、
+  MPEG-TS を 1316 バイト（188 バイトのパケット 7 つ）ずつ `srt_sendmsg2` で送る。送信のバッファがいっぱいなら `kBufferFull`
+  （`video` の `VideoStreamer` が次の IDR まで捨てる）、切れたら `kConnectionFailed` を返す。
+  ログには宛先、passphrase、ストリーム ID を出さない
 
 持たない責務: ソースの状態（`LOST`、`UNSUPPORTED`）とフレームを捨てる規則の判断（`video`）、
 静止画の一覧の作成とコマンドの適用（`session` と `pa-engine`）。
@@ -53,13 +61,16 @@ V8 で足すもの: SRT の送信。
 | `vocroz/video_io/factories.h` | `make_d3d11_gpu_device()`、`make_wgc_capture_target_catalog()`、`make_wgc_frame_source()`、`make_wic_still_image_source()`、`make_d3d11_compositor()`、`make_wic_preview_encoder()` | COM を MTA で初期化した `pa-video` のコントロールスレッド（作った合成とプレビューの部品は合成スレッドが使う） |
 | `vocroz/video_io/factories.h` | `make_mf_h264_encoder()`、`make_mf_aac_encoder()` | COM を MTA で初期化した `pa-video` のエンコードスレッド |
 | `vocroz/video_io/factories.h` | `make_win32_recording_storage()` | どこで作ってもよい。使うのは録画の書き出しスレッド |
+| `vocroz/video_io/factories.h` | `make_srt_stream_publisher_factory()` | どこで作ってもよい（作るときに `srt_startup()`、壊すときに `srt_cleanup()`）。接続と送信は外部出力の送信スレッド |
 
 具象クラスは公開しません（AGENTS.md 5.1）。フレームの実体（`D3d11FrameHandle`）は `src/win/` にあり、合成とプレビューだけが中身を読みます。
 NV12 への変換（`D3d11Nv12Converter`）は `src/win/` の内部の部品で、H.264 のエンコーダーが使います。
 
 ## 依存してよいモジュール
 
-`video`、`common`（AGENTS.md 4.2）。外部ライブラリは使わず、Windows SDK の C++/WinRT、Direct3D 11、DXGI、WIC、DWM、Media Foundation を使います。
+`video`、`common`（AGENTS.md 4.2）。Windows SDK の C++/WinRT、Direct3D 11、DXGI、WIC、DWM、Media Foundation と、
+外部ライブラリの libsrt（`cmake/libsrt.cmake`、MPL-2.0）と Mbed TLS（`cmake/mbedtls.cmake`、Apache-2.0）を使います。
+どちらも Windows のビルドでだけ取得し、型は `src/win/` の外に出しません。
 
 ## テスト
 
@@ -80,6 +91,9 @@ Windows Graphics Capture を使えない環境（デスクトップのないセ�
   まま出ること、IDR を求めたフレームが IDR になることを確かめます（Media Foundation か NV12 への変換がなければスキップ）
 - AAC: 1 秒の正弦波で、1024 サンプルのフレームが隙間なく並び、最初のフレームが先頭の遅れの分だけ前から始まることを確かめます
 - 録画のファイル: 一時フォルダで、目印、書き足し、読み戻し、切り詰め、開き直し、上書きの拒否を確かめます
+- SRT: テストの中で libsrt の listener をループバックで待ち受け、暗号化した接続で送ったバイト列が 1316 バイトずつ同じ順で届くこと、
+  ストリーム ID、AES-256、passphrase の違いと暗号化しない listener での `kRejected`、listener がないときの `kConnectFailed`、
+  `.invalid` の名前での `kResolveFailed`、listener が閉じたときの `kConnectionFailed`、ログに passphrase と宛先が出ないことを確かめます
 
 ハードウェアのエンコーダー、AAC の先頭の遅れの実際の値、空き容量の不足は CI で確かめられないので、
-`docs/testing/beta6-video.md` の V7 の手順で実機で確かめます。
+`docs/testing/beta6-video.md` の V7 の手順で実機で確かめます。実際の受信側（OBS、ffmpeg）での受信と、回線の断と遅れは V8 の手順で確かめます。
