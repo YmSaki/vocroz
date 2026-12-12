@@ -1941,6 +1941,121 @@ TEST_F(HostSessionTest, ReportsTheStateOfEachInsert) {
                                                   cp::PluginInsertFailure::kProcessingFailed}));
 }
 
+TEST_F(HostSessionTest, ReportsWhyAnOutOfProcessPluginFailed) {
+    // アウトオブプロセスのホストが落ちたか、応答しないかを区別して知らせる
+    // （docs/adr/0063-plugin-out-of-process.md）。
+    session().set_available_plugins(insert_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{insert_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    session().on_plugin_loaded("fx-eq", plugins_.loads()[0].ticket, fake_processor());
+    session().on_plugin_loaded("fx-verb", plugins_.loads()[1].ticket,
+                               common::make_unexpected(PluginLoadError::kNotResponding));
+
+    mixer_.plugins()[0].fault->raise(audio_core::PluginProcessStatus::kHostLost);
+    session().tick();
+
+    const auto inserts = ui_.last<cp::PluginsUpdated>()->plugins.inserts;
+    EXPECT_EQ(inserts[0].failure, cp::PluginInsertFailure::kHostLost);
+    EXPECT_EQ(inserts[1].failure, cp::PluginInsertFailure::kNotResponding);
+}
+
+TEST_F(HostSessionTest, ReloadsOnlyAFailedInsertWithoutReinsertingIt) {
+    session().set_available_plugins(insert_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{insert_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    const auto routing_revision = session().snapshot().routing.revision;
+
+    EXPECT_FALSE(command("plugins", cp::ReloadPlugin{"fx-none"}));
+    EXPECT_EQ(last_reject_, cp::ErrorCode::kNotFound);
+    // 読み込み中と使用中の挿入は読み込み直さない（音を意図せず途切れさせない）。
+    EXPECT_FALSE(command("plugins", cp::ReloadPlugin{"fx-eq"}));
+    EXPECT_EQ(last_reject_, cp::ErrorCode::kInvalidState);
+    session().on_plugin_loaded("fx-eq", plugins_.loads()[0].ticket, fake_processor());
+    EXPECT_FALSE(command("plugins", cp::ReloadPlugin{"fx-eq"}));
+    EXPECT_EQ(last_reject_, cp::ErrorCode::kInvalidState);
+
+    mixer_.plugins()[0].fault->raise(audio_core::PluginProcessStatus::kHostLost);
+    session().tick();
+    const auto loads_before = plugins_.loads().size();
+    EXPECT_EQ(command("plugins", cp::ReloadPlugin{"fx-eq"}), cp::Revision{1});
+
+    ASSERT_EQ(plugins_.loads().size(), loads_before + 1);
+    const auto reload = plugins_.loads().back();
+    EXPECT_TRUE(reload.reload);
+    EXPECT_EQ(reload.insert_id, "fx-eq");
+    EXPECT_EQ(reload.execution, PluginExecution::kIsolated);
+    EXPECT_TRUE(plugins_.releases().empty());
+    // 構成は変えない（挿し直さない）。読み込みが済むまで、その経路は無音のまま。
+    EXPECT_EQ(session().snapshot().routing.revision, routing_revision);
+    EXPECT_TRUE(mixer_.plugins().empty());
+    EXPECT_EQ(ui_.last<cp::PluginsUpdated>()->plugins.inserts[0].state,
+              cp::PluginInsertState::kLoading);
+
+    // 前の依頼の遅れて届いた結果は使わず、新しい依頼の結果でつなぐ。
+    EXPECT_NE(reload.ticket, plugins_.loads()[0].ticket);
+    session().on_plugin_loaded("fx-eq", reload.ticket, fake_processor());
+    EXPECT_EQ(ui_.last<cp::PluginsUpdated>()->plugins.inserts[0].state,
+              cp::PluginInsertState::kReady);
+    ASSERT_EQ(mixer_.plugins().size(), 1U);
+    EXPECT_FALSE(mixer_.plugins()[0].fault->raised());
+}
+
+TEST_F(HostSessionTest, TrustingAPluginReloadsItsInsertsInProcessAndSavesTheChoice) {
+    session().set_available_plugins(insert_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{insert_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    // 既定はアウトオブプロセス。
+    EXPECT_EQ(plugins_.loads()[0].execution, PluginExecution::kIsolated);
+    EXPECT_FALSE(ui_.last<cp::PluginsUpdated>()->plugins.inserts[0].trusted);
+    session().on_plugin_loaded("fx-eq", plugins_.loads()[0].ticket, fake_processor());
+
+    const auto loads_before = plugins_.loads().size();
+    EXPECT_EQ(command("plugins", cp::SetPluginTrusted{"VST3-EQ-1", true}), cp::Revision{1});
+    ASSERT_EQ(plugins_.loads().size(), loads_before + 1);
+    EXPECT_TRUE(plugins_.loads().back().reload);
+    EXPECT_EQ(plugins_.loads().back().insert_id, "fx-eq");
+    EXPECT_EQ(plugins_.loads().back().execution, PluginExecution::kInProcess);
+    // 読み込み直すまで、その経路は無音にする。
+    EXPECT_TRUE(mixer_.plugins().empty());
+    const auto info = ui_.last<cp::PluginsUpdated>()->plugins;
+    EXPECT_TRUE(info.inserts[0].trusted);
+    EXPECT_FALSE(info.inserts[1].trusted);
+    ASSERT_TRUE(settings_.host());
+    EXPECT_EQ(settings_.host()->trusted_plugins, std::vector<std::string>{"VST3-EQ-1"});
+
+    // 同じ値なら何もしない。
+    EXPECT_TRUE(command("plugins", cp::SetPluginTrusted{"VST3-EQ-1", true}));
+    EXPECT_EQ(plugins_.loads().size(), loads_before + 1);
+
+    EXPECT_TRUE(command("plugins", cp::SetPluginTrusted{"VST3-EQ-1", false}));
+    EXPECT_EQ(plugins_.loads().back().execution, PluginExecution::kIsolated);
+    EXPECT_TRUE(settings_.host()->trusted_plugins.empty());
+
+    // 一覧にないプラグインは信頼済みにしない。
+    EXPECT_FALSE(command("plugins", cp::SetPluginTrusted{"VST3-Unknown", true}));
+    EXPECT_EQ(last_reject_, cp::ErrorCode::kNotFound);
+    EXPECT_FALSE(command("routing", cp::SetPluginTrusted{"VST3-EQ-1", true}));
+    EXPECT_EQ(last_reject_, cp::ErrorCode::kInvalidState);
+}
+
+TEST_F(HostSessionTest, LoadsTrustedPluginsInProcessFromTheStart) {
+    settings_.host() = HostSettings{.trusted_plugins = {"VST3-Verb-2"}};
+    session().set_available_plugins(insert_plugins());
+    create();
+    const auto a = connect(1, "Vo");
+    ASSERT_TRUE(command("routing", cp::StageRouting{insert_routing(a)}));
+    ASSERT_TRUE(command("routing", cp::CommitRouting{false}));
+    ASSERT_EQ(plugins_.loads().size(), 2U);
+    EXPECT_EQ(plugins_.loads()[0].execution, PluginExecution::kIsolated);
+    EXPECT_EQ(plugins_.loads()[1].execution, PluginExecution::kInProcess);
+}
+
 TEST_F(HostSessionTest, RescanAsksForAScanAndShowsScanningAtOnce) {
     session().handle_ui_message(cp::Hello{});
 

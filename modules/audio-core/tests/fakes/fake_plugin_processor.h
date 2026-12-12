@@ -45,9 +45,11 @@ public:
         return received_midi_;
     }
 
-    /// 処理を n 回成功させた後、kFailed を返すようにする。
-    void fail_after(std::size_t n) noexcept {
+    /// 処理を n 回成功させた後、status（既定は kFailed）を返すようにする。
+    void fail_after(std::size_t n,
+                    PluginProcessStatus status = PluginProcessStatus::kFailed) noexcept {
         fail_after_ = n;
+        fail_status_ = status;
     }
 
     /// 処理を n 回成功させた後、出力を NaN にするようにする。
@@ -84,7 +86,7 @@ public:
             }
         }
         if (call >= fail_after_) {
-            return PluginProcessStatus::kFailed;
+            return fail_status_;
         }
         const bool nan = call >= nan_after_;
         // 入力を出力へ写す。入力がモノラルで出力がステレオなら、両チャンネルに同じ信号を出す。
@@ -115,6 +117,7 @@ private:
     std::array<std::vector<float>, 2> delays_;
     std::array<std::size_t, 2> positions_{};
     std::size_t fail_after_ = std::numeric_limits<std::size_t>::max();
+    PluginProcessStatus fail_status_ = PluginProcessStatus::kFailed;
     std::size_t nan_after_ = std::numeric_limits<std::size_t>::max();
     std::size_t process_count_ = 0;
     std::size_t last_channel_count_ = 0;

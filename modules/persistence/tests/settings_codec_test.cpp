@@ -5,7 +5,12 @@
 
 #include "settings_codec.h"
 
+#include <cstddef>
+#include <string>
+
 #include <gtest/gtest.h>
+
+#include "vocroz/control_protocol/constants.h"
 
 namespace vocroz::persistence {
 namespace {
@@ -64,6 +69,7 @@ session::HostSettings sample_host() {
     s.video_output.latency_ms = 2000;
     s.video_output.key_length = cp::VideoOutputKeyLength::kAes256;
     s.video_output.stream_id = "#!::r=live/stage,m=publish";
+    s.trusted_plugins = {"VST3-EQ-1a2b", "VST3-Comp-3c4d"};
     return s;
 }
 
@@ -281,6 +287,30 @@ TEST(SettingsCodecTest, ReadsHostSettingsSavedBeforeVideoOutputAsUnset) {
         R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3})");
     ASSERT_TRUE(decoded);
     EXPECT_EQ(decoded->video_output, control_protocol::VideoOutputConfig{});
+}
+
+TEST(SettingsCodecTest, ReadsHostSettingsSavedBeforeTrustedPluginsAsAllOutOfProcess) {
+    const auto decoded = decode_host_settings(
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3})");
+    ASSERT_TRUE(decoded);
+    EXPECT_TRUE(decoded->trusted_plugins.empty());
+}
+
+TEST(SettingsCodecTest, RejectsMalformedTrustedPlugins) {
+    const std::string head =
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3,"trusted_plugins":)";
+    EXPECT_TRUE(decode_host_settings(head + R"(["VST3-EQ-1"]})"));
+    EXPECT_FALSE(decode_host_settings(head + R"("VST3-EQ-1"})"));
+    EXPECT_FALSE(decode_host_settings(head + R"([1]})"));
+    EXPECT_FALSE(decode_host_settings(head + R"([""]})"));
+    EXPECT_FALSE(decode_host_settings(head + R"(["VST3-EQ-1","VST3-EQ-1"]})"));
+    const std::string too_long(control_protocol::kMaxPluginIdBytes + 1, 'x');
+    EXPECT_FALSE(decode_host_settings(head + "[\"" + too_long + "\"]}"));
+    std::string many = "[";
+    for (std::size_t i = 0; i <= session::kMaxTrustedPlugins; ++i) {
+        many += (i == 0 ? "\"p" : ",\"p") + std::to_string(i) + "\"";
+    }
+    EXPECT_FALSE(decode_host_settings(head + many + "]}"));
 }
 
 TEST(SettingsCodecTest, RejectsMalformedVideoOutput) {

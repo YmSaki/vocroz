@@ -22,7 +22,13 @@ class NoPluginRack final : public session::PluginRack {
 public:
     void load(const std::string& /*insert_id*/, session::PluginLoadTicket /*ticket*/,
               const session::PluginDescription& /*description*/,
-              std::span<const std::uint8_t> /*state*/) override {}
+              std::span<const std::uint8_t> /*state*/,
+              session::PluginExecution /*execution*/) override {}
+
+    void reload(const std::string& /*insert_id*/, session::PluginLoadTicket /*ticket*/,
+                const session::PluginDescription& /*description*/,
+                std::span<const std::uint8_t> /*fallback_state*/,
+                session::PluginExecution /*execution*/) override {}
 
     // 読み込んだ挿入がないので、取る状態もない。結果を返さなくても、保存してある状態は消えない。
     void capture_states(std::vector<std::string> /*insert_ids*/) override {}

@@ -111,7 +111,14 @@ export type PluginInsertState = "LOADING" | "READY" | "FAILED";
 
 /** 挿入のプラグインが失敗した理由。 */
 export type PluginInsertFailure =
-  "NOT_FOUND" | "INSTANTIATE_FAILED" | "UNSUPPORTED_LAYOUT" | "PROCESSING_FAILED";
+  | "NOT_FOUND"
+  | "INSTANTIATE_FAILED"
+  | "UNSUPPORTED_LAYOUT"
+  | "PROCESSING_FAILED"
+  /** アウトオブプロセスのホストが終わった（プラグインが落ちた）。docs/adr/0063-plugin-out-of-process.md */
+  | "HOST_LOST"
+  /** アウトオブプロセスのホストが応答しない（プラグインが止まった）。 */
+  | "NOT_RESPONDING";
 
 /** 録音のファイルの形式。どちらも 48 kHz、24 bit（docs/adr/0043-recording-and-media-player.md）。 */
 export type RecordingFormat = "WAV" | "FLAC";
@@ -482,6 +489,8 @@ export interface PluginInsertStatus {
   state: PluginInsertState;
   /** FAILED のときの理由。それ以外は null。 */
   failure: PluginInsertFailure | null;
+  /** 挿入のプラグインが信頼済み（インプロセスで動かす）なら true。false ならアウトオブプロセス。 */
+  trusted: boolean;
 }
 
 /**
@@ -797,6 +806,10 @@ export type DiscreteCommandBody =
   | { type: "test_external_output" }
   | { type: "rescan_plugins" }
   | { type: "open_plugin_editor"; insert_id: string }
+  /** 失敗した挿入か音源を、挿し直さずに読み込み直す。entity_id は "plugins"。 */
+  | { type: "reload_plugin"; insert_id: string }
+  /** プラグインを信頼済み（インプロセス）にするか、アウトオブプロセスに戻す。entity_id は "plugins"。 */
+  | { type: "set_plugin_trusted"; plugin_id: string; trusted: boolean }
   /** すべての MIDI の入力の発音中のノートを止める。entity_id は "plugins"。 */
   | { type: "midi_panic" }
   | { type: "set_recorder_config"; config: RecorderConfig }

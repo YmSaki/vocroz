@@ -395,6 +395,8 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "test_external_output":
       case "rescan_plugins":
       case "open_plugin_editor":
+      case "reload_plugin":
+      case "set_plugin_trusted":
       case "midi_panic":
       case "set_recorder_config":
       case "set_recording":
@@ -670,6 +672,22 @@ export class FakeMixerEngine extends FakeEngineBase {
           code: "plugin_editor_failed",
           params: { name: this.plugins.nameOf(insert?.plugin_id ?? command.insert_id) },
         });
+        return;
+      }
+      case "reload_plugin": {
+        if (command.entity_id !== kPluginsId) return this.reject(command, "INVALID_STATE");
+        const error = this.plugins.reload(this.appliedInserts(), command.insert_id);
+        if (error !== null) return this.reject(command, error);
+        this.ack(command, this.plugins.revision());
+        this.emitPlugins();
+        return;
+      }
+      case "set_plugin_trusted": {
+        if (command.entity_id !== kPluginsId) return this.reject(command, "INVALID_STATE");
+        const error = this.plugins.setTrusted(command.plugin_id, command.trusted);
+        if (error !== null) return this.reject(command, error);
+        this.ack(command, this.plugins.revision());
+        this.emitPlugins();
         return;
       }
       case "set_recorder_config":

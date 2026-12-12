@@ -184,7 +184,9 @@ enum class BlockedPluginReason {
 enum class PluginInsertState {
     kLoading,  ///< LOADING: 読み込み中。その挿入を通る経路は無音
     kReady,    ///< READY: 読み込みが済み、経路をつないでいる
-    kFailed,  ///< FAILED: 読み込みか処理に失敗した。挿入を外して挿し直すまで経路は無音のまま
+    /// FAILED: 読み込みか処理に失敗した。読み込み直す（reload_plugin）か、挿入を外して挿し直す
+    /// まで経路は無音のまま
+    kFailed,
 };
 
 /// 挿入のプラグインが失敗した理由。
@@ -193,6 +195,11 @@ enum class PluginInsertFailure {
     kInstantiateFailed,  ///< INSTANTIATE_FAILED: インスタンスを作れなかった
     kUnsupportedLayout,  ///< UNSUPPORTED_LAYOUT: チャンネル構成が合わない
     kProcessingFailed,   ///< PROCESSING_FAILED: 処理中に失敗した（例外か NaN）
+    /// HOST_LOST: アウトオブプロセスのホストが終わった（プラグインが落ちた）
+    /// （docs/adr/0063-plugin-out-of-process.md）
+    kHostLost,
+    /// NOT_RESPONDING: アウトオブプロセスのホストが応答しない（プラグインが止まった）
+    kNotResponding,
 };
 
 /// 録音で書き出すファイルの形式（docs/adr/0043-recording-and-media-player.md）。

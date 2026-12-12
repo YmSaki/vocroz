@@ -191,6 +191,11 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
             } else if constexpr (std::is_same_v<B, cp::OpenPluginEditor>) {
                 return id == kPluginsEntityId ? open_plugin_editor(body.insert_id)
                                               : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::ReloadPlugin>) {
+                return id == kPluginsEntityId ? reload_plugin(body.insert_id) : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::SetPluginTrusted>) {
+                return id == kPluginsEntityId ? set_plugin_trusted(body.plugin_id, body.trusted)
+                                              : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::SetRecorderConfig>) {
                 return id == kRecorderEntityId ? set_recorder_config(body.config) : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::SetRecording>) {
@@ -667,6 +672,65 @@ HostCommandHandler::CommandResult HostCommandHandler::open_plugin_editor(
         return invalid_state();
     }
     ctx_.ports.plugins.open_editor(insert_id, ctx_.plugin_name(insert->plugin_id));
+    return kPluginsRevision;
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::reload_plugin(const std::string& insert_id) {
+    const auto inserts = plugin_slots(ctx_.routing.info().applied);
+    if (std::none_of(inserts.begin(), inserts.end(),
+                     [&](const cp::RoutingInsert& i) { return i.entity_id == insert_id; })) {
+        return common::make_unexpected(ErrorCode::kNotFound);
+    }
+    // 読み込み直すのは失敗した挿入だけ。使用中の挿入を読み込み直すと、意図せず音が途切れるため。
+    const InsertSlot* slot = ctx_.inserts.find(insert_id);
+    if (slot == nullptr || slot->state != InsertLoadState::kFailed) {
+        return invalid_state();
+    }
+    ctx_.inserts.reload(insert_id, ctx_.routing.plugins(), ctx_.plugin_states,
+                        ctx_.settings.trusted_plugins);
+    // 失敗したインスタンスの処理をグラフから外す。読み込みが済むまで、その経路は無音のまま。
+    ctx_.reapply_routing(
+        "プラグインを読み込み直す前のルーティングをミキサーに適用できませんでした");
+    ctx_.log(common::LogLevel::kInfo, "オペレーターの操作で、失敗したプラグインを読み込み直します");
+    ctx_.publish_plugins();
+    return kPluginsRevision;
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::set_plugin_trusted(
+    const std::string& plugin_id, bool trusted) {
+    auto& list = ctx_.settings.trusted_plugins;
+    const auto it = std::find(list.begin(), list.end(), plugin_id);
+    if ((it != list.end()) == trusted) {
+        // 値を指定する操作なので、すでにその値なら何もしない。
+        return kPluginsRevision;
+    }
+    if (trusted) {
+        // 一覧にないプラグインは信頼済みにしない。使えない識別子で上限を埋めないため。
+        const auto& plugins = ctx_.routing.plugins();
+        if (std::none_of(plugins.begin(), plugins.end(),
+                         [&](const PluginDescription& d) { return d.identifier == plugin_id; })) {
+            return common::make_unexpected(ErrorCode::kNotFound);
+        }
+        if (list.size() >= kMaxTrustedPlugins) {
+            return invalid_state();
+        }
+        list.push_back(plugin_id);
+    } else {
+        // 信頼をやめるのは、一覧にないプラグインでも受け付ける（使わなくなった信頼を消せるように）。
+        list.erase(it);
+    }
+    // そのプラグインの挿入と音源を、状態を取ってから新しい実行の場所で読み込み直す。読み込みが
+    // 済むまで、その経路は無音になる（docs/adr/0063-plugin-out-of-process.md）。
+    if (!ctx_.inserts.reload_plugin(plugin_id, ctx_.routing.plugins(), ctx_.plugin_states, list)
+             .empty()) {
+        ctx_.reapply_routing(
+            "実行の場所を変えたプラグインを外したルーティングをミキサーに適用できませんでした");
+    }
+    ctx_.log(common::LogLevel::kInfo,
+             trusted ? "オペレーターの操作で、プラグインを信頼済み（インプロセス）にしました"
+                     : "オペレーターの操作で、プラグインをアウトオブプロセスに戻しました");
+    ctx_.save_settings();
+    ctx_.publish_plugins();
     return kPluginsRevision;
 }
 

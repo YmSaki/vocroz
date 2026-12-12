@@ -34,8 +34,8 @@
 namespace vocroz::engine {
 
 /// メッセージスレッドで読み込む PluginRack。
-/// スレッド安全性: load()、capture_states()、release()、open_editor() はコントロールスレッドから
-/// 呼ぶ。capture_all() と destroy_all()
+/// スレッド安全性: load()、reload()、capture_states()、release()、open_editor()
+/// はコントロールスレッドから 呼ぶ。capture_all() と destroy_all()
 /// はメッセージスレッドから呼ぶ。グラフに渡した処理は、どのスレッドで手放してもよい
 /// （オーディオスレッドを除く。古いグラフはオーディオスレッドの外で破棄する）。
 class EnginePluginRack final : public session::PluginRack {
@@ -50,8 +50,9 @@ public:
     struct Ports {
         /// 処理をメッセージスレッドへ積む（JuceMessageThread::post()）。積めなければ false。
         std::function<bool(Task)> post;
-        /// ローダーを作る。最初の読み込みのとき、メッセージスレッドで 1 回だけ呼ぶ。
-        std::function<std::unique_ptr<session::PluginLoader>()> make_loader;
+        /// 実行の場所ごとのローダーを作る。その場所での最初の読み込みのとき、メッセージスレッドで
+        /// 1 回だけ呼ぶ（docs/adr/0063-plugin-out-of-process.md）。
+        std::function<std::unique_ptr<session::PluginLoader>(session::PluginExecution)> make_loader;
         /// エディターのホストを作る。最初の読み込みのとき、メッセージスレッドで 1 回だけ呼ぶ。
         std::function<std::unique_ptr<session::PluginEditorHost>()> make_editor_host;
         /// 読み込みの結果を返す。メッセージスレッドから呼ぶので、受け取る側がコントロール
@@ -75,8 +76,12 @@ public:
     EnginePluginRack& operator=(const EnginePluginRack&) = delete;
 
     void load(const std::string& insert_id, session::PluginLoadTicket ticket,
-              const session::PluginDescription& description,
-              std::span<const std::uint8_t> state) override;
+              const session::PluginDescription& description, std::span<const std::uint8_t> state,
+              session::PluginExecution execution) override;
+    void reload(const std::string& insert_id, session::PluginLoadTicket ticket,
+                const session::PluginDescription& description,
+                std::span<const std::uint8_t> fallback_state,
+                session::PluginExecution execution) override;
     void capture_states(std::vector<std::string> insert_ids) override;
     void release(const std::string& insert_id) override;
     void open_editor(const std::string& insert_id, const std::string& title) override;

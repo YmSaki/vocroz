@@ -190,6 +190,8 @@ TEST_F(PluginIsolationTest, SilencesOnlyThePluginPathWhenHostStopsAndKeepsOthers
     // ここからホストが止まる。続けて間に合わない上限のブロックで、ノードが失敗になる。
     render(plugin_host::kIsolatedMaxConsecutiveLateBlocks + 2, false);
     EXPECT_TRUE(fault_->raised());
+    // 止まったホストは「応答なし」として知らせる（プラグインの失敗と区別する）。
+    EXPECT_EQ(fault_->reason(), audio_core::PluginProcessStatus::kNotResponding);
     // 2 つ目のインパルスの後まで進める。
     render((second + total) / audio_core::kBlockSize + 8 - left_.size() / audio_core::kBlockSize,
            false);

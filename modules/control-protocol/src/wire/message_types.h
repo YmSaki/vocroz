@@ -85,6 +85,10 @@ inline constexpr std::string_view kMessageType<OpenPluginEditor> = "open_plugin_
 template <>
 inline constexpr std::string_view kMessageType<MidiPanic> = "midi_panic";
 template <>
+inline constexpr std::string_view kMessageType<ReloadPlugin> = "reload_plugin";
+template <>
+inline constexpr std::string_view kMessageType<SetPluginTrusted> = "set_plugin_trusted";
+template <>
 inline constexpr std::string_view kMessageType<SetRecorderConfig> = "set_recorder_config";
 template <>
 inline constexpr std::string_view kMessageType<SetRecording> = "set_recording";

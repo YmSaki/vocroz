@@ -21,6 +21,11 @@ enum class PluginLoadError {
     kNotFound,  ///< ファイルがないか、記述の識別子に合うプラグインがファイルの中にない
     kInstantiateFailed,  ///< プラグインのインスタンスを作れなかった
     kUnsupportedLayout,  ///< 入力 0〜2、出力 1〜2 のチャンネル構成にできなかった
+    /// アウトオブプロセスのホストが、読み込みの途中で終わった（読み込み中にプラグインが落ちた）
+    /// （docs/adr/0063-plugin-out-of-process.md）。
+    kHostLost,
+    /// アウトオブプロセスのホストが、読み込みの返事を期限までに返さなかった（読み込み中に止まった）。
+    kNotResponding,
 };
 
 /// プラグインの状態を保存または復元できなかった理由。

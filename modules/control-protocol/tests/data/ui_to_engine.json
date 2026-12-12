@@ -318,6 +318,21 @@
     "insert_id": "fx-1"
   },
   {
+    "type": "reload_plugin",
+    "request_id": "r-35b",
+    "entity_id": "plugins",
+    "expected_revision": 1,
+    "insert_id": "fx-1"
+  },
+  {
+    "type": "set_plugin_trusted",
+    "request_id": "r-35c",
+    "entity_id": "plugins",
+    "expected_revision": 1,
+    "plugin_id": "VST3-Room Reverb-1a2b3c4d-5e6f7a8b",
+    "trusted": true
+  },
+  {
     "type": "set_recorder_config",
     "request_id": "r-40",
     "entity_id": "recorder",

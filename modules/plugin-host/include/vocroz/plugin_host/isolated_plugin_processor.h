@@ -76,10 +76,14 @@ public:
     /// @return プラグインの遅延に kIsolationDelaySamples を足した値
     [[nodiscard]] std::size_t latency_samples() const noexcept override;
 
+    /// 前のブロックの結果を受け取り、このブロックを依頼する。ホストを待たない。
+    /// @return 失敗したら理由の区分（ホストの中のプラグインの失敗は kFailed、ホストの終了は
+    ///         kHostLost、期限に間に合わないことが続いたら kNotResponding）。失敗の後は、同じ
+    ///         区分を返し続ける
     [[nodiscard]] audio_core::PluginProcessStatus process(
         const audio_core::PluginProcessContext& context) noexcept VOCROZ_NONBLOCKING override;
 
-    /// ホストのプロセスが終了したことを知らせる。次の process() から kFailed を返す。
+    /// ホストのプロセスが終了したことを知らせる。次の process() から kHostLost を返す。
     /// スレッド安全性: どのスレッドからも呼び出し可能（ホストを見張るスレッドから呼ぶ）。
     void mark_host_lost() noexcept;
 
@@ -96,7 +100,9 @@ private:
                             std::unique_ptr<BlockSignal> request_signal,
                             IsolatedBlockChannel channel, Config config);
 
-    void fail(IsolationFault cause) noexcept VOCROZ_NONBLOCKING;
+    // 失敗の理由を記録し（最初の理由を残す）、残った理由の処理の結果を返す。
+    [[nodiscard]] audio_core::PluginProcessStatus fail(IsolationFault cause) noexcept
+        VOCROZ_NONBLOCKING;
     [[nodiscard]] audio_core::PluginProcessStatus on_late(
         const audio_core::PluginProcessContext& context,
         std::size_t frames) noexcept VOCROZ_NONBLOCKING;

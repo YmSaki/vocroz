@@ -226,6 +226,31 @@ struct OpenPluginEditor {
     friend bool operator==(const OpenPluginEditor&, const OpenPluginEditor&) = default;
 };
 
+/// 失敗した挿入か音源のプラグインを、挿し直さずに新しいインスタンスで読み込み直す（親機）。
+/// 対象は "plugins"。挿入がなければ NOT_FOUND、失敗していなければ（読み込み中か使用中）
+/// INVALID_STATE で拒否する。状態は、今のインスタンスから取れればそれを、取れなければ（ホストが
+/// 落ちた）最後に保存した状態を戻す。読み込みが済むまで、その経路は無音のまま
+/// （docs/adr/0063-plugin-out-of-process.md）。
+struct ReloadPlugin {
+    /// 適用中のルーティングの挿入か音源の entity_id。
+    std::string insert_id;
+    friend bool operator==(const ReloadPlugin&, const ReloadPlugin&) = default;
+};
+
+/// プラグインを信頼済み（インプロセスで動かす）にするか、やめる（アウトオブプロセスに戻す）
+/// （親機）。対象は "plugins"。値を指定する操作なので、同じ値を何度送っても結果は同じ。
+/// 変えたら、そのプラグインを使っている挿入と音源を、状態を取ってから新しい実行の場所で
+/// 読み込み直す。読み込みが済むまで、その経路は無音になる。信頼済みのプラグインの数が上限に
+/// 達していれば、信頼済みにする操作を INVALID_STATE で拒否する
+/// （docs/adr/0063-plugin-out-of-process.md）。
+struct SetPluginTrusted {
+    /// プラグインの識別子（プラグインの一覧の plugin_id）。
+    std::string plugin_id;
+    /// 信頼済みにするなら true。
+    bool trusted = false;
+    friend bool operator==(const SetPluginTrusted&, const SetPluginTrusted&) = default;
+};
+
 /// 録音の設定を変える（親機）。対象は "recorder"。
 /// 録音中は INVALID_STATE で拒否する。録る対象がストリップ、Master、バスのどれでもなければ
 /// NOT_FOUND で拒否する（docs/adr/0043-recording-and-media-player.md）。
@@ -438,7 +463,7 @@ using DiscreteCommandBody = std::variant<
     SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
     SetProgramScene, SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording,
     CheckUpdate, ApplyUpdate, SetVideoOutputConfig, SetVideoOutputPassphrase, SetVideoOutputRunning,
-    TestVideoOutput, SelectMidiInput, CreateDiagnosticReport>;
+    TestVideoOutput, SelectMidiInput, CreateDiagnosticReport, ReloadPlugin, SetPluginTrusted>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

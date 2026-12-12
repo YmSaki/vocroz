@@ -306,11 +306,13 @@ struct EnumNames<VideoOutputResult> {
 
 template <>
 struct EnumNames<PluginInsertFailure> {
-    static constexpr std::array<EnumName<PluginInsertFailure>, 4> kTable{{
+    static constexpr std::array<EnumName<PluginInsertFailure>, 6> kTable{{
         {PluginInsertFailure::kNotFound, "NOT_FOUND"},
         {PluginInsertFailure::kInstantiateFailed, "INSTANTIATE_FAILED"},
         {PluginInsertFailure::kUnsupportedLayout, "UNSUPPORTED_LAYOUT"},
         {PluginInsertFailure::kProcessingFailed, "PROCESSING_FAILED"},
+        {PluginInsertFailure::kHostLost, "HOST_LOST"},
+        {PluginInsertFailure::kNotResponding, "NOT_RESPONDING"},
     }};
 };
 

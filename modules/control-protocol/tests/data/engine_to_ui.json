@@ -1730,12 +1730,14 @@
         { "path": "Garbled.vst3", "reason": "INVALID_OUTPUT" }
       ],
       "inserts": [
-        { "entity_id": "fx-1", "state": "READY", "failure": null },
-        { "entity_id": "fx-2", "state": "LOADING", "failure": null },
-        { "entity_id": "fx-3", "state": "FAILED", "failure": "NOT_FOUND" },
-        { "entity_id": "fx-4", "state": "FAILED", "failure": "INSTANTIATE_FAILED" },
-        { "entity_id": "fx-5", "state": "FAILED", "failure": "UNSUPPORTED_LAYOUT" },
-        { "entity_id": "fx-6", "state": "FAILED", "failure": "PROCESSING_FAILED" }
+        { "entity_id": "fx-1", "state": "READY", "failure": null, "trusted": true },
+        { "entity_id": "fx-2", "state": "LOADING", "failure": null, "trusted": false },
+        { "entity_id": "fx-3", "state": "FAILED", "failure": "NOT_FOUND", "trusted": false },
+        { "entity_id": "fx-4", "state": "FAILED", "failure": "INSTANTIATE_FAILED", "trusted": false },
+        { "entity_id": "fx-5", "state": "FAILED", "failure": "UNSUPPORTED_LAYOUT", "trusted": false },
+        { "entity_id": "fx-6", "state": "FAILED", "failure": "PROCESSING_FAILED", "trusted": true },
+        { "entity_id": "fx-7", "state": "FAILED", "failure": "HOST_LOST", "trusted": false },
+        { "entity_id": "fx-8", "state": "FAILED", "failure": "NOT_RESPONDING", "trusted": false }
       ]
     }
   },

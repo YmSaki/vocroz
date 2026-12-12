@@ -37,9 +37,10 @@ A faulty plugin does not stop VOCROZ's audio.
 
 ### When a plugin stops
 
-If a plugin stops while processing, only that path is silenced and the rest of the sound keeps playing.
-"{name} stopped. Its path is silent until you reload it." appears and the state changes to "Stopped (silent)" or similar.
-Check the cause, then press "Reload".
+If a plugin crashes or stops responding while processing, only that path is silenced and the rest of the sound keeps playing.
+"{name} stopped. Its path is silent until you reload it." appears and the state changes to "Plugin crashed (silent)" or similar.
+Check the cause, then press "Reload". The plugin is reloaded in place; you do not need to press "Apply".
+When reloading, the plugin's settings from before it stopped are restored if they can still be read; otherwise the last saved settings are restored.
 
 | State | Meaning |
 | --- | --- |
@@ -47,6 +48,16 @@ Check the cause, then press "Reload".
 | Could not load (silent) | The plugin could not be loaded |
 | Channel layout not supported (silent) | The plugin does not support the number of channels where it is inserted |
 | Stopped while processing (silent) | The plugin stopped while processing |
+| Plugin crashed (silent) | The plugin crashed (other sound is not affected) |
+| Plugin not responding (silent) | The plugin stopped and does not respond |
+
+### Trusted plugins
+
+Plugins normally run separately from the engine. If a plugin crashes, only the sound that goes through it stops. In exchange, sound through that plugin is delayed by about 2.7 ms.
+A plugin marked "Trusted" runs inside the engine. The delay is shorter, but if that plugin crashes, everyone's audio stops. Mark only plugins you use often and that have never crashed.
+
+- "Trusted" is set per plugin and applies to every insert and instrument that uses it. It is kept the next time you start.
+- Switching it reloads the plugin. That path is silent until the plugin has loaded. The plugin's settings are carried over.
 
 ## Using instruments (VSTi)
 

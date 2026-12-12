@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // フェイクエンジンのプラグインの一覧、スキャン、挿入の状態。pa-engine の session（PluginStatusBook、
 // PluginInsertBook、HostCommandHandler）を簡略化して、一覧のページ分け、再スキャン、挿入の読み込みの状態、
-// エディターを開くコマンドの検証を再現する。
+// エディターを開くコマンド、失敗した挿入の読み込み直し、信頼済み（インプロセス）のプラグインの設定の
+// 検証を再現する（docs/adr/0063-plugin-out-of-process.md）。
 // 規則の正本は C++ 側（modules/session/src/plugin_status_book.cpp、docs/adr/0042-plugin-insert.md）で、
 // ここは画面の開発と手動の確認のための写しである。プラグインは実際には読み込まず、一覧にあれば
 // すぐに使える状態にする。
@@ -72,8 +73,10 @@ export class FakePlugins {
   private blocked: BlockedPluginFile[] = [];
   private generation = 1;
   private scanning = false;
-  /** 処理中に失敗した挿入。読み込み直す（entity_id を変える）まで失敗のまま。 */
+  /** 処理中に失敗した挿入。読み込み直すか、挿し直す（entity_id を変える）まで失敗のまま。 */
   private readonly failed = new Set<string>();
+  /** 信頼済み（インプロセスで動かす）のプラグイン。 */
+  private readonly trusted = new Set<string>();
 
   /** @param entityId entity "plugins" の entity_id */
   constructor(readonly entityId: string) {}
@@ -144,6 +147,33 @@ export class FakePlugins {
     return this.statusOf(insert).state === "READY" ? null : "INVALID_STATE";
   }
 
+  /**
+   * 失敗した挿入を読み込み直す。フェイクはすぐに読み込みを済ませる。
+   * @param inserts 適用中のルーティングの挿入と音源
+   * @return 拒否するならエラーコード、受け付けたら null
+   */
+  reload(inserts: readonly PluginSlot[], insertId: string): ErrorCode | null {
+    const insert = inserts.find((i) => i.entity_id === insertId);
+    if (insert === undefined) return "NOT_FOUND";
+    if (this.statusOf(insert).state !== "FAILED") return "INVALID_STATE";
+    this.failed.delete(insertId);
+    return null;
+  }
+
+  /**
+   * プラグインを信頼済みにするか、やめる。同じ値なら何もしない。
+   * @return 拒否するならエラーコード、受け付けたら null
+   */
+  setTrusted(pluginId: string, trusted: boolean): ErrorCode | null {
+    if (!trusted) {
+      this.trusted.delete(pluginId);
+      return null;
+    }
+    if (!this.catalog.some((p) => p.plugin_id === pluginId)) return "NOT_FOUND";
+    this.trusted.add(pluginId);
+    return null;
+  }
+
   /** プラグインの表示名。一覧になければ識別子。 */
   nameOf(pluginId: string): string {
     return this.catalog.find((p) => p.plugin_id === pluginId)?.name ?? pluginId;
@@ -151,12 +181,15 @@ export class FakePlugins {
 
   private statusOf(insert: PluginSlot): PluginInsertStatus {
     const entry = this.catalog.find((p) => p.plugin_id === insert.plugin_id);
+    const trusted = this.trusted.has(insert.plugin_id);
     if (entry === undefined || entry.is_instrument !== insert.instrument) {
-      return { entity_id: insert.entity_id, state: "FAILED", failure: "NOT_FOUND" };
+      return { entity_id: insert.entity_id, state: "FAILED", failure: "NOT_FOUND", trusted };
     }
     if (this.failed.has(insert.entity_id)) {
-      return { entity_id: insert.entity_id, state: "FAILED", failure: "PROCESSING_FAILED" };
+      // アウトオブプロセスのプラグインはホストごと落ちたことに、信頼済みならプラグインの失敗にする。
+      const failure = trusted ? "PROCESSING_FAILED" : "HOST_LOST";
+      return { entity_id: insert.entity_id, state: "FAILED", failure, trusted };
     }
-    return { entity_id: insert.entity_id, state: "READY", failure: null };
+    return { entity_id: insert.entity_id, state: "READY", failure: null, trusted };
   }
 }

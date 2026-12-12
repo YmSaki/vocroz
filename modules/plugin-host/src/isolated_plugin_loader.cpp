@@ -65,9 +65,12 @@ IsolatedPluginLoader::load(const session::PluginDescription& description) {
     auto reply =
         client->request(HostLoadRequest{description, memory_name, signal_name}, timeouts_.load);
     if (!reply) {
-        // 読み込みの途中で落ちたか、止まった。止まったホストは残さない。
+        // 読み込みの途中で落ちたか、止まった。どちらかをオペレーターに知らせられるよう区別する
+        // （docs/adr/0063-plugin-out-of-process.md）。止まったホストは残さない。
+        const auto error = client->is_lost() ? session::PluginLoadError::kHostLost
+                                             : session::PluginLoadError::kNotResponding;
         client->shutdown(std::chrono::milliseconds{0});
-        return make_unexpected(kFailed);
+        return make_unexpected(error);
     }
     if (const auto* failed = std::get_if<HostLoadFailedReply>(&*reply)) {
         client->shutdown(timeouts_.shutdown);

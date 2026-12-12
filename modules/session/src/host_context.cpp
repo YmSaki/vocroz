@@ -105,7 +105,8 @@ void HostContext::reapply_routing(const char* context) {
 }
 
 void HostContext::reconcile_inserts() {
-    inserts.reconcile(plugin_slots(routing.info().applied), routing.plugins(), plugin_states);
+    inserts.reconcile(plugin_slots(routing.info().applied), routing.plugins(), plugin_states,
+                      settings.trusted_plugins);
     publish_plugins();
 }
 
@@ -644,8 +645,8 @@ void HostContext::publish_external_output() {
 }
 
 void HostContext::publish_plugins() {
-    ports.ui.publish(
-        cp::PluginsUpdated{plugin_status.info(plugin_slots(routing.info().applied), inserts)});
+    ports.ui.publish(cp::PluginsUpdated{plugin_status.info(plugin_slots(routing.info().applied),
+                                                           inserts, settings.trusted_plugins)});
 }
 
 void HostContext::publish_plugin_catalog() {

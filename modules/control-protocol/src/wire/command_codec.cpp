@@ -152,6 +152,22 @@ void read_fields(ObjectReader& r, OpenPluginEditor& command) {
     command.insert_id = r.text("insert_id", kIdentifierRule);
 }
 
+void write_fields(nlohmann::json& out, const ReloadPlugin& command) {
+    out["insert_id"] = command.insert_id;
+}
+void read_fields(ObjectReader& r, ReloadPlugin& command) {
+    command.insert_id = r.text("insert_id", kIdentifierRule);
+}
+
+void write_fields(nlohmann::json& out, const SetPluginTrusted& command) {
+    out["plugin_id"] = command.plugin_id;
+    out["trusted"] = command.trusted;
+}
+void read_fields(ObjectReader& r, SetPluginTrusted& command) {
+    command.plugin_id = r.text("plugin_id", kPluginIdRule);
+    command.trusted = r.boolean("trusted");
+}
+
 void write_fields(nlohmann::json& out, const SetRecorderConfig& command) {
     out["config"] = write_json(command.config);
 }

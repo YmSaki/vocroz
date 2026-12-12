@@ -169,12 +169,17 @@ describe("connectPluginNotices", () => {
     const plugins = new PluginStore();
     const toasts = new ToastStore(new FakeTimers(), () => 0);
     connectPluginNotices(plugins, toasts, (id) => `名前-${id}`);
-    const failed = { entity_id: "fx-1", state: "FAILED" as const, failure: "NOT_FOUND" as const };
+    const failed = {
+      entity_id: "fx-1",
+      state: "FAILED" as const,
+      failure: "NOT_FOUND" as const,
+      trusted: false,
+    };
 
     plugins.apply({ type: "plugins_updated", plugins: info({ inserts: [failed] }) });
     expect(toasts.get().history).toHaveLength(0);
 
-    const ready = { entity_id: "fx-2", state: "READY" as const, failure: null };
+    const ready = { entity_id: "fx-2", state: "READY" as const, failure: null, trusted: false };
     plugins.apply({ type: "plugins_updated", plugins: info({ inserts: [failed, ready] }) });
     expect(toasts.get().history).toHaveLength(0);
 

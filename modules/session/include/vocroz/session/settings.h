@@ -36,6 +36,12 @@ struct SavedRouteGain {
 /// 1 MiB で打ち切る。超えた状態は保存せず、次の起動ではプラグインの既定の状態から始める。
 inline constexpr std::size_t kMaxPluginStateBytes = std::size_t{1024} * 1024;
 
+/// 信頼済み（インプロセスで動かす）にできるプラグインの数の上限。挿入と音源の上限（32 + 8）の
+/// 全部に別のプラグインを挿しても足りる数にし、使わなくなったプラグインの信頼が残っていても
+/// 困らない余裕を持たせる。設定のファイルと UI への状態が際限なく大きくならないよう上限を置く
+/// （docs/adr/0063-plugin-out-of-process.md）。
+inline constexpr std::size_t kMaxTrustedPlugins = 128;
+
 /// 保存する挿入のプラグインの状態（docs/adr/0042-plugin-insert.md）。
 /// 保存するのは、保存するルーティング（HostSettings::routing）にある挿入のものだけ。
 struct SavedPluginState {
@@ -112,6 +118,10 @@ struct HostSettings {
     /// 起動時は必ず止めた状態から始める。passphrase は秘密情報なので SecretStore に分けて保存する
     /// （docs/adr/0046-video-architecture.md）。
     control_protocol::VideoOutputConfig video_output;
+    /// 信頼済み（インプロセスで動かす）のプラグインの識別子（信頼した順、kMaxTrustedPlugins
+    /// 件まで）。
+    /// ここにないプラグインはアウトオブプロセスで動かす（docs/adr/0063-plugin-out-of-process.md）。
+    std::vector<std::string> trusted_plugins;
 
     friend bool operator==(const HostSettings&, const HostSettings&) = default;
 };

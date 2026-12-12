@@ -22,6 +22,8 @@ const kFailureKey: Record<PluginInsertFailure, MessageKey> = {
   INSTANTIATE_FAILED: "plugin.failure.INSTANTIATE_FAILED",
   UNSUPPORTED_LAYOUT: "plugin.failure.UNSUPPORTED_LAYOUT",
   PROCESSING_FAILED: "plugin.failure.PROCESSING_FAILED",
+  HOST_LOST: "plugin.failure.HOST_LOST",
+  NOT_RESPONDING: "plugin.failure.NOT_RESPONDING",
 };
 
 /** 読み込みの状態の文言。適用していなければ「未適用」、失敗したときは理由を出す。 */

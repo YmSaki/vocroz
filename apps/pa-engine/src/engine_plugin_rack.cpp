@@ -60,6 +60,80 @@ struct EnginePluginRack::State {
         return session::SavedPluginState{insert_id, entry.plugin_id, std::move(saved).value()};
     }
 
+    // 実行の場所のローダー。なければ作る。
+    session::PluginLoader& loader_for(session::PluginExecution execution) {
+        auto& loader =
+            execution == session::PluginExecution::kInProcess ? in_process_loader : isolated_loader;
+        if (!loader) {
+            loader = ports.make_loader(execution);
+        }
+        if (!editors) {
+            editors = ports.make_editor_host();
+        }
+        return *loader;
+    }
+
+    // 読み込み、saved を戻し、結果を返す。
+    void load_now(const std::string& insert_id, session::PluginLoadTicket ticket,
+                  const session::PluginDescription& description,
+                  const std::vector<std::uint8_t>& saved, session::PluginExecution execution) {
+        auto loaded = loader_for(execution).load(description);
+        if (!loaded) {
+            ports.logger.log(common::LogLevel::kWarning, "挿入のプラグインを読み込めませんでした");
+            ports.deliver(insert_id, ticket, common::make_unexpected(loaded.error()));
+            return;
+        }
+        const auto serial = next_serial++;
+        Entry entry;
+        entry.instance = std::move(loaded).value();
+        entry.plugin_id = description.identifier;
+        // グラフに渡す前に戻す。戻した後の状態で音を出し始めるため。戻せなくても既定の状態で使う。
+        if (!saved.empty() && !entry.instance->restore_state(saved)) {
+            ports.logger.log(common::LogLevel::kWarning,
+                             "保存したプラグインの状態を戻せなかったため、既定の状態で使います");
+        }
+        entry.processor = entry.instance->processor();
+        entry.held_by_graph = true;
+        auto* raw = entry.processor.get();
+        entries.emplace(serial, std::move(entry));
+        current[insert_id] = serial;
+        // グラフが最後の参照を手放したら、メッセージスレッドで破棄してよいかを確かめる。
+        // 状態は弱参照で持ち、ラックの破棄後に手放されても何もしない。
+        const std::weak_ptr<State> weak = self;
+        std::shared_ptr<audio_core::PluginProcessor> handed{
+            raw, [weak, serial](audio_core::PluginProcessor* /*unused*/) {
+                if (const auto owner = weak.lock()) {
+                    std::ignore = owner->post([weak, serial] {
+                        if (const auto s = weak.lock()) {
+                            s->graph_released(serial);
+                        }
+                    });
+                }
+            }};
+        ports.deliver(insert_id, ticket, std::move(handed));
+    }
+
+    // 挿入の今のインスタンスを手放す。エディターはすぐ閉じ、グラフが処理を手放していれば破棄する。
+    void release_now(const std::string& insert_id) {
+        const auto found = current.find(insert_id);
+        if (found == current.end()) {
+            return;
+        }
+        const auto it = entries.find(found->second);
+        current.erase(found);
+        if (it == entries.end()) {
+            return;
+        }
+        it->second.released = true;
+        if (editors) {
+            // 外した挿入のエディターは、グラフが処理を手放す前でもすぐに閉じる。
+            editors->close(*it->second.instance);
+        }
+        if (!it->second.held_by_graph) {
+            destroy(it);
+        }
+    }
+
     void graph_released(std::uint64_t serial) {
         const auto it = entries.find(serial);
         if (it == entries.end()) {
@@ -74,8 +148,11 @@ struct EnginePluginRack::State {
     Ports ports;
     std::mutex post_mutex;
     bool accepting = true;
+    // 自分を指す弱参照。グラフに渡す処理の削除子が、ラックの破棄後に状態を触らないために使う。
+    std::weak_ptr<State> self;
     // ここから下はメッセージスレッドからだけ触る。
-    std::unique_ptr<session::PluginLoader> loader;
+    std::unique_ptr<session::PluginLoader> isolated_loader;
+    std::unique_ptr<session::PluginLoader> in_process_loader;
     std::unique_ptr<session::PluginEditorHost> editors;
     std::map<std::uint64_t, Entry> entries;
     /// 挿入の entity_id から、今のインスタンスの通し番号を引く。同じ entity_id で挿し直した
@@ -85,7 +162,9 @@ struct EnginePluginRack::State {
 };
 
 EnginePluginRack::EnginePluginRack(Ports ports)
-    : state_(std::make_shared<State>(std::move(ports))) {}
+    : state_(std::make_shared<State>(std::move(ports))) {
+    state_->self = state_;
+}
 
 EnginePluginRack::~EnginePluginRack() {
     // destroy_all() を呼ばずに破棄されても、手放された処理がこのオブジェクトの後で
@@ -95,56 +174,47 @@ EnginePluginRack::~EnginePluginRack() {
 
 void EnginePluginRack::load(const std::string& insert_id, session::PluginLoadTicket ticket,
                             const session::PluginDescription& description,
-                            std::span<const std::uint8_t> saved_state) {
+                            std::span<const std::uint8_t> saved_state,
+                            session::PluginExecution execution) {
     auto state = state_;
     std::vector<std::uint8_t> saved{saved_state.begin(), saved_state.end()};
     const bool posted =
-        state->post([state, insert_id, ticket, description, saved = std::move(saved)] {
-            if (!state->loader) {
-                state->loader = state->ports.make_loader();
-                state->editors = state->ports.make_editor_host();
-            }
-            auto loaded = state->loader->load(description);
-            if (!loaded) {
-                state->ports.logger.log(common::LogLevel::kWarning,
-                                        "挿入のプラグインを読み込めませんでした");
-                state->ports.deliver(insert_id, ticket, common::make_unexpected(loaded.error()));
-                return;
-            }
-            const auto serial = state->next_serial++;
-            State::Entry entry;
-            entry.instance = std::move(loaded).value();
-            entry.plugin_id = description.identifier;
-            // グラフに渡す前に戻す。戻した後の状態で音を出し始めるため。戻せなくても既定の状態で使う。
-            if (!saved.empty() && !entry.instance->restore_state(saved)) {
-                state->ports.logger.log(
-                    common::LogLevel::kWarning,
-                    "保存したプラグインの状態を戻せなかったため、既定の状態で使います");
-            }
-            entry.processor = entry.instance->processor();
-            entry.held_by_graph = true;
-            auto* raw = entry.processor.get();
-            state->entries.emplace(serial, std::move(entry));
-            state->current[insert_id] = serial;
-            // グラフが最後の参照を手放したら、メッセージスレッドで破棄してよいかを確かめる。
-            // 状態は弱参照で持ち、ラックの破棄後に手放されても何もしない。
-            const std::weak_ptr<State> weak = state;
-            std::shared_ptr<audio_core::PluginProcessor> handed{
-                raw, [weak, serial](audio_core::PluginProcessor* /*unused*/) {
-                    if (const auto owner = weak.lock()) {
-                        std::ignore = owner->post([weak, serial] {
-                            if (const auto s = weak.lock()) {
-                                s->graph_released(serial);
-                            }
-                        });
-                    }
-                }};
-            state->ports.deliver(insert_id, ticket, std::move(handed));
+        state->post([state, insert_id, ticket, description, saved = std::move(saved), execution] {
+            state->load_now(insert_id, ticket, description, saved, execution);
         });
     if (!posted) {
         // メッセージスレッドが止まっている。結果を返さないので、挿入は読み込み中のまま無音になる。
         state->ports.logger.log(common::LogLevel::kWarning,
                                 "メッセージスレッドが動いていないため、プラグインを読み込めません");
+    }
+}
+
+void EnginePluginRack::reload(const std::string& insert_id, session::PluginLoadTicket ticket,
+                              const session::PluginDescription& description,
+                              std::span<const std::uint8_t> fallback_state,
+                              session::PluginExecution execution) {
+    auto state = state_;
+    std::vector<std::uint8_t> fallback{fallback_state.begin(), fallback_state.end()};
+    const bool posted = state->post([state, insert_id, ticket, description,
+                                     fallback = std::move(fallback), execution] {
+        // 今のインスタンスから状態を取れれば、それを戻す（オペレーターが最後に保存した後に変えた
+        // パラメーターを失わないため）。ホストが落ちていれば取れないので、最後に保存した状態を戻す
+        // （docs/adr/0063-plugin-out-of-process.md）。
+        std::vector<std::uint8_t> saved = fallback;
+        if (const auto found = state->current.find(insert_id); found != state->current.end()) {
+            if (const auto it = state->entries.find(found->second); it != state->entries.end()) {
+                if (auto taken = state->capture(insert_id, it->second)) {
+                    saved = std::move(taken->state);
+                }
+            }
+        }
+        state->release_now(insert_id);
+        state->load_now(insert_id, ticket, description, saved, execution);
+    });
+    if (!posted) {
+        state->ports.logger.log(
+            common::LogLevel::kWarning,
+            "メッセージスレッドが動いていないため、プラグインを読み込み直せません");
     }
 }
 
@@ -192,25 +262,7 @@ std::vector<session::SavedPluginState> EnginePluginRack::capture_all() {
 
 void EnginePluginRack::release(const std::string& insert_id) {
     auto state = state_;
-    std::ignore = state->post([state, insert_id] {
-        const auto current = state->current.find(insert_id);
-        if (current == state->current.end()) {
-            return;
-        }
-        const auto it = state->entries.find(current->second);
-        state->current.erase(current);
-        if (it == state->entries.end()) {
-            return;
-        }
-        it->second.released = true;
-        if (state->editors) {
-            // 外した挿入のエディターは、グラフが処理を手放す前でもすぐに閉じる。
-            state->editors->close(*it->second.instance);
-        }
-        if (!it->second.held_by_graph) {
-            state->destroy(it);
-        }
-    });
+    std::ignore = state->post([state, insert_id] { state->release_now(insert_id); });
 }
 
 void EnginePluginRack::open_editor(const std::string& insert_id, const std::string& title) {
@@ -246,7 +298,8 @@ void EnginePluginRack::destroy_all() {
     state_->current.clear();
     state_->entries.clear();
     state_->editors.reset();
-    state_->loader.reset();
+    state_->isolated_loader.reset();
+    state_->in_process_loader.reset();
 }
 
 }  // namespace vocroz::engine

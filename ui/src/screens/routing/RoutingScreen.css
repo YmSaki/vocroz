@@ -189,6 +189,16 @@
     color: var(--color-warning);
 }
 
+/* プラグインを信頼済み（インプロセス）にする切り替え。状態の文言と同じ控えめな大きさにする。 */
+.routing-row__trusted {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--color-text-dim);
+    white-space: nowrap;
+}
+
 .plugin-blocked {
     margin: 0;
     padding: 0;

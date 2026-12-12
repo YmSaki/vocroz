@@ -64,6 +64,8 @@ private:
     CommandResult rescan_plugins();
     CommandResult midi_panic();
     CommandResult open_plugin_editor(const std::string& insert_id);
+    CommandResult reload_plugin(const std::string& insert_id);
+    CommandResult set_plugin_trusted(const std::string& plugin_id, bool trusted);
     // 録音とメディアプレイヤー（docs/adr/0043-recording-and-media-player.md）。
     /// 録音の設定を変え、変わったら保存する。
     CommandResult set_recorder_config(const control_protocol::RecorderConfig& config);

@@ -241,7 +241,7 @@ describe("プラグインの挿入", () => {
     );
   });
 
-  it("失敗した挿入は理由を出し、読み込み直すと新しい挿入としてステージングする", async () => {
+  it("失敗した挿入は理由を出し、読み込み直すと挿し直さずにエンジンへ読み込み直しを送る", async () => {
     await stage({
       ...echoConfigWithoutLoop(),
       inserts: [{ entity_id: "fx-1", target: "master", plugin_id: "VST3-DemoComp" }],
@@ -250,14 +250,48 @@ describe("プラグインの挿入", () => {
     await advance(20);
     act(() => engine.simulatePluginFailure("fx-1"));
     await advance(20);
-    expect(within(insertsSection()).getByText("処理中に止まりました（無音）")).toBeTruthy();
+    // アウトオブプロセスのプラグインは、ホストごと落ちたことを理由に出す。
+    expect(within(insertsSection()).getByText("プラグインが落ちました（無音）")).toBeTruthy();
+    const send = vi.spyOn(engine, "send");
     fireEvent.click(
       within(insertsSection()).getByRole("button", { name: "Demo Compressor を読み込み直す" }),
     );
     await advance(20);
-    expect(engine.snapshot().routing.staged?.config.inserts).toEqual([
-      { entity_id: "fx-2", target: "master", plugin_id: "VST3-DemoComp" },
-    ]);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "reload_plugin", entity_id: "plugins", insert_id: "fx-1" }),
+    );
+    // 構成は変えない（ステージングしない）。
+    expect(engine.snapshot().routing.staged).toBeNull();
+    expect(within(insertsSection()).getByText("使用中")).toBeTruthy();
+  });
+
+  it("プラグインを信頼済みにする切り替えを送る", async () => {
+    await stage({
+      ...echoConfigWithoutLoop(),
+      inserts: [{ entity_id: "fx-1", target: "master", plugin_id: "VST3-DemoComp" }],
+    });
+    fireEvent.click(applyButton());
+    await advance(20);
+    const toggle = within(insertsSection()).getByRole("checkbox", {
+      name: "Demo Compressor を信頼済みにして、エンジンの中で動かす",
+    });
+    expect(toggle).toHaveProperty("checked", false);
+    const send = vi.spyOn(engine, "send");
+    fireEvent.click(toggle);
+    await advance(20);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "set_plugin_trusted",
+        entity_id: "plugins",
+        plugin_id: "VST3-DemoComp",
+        trusted: true,
+      }),
+    );
+    expect(
+      within(insertsSection()).getByRole("checkbox", {
+        name: "Demo Compressor を信頼済みにして、エンジンの中で動かす",
+      }),
+    ).toHaveProperty("checked", true);
   });
 });
 

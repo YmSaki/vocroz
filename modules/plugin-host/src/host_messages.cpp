@@ -92,6 +92,11 @@ const char* load_error_name(session::PluginLoadError error) {
             return kLoadErrorInstantiateFailed;
         case session::PluginLoadError::kUnsupportedLayout:
             return kLoadErrorUnsupportedLayout;
+        case session::PluginLoadError::kHostLost:
+        case session::PluginLoadError::kNotResponding:
+            // ホストの終了と応答なしは pa-engine の側が見て決める理由で、ホストは送らない。
+            // 万一送るときは、読み込めなかったことだけを伝える。
+            return kLoadErrorInstantiateFailed;
     }
     return kLoadErrorInstantiateFailed;
 }

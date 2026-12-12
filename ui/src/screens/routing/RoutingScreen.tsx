@@ -60,7 +60,11 @@ export interface RoutingScreenProps {
 /** entity "plugins" に送るコマンド。 */
 type PluginCommandBody = Extract<
   DiscreteCommandBody,
-  { type: "rescan_plugins" } | { type: "open_plugin_editor" } | { type: "midi_panic" }
+  | { type: "rescan_plugins" }
+  | { type: "open_plugin_editor" }
+  | { type: "midi_panic" }
+  | { type: "reload_plugin" }
+  | { type: "set_plugin_trusted" }
 >;
 
 const kIssueKey: Record<RoutingIssue, MessageKey> = {
@@ -210,6 +214,9 @@ export function RoutingScreen({
   const pluginCommand = (body: PluginCommandBody) => {
     if (pluginInfo !== null) command.send(pluginInfo.entity_id, pluginInfo.revision, body);
   };
+  const pluginPending = pluginInfo === null || command.isPending(pluginInfo.entity_id);
+  const setTrusted = (pluginId: string, trusted: boolean) =>
+    pluginCommand({ type: "set_plugin_trusted", plugin_id: pluginId, trusted });
 
   const stage = (next: RoutingConfig) =>
     command.send(routing.entity_id, routing.revision, { type: "stage_routing", config: next });
@@ -299,6 +306,9 @@ export function RoutingScreen({
               onOpenEditor={(insertId) =>
                 pluginCommand({ type: "open_plugin_editor", insert_id: insertId })
               }
+              pluginDisabled={pluginPending}
+              onReload={(insertId) => pluginCommand({ type: "reload_plugin", insert_id: insertId })}
+              onSetTrusted={setTrusted}
             />
             <InstrumentsSection
               config={config}
@@ -313,6 +323,11 @@ export function RoutingScreen({
               onOpenEditor={(instrumentId) =>
                 pluginCommand({ type: "open_plugin_editor", insert_id: instrumentId })
               }
+              pluginDisabled={pluginPending}
+              onReload={(instrumentId) =>
+                pluginCommand({ type: "reload_plugin", insert_id: instrumentId })
+              }
+              onSetTrusted={setTrusted}
             />
             <MidiRoutesSection
               config={config}
