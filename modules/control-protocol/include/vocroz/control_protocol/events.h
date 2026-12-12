@@ -152,6 +152,13 @@ struct VideoSceneRemoved {
     friend bool operator==(const VideoSceneRemoved&, const VideoSceneRemoved&) = default;
 };
 
+/// 更新の確認と適用の状態が変わった（update_updated）。remote-pa が送る。
+/// UI の hello を受けたときにも、スナップショットとは別にこのイベントで今の状態を送る。
+struct UpdateUpdated {
+    UpdateInfo update;
+    friend bool operator==(const UpdateUpdated&, const UpdateUpdated&) = default;
+};
+
 /// 離散コマンドを適用した（ack）。
 struct Ack {
     std::string request_id;
@@ -271,9 +278,9 @@ using EngineToUiMessage =
     std::variant<MixerSnapshotEvent, ClientSnapshotEvent, SessionUpdated, ChannelUpdated,
                  ChannelRemoved, MasterUpdated, PendingUpdated, ClientUpdated, RoutingUpdated,
                  RouteLevelUpdated, ExternalOutputUpdated, PluginsUpdated, PluginCatalogPage,
-                 RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, Ack, Reject, GainAck,
-                 Meters, LinkStats, Notice, InviteReceived, VideoUpdated, VideoSourceUpdated,
-                 VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved, VideoLayerGeometryAck,
-                 VideoProcessUpdated, EngineLost>;
+                 RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, UpdateUpdated, Ack,
+                 Reject, GainAck, Meters, LinkStats, Notice, InviteReceived, VideoUpdated,
+                 VideoSourceUpdated, VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved,
+                 VideoLayerGeometryAck, VideoProcessUpdated, EngineLost>;
 
 }  // namespace vocroz::control_protocol

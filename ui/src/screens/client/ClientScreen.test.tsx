@@ -4,21 +4,26 @@
 // - 招待の入力から承認待ちを経て接続でき、失敗は原因別の文言で表示する。
 // - 返送モニター: 出力デバイスを選べ、返送の ON と OFF は親機の状態のとおりに表示する。
 //   子機の画面には開発中のボタンが残っていない。
+// - 更新: 手動の確認と結果の通知、見つかった更新の適用（未接続のときだけ）。
 import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeClientEngine } from "../../ipc/fake-engine/fake-client-engine";
+import { kFakeUpdateCheckMs } from "../../ipc/fake-engine/fake-update";
 import { ClientStore } from "../../state/client-store";
 import { InviteStore } from "../../state/invite-store";
 import { MeterStore } from "../../state/meter-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
+import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
+import { connectNotices } from "../shared/feedback";
 import { ClientScreen } from "./ClientScreen";
 
 let timers: FakeTimers;
 let engine: FakeClientEngine;
 let toasts: ToastStore;
+let client: EngineClient;
 
 /** 時刻を進め、ACK を待つ Promise の解決と再描画まで済ませる。 */
 async function advance(ms: number) {
@@ -28,13 +33,15 @@ async function advance(ms: number) {
 beforeEach(async () => {
   timers = new FakeTimers();
   engine = new FakeClientEngine({ timers, meterIntervalMs: 0, latencyMs: 10 });
-  const client = new EngineClient(engine, timers);
+  client = new EngineClient(engine, timers);
   const store = new ClientStore();
   toasts = new ToastStore(timers, () => 0);
   const invites = new InviteStore();
+  const updates = new UpdateStore();
   client.subscribe((m) => {
     store.apply(m);
     invites.apply(m);
+    updates.apply(m);
   });
   render(
     <ClientScreen
@@ -43,6 +50,7 @@ beforeEach(async () => {
       optimistic={new OptimisticStore()}
       meters={new MeterStore(timers)}
       toasts={toasts}
+      updates={updates}
       initialInvite="7KQ2-M9XD"
       invites={invites}
     />,
@@ -173,5 +181,32 @@ describe("返送モニター", () => {
 
   it("開発中のボタンは残っていない", () => {
     expect(document.querySelectorAll("[data-planned]").length).toBe(0);
+  });
+});
+
+describe("更新", () => {
+  it("手動で確認し、確認中の表示と結果の通知を出す", async () => {
+    connectNotices(client, toasts);
+    fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
+    await advance(20);
+    const checking = screen.getByRole("button", { name: "確認中…" });
+    expect(checking.hasAttribute("disabled")).toBe(true);
+    await advance(kFakeUpdateCheckMs);
+    expect(screen.getByRole("button", { name: "更新を確認" })).toBeTruthy();
+    expect(toasts.get().history.map((t) => t.text)).toContain("お使いの VOCROZ は最新版です。");
+  });
+
+  it("見つかった更新は、未接続のときだけ適用できる", async () => {
+    connectNotices(client, toasts);
+    engine.updates.setNextCheck({ result: "AVAILABLE", version: "1.2.0" });
+    fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
+    await advance(20 + kFakeUpdateCheckMs);
+    expect(toasts.get().history.map((t) => t.text)).toContain(
+      "更新版 1.2.0 が利用可能です。セッションの終了後に適用できます。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "更新して再起動" }));
+    await advance(20);
+    expect(screen.getByText("更新しています…")).toBeTruthy();
+    expect(engine.updates.info().state).toBe("APPLYING");
   });
 });

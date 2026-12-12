@@ -129,10 +129,6 @@
     border-color: var(--color-mute);
 }
 
-.status-bar__update {
-    border-color: var(--color-info);
-}
-
 .mixer-toolbar {
     display: flex;
     gap: 6px;

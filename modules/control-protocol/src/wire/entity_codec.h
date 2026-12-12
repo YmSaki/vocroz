@@ -38,6 +38,7 @@ namespace vocroz::control_protocol::wire {
 [[nodiscard]] nlohmann::json write_json(const MixerSnapshot& snapshot);
 [[nodiscard]] nlohmann::json write_json(const InputDevice& device);
 [[nodiscard]] nlohmann::json write_json(const ClientSnapshot& snapshot);
+[[nodiscard]] nlohmann::json write_json(const UpdateInfo& update);
 
 [[nodiscard]] common::Result<OutputDevice, DecodeError> read_output_device(
     const nlohmann::json& value);
@@ -76,5 +77,6 @@ namespace vocroz::control_protocol::wire {
     const nlohmann::json& value);
 [[nodiscard]] common::Result<ClientSnapshot, DecodeError> read_client_snapshot(
     const nlohmann::json& value);
+[[nodiscard]] common::Result<UpdateInfo, DecodeError> read_update_info(const nlohmann::json& value);
 
 }  // namespace vocroz::control_protocol::wire

@@ -13,6 +13,7 @@ import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
+import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
 import { connectNotices } from "../shared/feedback";
 import { ExternalOutputPanel } from "./ExternalOutputPanel";
@@ -64,6 +65,7 @@ beforeEach(async () => {
       meters={new MeterStore(timers)}
       linkStats={new LinkStatsStore()}
       toasts={toasts}
+      updates={new UpdateStore()}
       onOpenRouting={() => {}}
       onOpenMedia={() => {}}
       writeClipboard={(text) => {

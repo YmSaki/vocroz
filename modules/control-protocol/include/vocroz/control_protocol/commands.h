@@ -319,6 +319,22 @@ struct SetVideoCanvas {
     friend bool operator==(const SetVideoCanvas&, const SetVideoCanvas&) = default;
 };
 
+/// 更新を今すぐ確認する。対象は "update"。親機モードと子機モードの両方で使える。
+/// remote-pa が受け取り、pa-engine と子機ロジックには渡さない。確認中か適用中なら INVALID_STATE
+/// で拒否する。結果は UpdateUpdated
+/// と通知（notice）で知らせる（docs/adr/0013-installer-and-updater.md）。
+struct CheckUpdate {
+    friend bool operator==(const CheckUpdate&, const CheckUpdate&) = default;
+};
+
+/// 確認済みの更新を適用し、VOCROZ を再起動する。対象は "update"。
+/// セッションの稼働中（親機はセッションが IDLE でないとき、子機は接続中）、確認中、適用中、
+/// 適用できる更新がないときは INVALID_STATE で拒否する。pa-updater を起動できなければ
+/// ENGINE_ERROR で拒否する。受け付けたら remote-pa は終了し、pa-updater が適用して起動し直す。
+struct ApplyUpdate {
+    friend bool operator==(const ApplyUpdate&, const ApplyUpdate&) = default;
+};
+
 /// 離散コマンドの種類ごとの本体。
 using DiscreteCommandBody = std::variant<
     CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant, RejectParticipant,
@@ -328,7 +344,7 @@ using DiscreteCommandBody = std::variant<
     RescanPlugins, OpenPluginEditor, SetRecorderConfig, SetRecording, LoadMedia, SetMediaTransport,
     SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource, SetVideoSource,
     RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene, SetProgramScene,
-    SetVideoCanvas>;
+    SetVideoCanvas, CheckUpdate, ApplyUpdate>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

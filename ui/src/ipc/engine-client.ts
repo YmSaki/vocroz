@@ -295,6 +295,7 @@ export class EngineClient {
       case "video_layer_geometry_ack":
       case "video_process_updated":
       case "engine_lost":
+      case "update_updated":
         return;
     }
   }

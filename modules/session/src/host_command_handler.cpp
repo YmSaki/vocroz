@@ -205,7 +205,10 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                 static_assert(
                     std::is_same_v<B, cp::Join> || std::is_same_v<B, cp::Leave> ||
                     std::is_same_v<B, cp::SelectInput> || std::is_same_v<B, cp::SetSendMute> ||
-                    std::is_same_v<B, cp::SetInputChannels> || std::is_same_v<B, cp::SetAppAudio>);
+                    std::is_same_v<B, cp::SetInputChannels> || std::is_same_v<B, cp::SetAppAudio> ||
+                    // 更新の確認と適用は remote-pa が受け持ち、エンジンには届かない
+                    // （docs/adr/0013-installer-and-updater.md）。
+                    std::is_same_v<B, cp::CheckUpdate> || std::is_same_v<B, cp::ApplyUpdate>);
                 return invalid_state();
             }
         },

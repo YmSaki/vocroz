@@ -56,8 +56,6 @@ struct SessionInfo {
     std::optional<std::string> output_device_id;
     /// 選べる出力デバイス。UI の接続時と、選択や抜去のときにエンジンが列挙し直す。
     std::vector<OutputDevice> output_devices;
-    /// 利用可能な更新のバージョン。なければ std::nullopt。
-    std::optional<std::string> update_available;
     /// 全体の目標レイテンシー（ms）。受信するすべてのストリームのジッターバッファの深さの上限で、
     /// オペレーターが回線の状態に応じて選ぶ。
     double latency_target_ms = 20.0;
@@ -469,6 +467,22 @@ struct ClientSnapshot {
     bool output_missing = false;
 
     friend bool operator==(const ClientSnapshot&, const ClientSnapshot&) = default;
+};
+
+/// 更新の確認と適用の状態。entity_id は "update"。
+/// pa-engine ではなく remote-pa が持つ。親機モードでは UI とエンジンの中継の途中で、子機モードでは
+/// 子機ロジックの手前で、remote-pa が UI に送る（docs/adr/0013-installer-and-updater.md）。
+/// revision は確認と適用の開始と、確認の結果の反映で進む。
+struct UpdateInfo {
+    std::string entity_id;
+    Revision revision = 0;
+    UpdateState state = UpdateState::kIdle;
+    /// 適用できる新しい版のバージョン。なければ std::nullopt。
+    std::optional<std::string> available_version;
+    /// 直前の確認の結果。まだ確認していなければ std::nullopt。
+    std::optional<UpdateCheckResult> last_check;
+
+    friend bool operator==(const UpdateInfo&, const UpdateInfo&) = default;
 };
 
 }  // namespace vocroz::control_protocol

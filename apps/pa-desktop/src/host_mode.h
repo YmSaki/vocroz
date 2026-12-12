@@ -34,6 +34,7 @@
 #include "engine_connector.h"
 #include "launch_options.h"
 #include "session_activity_tap.h"
+#include "update_service.h"
 #include "win/win32_engine_launcher.h"
 
 namespace vocroz::pa_desktop {
@@ -45,6 +46,9 @@ struct HostModeConfig {
     DialogLanguage language = DialogLanguage::kEnglish;  ///< ダイアログの言語
     webui::UiAssetTable ui_assets;                       ///< 埋め込んだ UI
     std::function<void()> quit;  ///< アプリを終える（メッセージループを止める）
+    /// 更新の確認と適用。窓の経路を包んでエンジンとの中継の手前に置く。HostMode より長く
+    /// 生存させる。nullptr なら包まない
+    UpdateService* updates = nullptr;
 };
 
 /// 起動できなかった原因。
@@ -125,7 +129,11 @@ private:
     std::unique_ptr<webui::WebUiHost> media_ui_;
     // 開いている窓の経路をまとめたもの。窓より後に宣言し、窓より先に破棄されるようにする。
     control_protocol::ChannelGroup windows_;
-    // エンジンとの経路。tap_ が engine_ を包み、relay_ が windows_ と tap_ をつなぐ。
+    // windows_ を更新の受け持ち（UpdateGate）で包んだ経路。中継の UI 側はこちらを使う。
+    // windows_ より後に宣言し、windows_ より先に破棄されるようにする。
+    std::unique_ptr<control_protocol::MessageChannel> ui_side_;
+    // エンジンとの経路。tap_ が engine_ を包み、relay_ が ui_side_（なければ windows_）と tap_
+    // をつなぐ。
     std::unique_ptr<control_protocol::MessageChannel> engine_;
     std::unique_ptr<SessionActivityTap> tap_;
     std::unique_ptr<control_protocol::ChannelRelay> relay_;

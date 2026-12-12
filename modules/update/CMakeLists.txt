@@ -11,6 +11,7 @@ add_library(vocroz_update STATIC
   src/package_verification.cpp
   src/launch_selection.cpp
   src/session_lock.cpp
+  src/update_monitor.cpp
   src/state/update_state_machine.cpp
   src/wire/manifest_codec.cpp
   src/wire/install_pointer_codec.cpp
@@ -26,6 +27,12 @@ target_link_libraries(vocroz_update
 vocroz_set_warnings(vocroz_update)
 
 if(VOCROZ_BUILD_TESTS)
+  # ポートのフェイク。remote-pa のテストからも #include "fakes/fake_updater_launcher.h" で使える。
+  add_library(vocroz_update_fakes INTERFACE)
+  add_library(vocroz::update_fakes ALIAS vocroz_update_fakes)
+  target_include_directories(vocroz_update_fakes INTERFACE tests)
+  target_link_libraries(vocroz_update_fakes INTERFACE vocroz::update)
+
   vocroz_add_unit_test(update_tests
     tests/semantic_version_test.cpp
     tests/manifest_verifier_test.cpp
@@ -35,9 +42,10 @@ if(VOCROZ_BUILD_TESTS)
     tests/update_checker_test.cpp
     tests/install_pointer_test.cpp
     tests/launch_selection_test.cpp
-    tests/session_lock_test.cpp)
+    tests/session_lock_test.cpp
+    tests/update_monitor_test.cpp)
   # 遷移表は src/ の非公開ヘッダーなので、テストからだけ src/ を参照する。
   # テストで署名を作るために libsodium を直接使う。
   target_include_directories(update_tests PRIVATE src tests)
-  target_link_libraries(update_tests PRIVATE vocroz::update sodium)
+  target_link_libraries(update_tests PRIVATE vocroz::update vocroz::common_fakes sodium)
 endif()

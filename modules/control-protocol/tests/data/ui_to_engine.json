@@ -344,6 +344,18 @@
     "expected_revision": 6
   },
   {
+    "type": "check_update",
+    "request_id": "r-48",
+    "entity_id": "update",
+    "expected_revision": 2
+  },
+  {
+    "type": "apply_update",
+    "request_id": "r-49",
+    "entity_id": "update",
+    "expected_revision": 3
+  },
+  {
     "type": "set_gain",
     "entity_id": "send-1",
     "seq": 7,

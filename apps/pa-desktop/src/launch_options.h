@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 #include "vocroz/common/cli.h"
 #include "vocroz/common/ports/logger.h"
@@ -65,6 +66,14 @@ struct LaunchError {
 /// @return error、warn、info、debug のいずれか
 /// スレッド安全性: 純粋関数で、どのスレッドからも呼び出し可能。
 [[nodiscard]] std::string_view log_level_argument(common::LogLevel level) noexcept;
+
+/// 更新して再起動したときに、起動スタブへ渡す引数を返す（pa-updater の "--" より後ろ）。
+/// 同じモード、データフォルダ、言語、ログの段階、更新の確認の有無、ランデブーサーバーで
+/// 起動し直すため。招待（--join）は参加の入力欄の初期値にすぎず、使い終わっているので渡さない。
+/// @param options 今の起動オプション
+/// @return parse_launch_options() が同じ値に戻せる引数の並び
+/// スレッド安全性: 純粋関数で、どのスレッドからも呼び出し可能。
+[[nodiscard]] std::vector<std::string> restart_arguments(const LaunchOptions& options);
 
 /// --help で表示する引数の一覧を返す。
 [[nodiscard]] std::string launch_options_help();

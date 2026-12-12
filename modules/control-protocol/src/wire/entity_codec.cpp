@@ -226,7 +226,6 @@ nlohmann::json write_json(const SessionInfo& session) {
         {"output_device_name", nullable(session.output_device_name)},
         {"output_device_id", nullable(session.output_device_id)},
         {"output_devices", write_array(session.output_devices)},
-        {"update_available", nullable(session.update_available)},
         {"latency_target_ms", session.latency_target_ms},
     };
 }
@@ -244,7 +243,6 @@ common::Result<SessionInfo, DecodeError> read_session_info(const nlohmann::json&
         session.output_device_name = r.nullable_text("output_device_name", kTextRule);
         session.output_device_id = r.nullable_text("output_device_id", kDeviceIdRule);
         session.output_devices = r.list<OutputDevice>("output_devices", read_output_device);
-        session.update_available = r.nullable_text("update_available", kTextRule);
         session.latency_target_ms =
             r.number("latency_target_ms", kMinLatencyTargetMs, kMaxLatencyTargetMs);
         return session;
@@ -774,6 +772,28 @@ common::Result<ClientSnapshot, DecodeError> read_client_snapshot(const nlohmann:
         snapshot.selected_output_id = r.nullable_text("selected_output_id", kDeviceIdRule);
         snapshot.output_missing = r.boolean("output_missing");
         return snapshot;
+    });
+}
+
+nlohmann::json write_json(const UpdateInfo& update) {
+    return {
+        {"entity_id", update.entity_id},
+        {"revision", update.revision},
+        {"state", enum_json(update.state)},
+        {"available_version", nullable(update.available_version)},
+        {"last_check", enum_json(update.last_check)},
+    };
+}
+
+common::Result<UpdateInfo, DecodeError> read_update_info(const nlohmann::json& value) {
+    return read_object<UpdateInfo>(value, [](ObjectReader& r) {
+        UpdateInfo update;
+        update.entity_id = r.text("entity_id", kIdentifierRule);
+        update.revision = r.counter("revision");
+        update.state = r.enumeration<UpdateState>("state");
+        update.available_version = r.nullable_text("available_version", kTextRule);
+        update.last_check = r.nullable_enumeration<UpdateCheckResult>("last_check");
+        return update;
     });
 }
 

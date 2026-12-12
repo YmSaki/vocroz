@@ -16,6 +16,7 @@ import { Fader } from "../../components/fader/Fader";
 import { kSendLevelScale } from "../../components/fader/fader-scale";
 import { Meter, type MeterSample } from "../../components/meter/Meter";
 import { MuteButton } from "../../components/mute-button/MuteButton";
+import { UpdateControl } from "../../components/update-control/UpdateControl";
 import {
   kNotificationHistoryWidthPx,
   NotificationHistory,
@@ -27,11 +28,13 @@ import type { InviteStore } from "../../state/invite-store";
 import type { MeterStore } from "../../state/meter-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { ToastStore } from "../../state/toast-store";
+import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { errorText } from "../shared/feedback";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
+import { useUpdate } from "../shared/use-update";
 import { connectionView } from "./client-status";
 import "./ClientScreen.css";
 
@@ -42,6 +45,8 @@ export interface ClientScreenProps {
   optimistic: OptimisticStore;
   meters: MeterStore;
   toasts: ToastStore;
+  /** 更新の確認と適用の状態（remote-pa が持つ）。 */
+  updates: UpdateStore;
   /** 起動時に渡された招待（--join や vocroz:// から）。入力欄に入れておくだけで、自動では参加しない。 */
   initialInvite?: string;
   /**
@@ -62,6 +67,7 @@ export function ClientScreen({
   optimistic,
   meters,
   toasts,
+  updates: updateStore,
   initialInvite = "",
   invites,
 }: ClientScreenProps) {
@@ -69,6 +75,7 @@ export function ClientScreen({
   const toastState = useStore(toasts);
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
+  const updates = useUpdate(client, updateStore, toasts);
   const [invite, setInvite] = useState(initialInvite);
   const [historyOpen, setHistoryOpen] = useState(false);
   useEffect(() => {
@@ -114,6 +121,12 @@ export function ClientScreen({
         >
           {statusText}
         </div>
+        <UpdateControl
+          update={updates.update}
+          pending={updates.pending}
+          onCheck={updates.check}
+          onApply={updates.apply}
+        />
         <button
           type="button"
           class="client-button"

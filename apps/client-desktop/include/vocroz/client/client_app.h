@@ -16,6 +16,7 @@
 
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/common/result.h"
+#include "vocroz/control_protocol/ports/message_channel.h"
 #include "vocroz/webui/ui_assets.h"
 
 namespace vocroz::client {
@@ -36,6 +37,12 @@ struct ClientAppConfig {
     std::function<bool()> confirm_leave;
     /// アプリを終える（メッセージループを止める）
     std::function<void()> quit;
+    /// 画面の経路を包む。remote-pa が更新の確認と適用（entity "update"）を受け持つために使う
+    /// （docs/adr/0013-installer-and-updater.md）。子機ロジックは包んだ経路だけとやり取りする。
+    /// 空なら包まない。戻り値は子機ロジックより先に作り、後に破棄する
+    std::function<std::unique_ptr<control_protocol::MessageChannel>(
+        control_protocol::MessageChannel&)>
+        wrap_ui_channel;
 };
 
 /// 子機モードの起動の失敗。

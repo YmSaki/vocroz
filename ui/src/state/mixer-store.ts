@@ -98,6 +98,7 @@ export class MixerStore extends Store<MixerState> {
       case "video_scene_removed":
       case "video_layer_geometry_ack":
       case "video_process_updated":
+      case "update_updated":
         return;
     }
   }

@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 更新の表示と操作。親機のステータス帯と子機のヘッダーのボタンに合わせた小さなボタンにする。 */
+
+.update-control__button {
+    padding: 6px 10px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--color-text);
+    background: var(--color-button);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.update-control__button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.update-control__button--available {
+    border-color: var(--color-info);
+}
+
+.update-control__status {
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--color-info);
+    white-space: nowrap;
+}

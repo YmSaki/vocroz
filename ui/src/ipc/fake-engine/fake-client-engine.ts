@@ -17,6 +17,7 @@ import type {
   UiToEngineMessage,
 } from "../messages";
 import { FakeEngineBase, type FakeEngineOptions } from "./fake-engine-base";
+import { FakeUpdate } from "./fake-update";
 
 const kClientId = "client";
 /** 招待の解決から接続までの各段階の待ち時間（ms）。画面で遷移を目で追える長さにする。 */
@@ -59,9 +60,12 @@ export class FakeClientEngine extends FakeEngineBase {
   private state: ClientSnapshot = initialSnapshot();
   /** 接続の試行の世代。取り消しや再試行のあとに、古い試行の遷移を適用しないために使う。 */
   private attempt = 0;
+  /** 更新の確認と適用（本物では remote-pa が受け持つ）。 */
+  readonly updates: FakeUpdate;
 
   constructor(options: FakeEngineOptions = {}) {
     super(options);
+    this.updates = new FakeUpdate(this.timers, (message) => this.emit(message), null);
   }
 
   /** 現在の状態（テストでの確認用）。 */
@@ -109,7 +113,19 @@ export class FakeClientEngine extends FakeEngineBase {
     switch (message.type) {
       case "hello":
         this.emit({ type: "client_snapshot", snapshot: this.state });
+        this.emit({ type: "update_updated", update: this.updates.info() });
         return;
+      case "check_update":
+      case "apply_update": {
+        // 子機は、未接続か失敗のときだけ本番中ではない。
+        const busy =
+          this.state.client_state !== "DISCONNECTED" && this.state.client_state !== "FAILED";
+        const change = this.updates.apply(message, busy);
+        if (!change.ok) return this.reject(message, change.error);
+        this.ack(message, change.revision);
+        this.emit({ type: "update_updated", update: this.updates.info() });
+        return;
+      }
       case "set_gain":
         if (message.entity_id !== kClientId) return;
         // 連続値は seq の後勝ちで、revision を進めない（離散操作の expected_revision と衝突させないため）。

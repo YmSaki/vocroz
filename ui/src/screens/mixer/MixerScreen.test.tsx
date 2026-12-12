@@ -3,6 +3,7 @@
 // AT-A04 の UI 部分: 子機側と親機側のミュートの理由を区別して表示し、-∞ dB とミュートを区別する。
 //   ミュートの表示は ACK のあとに変わり、ミュートを繰り返しても NO SIGNAL と誤表示しない。
 // AT-A09 の UI 部分: 開発中のボタンはトーストを出すだけで、ウィンドウも状態も変えない。
+// 更新: セッション中は適用せずに理由を知らせ、セッションがなければ ACK のあとに表示を変える。
 import { act, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
@@ -13,13 +14,15 @@ import { EngineLinkStore } from "../../state/engine-link-store";
 import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
+import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
-import { connectContinuousFeedback } from "../shared/feedback";
+import { connectContinuousFeedback, connectNotices } from "../shared/feedback";
 import { MixerScreen } from "./MixerScreen";
 
 let timers: FakeTimers;
 let engine: FakeMixerEngine;
 let toasts: ToastStore;
+let updates: UpdateStore;
 
 /** 時刻を進め、ACK を待つ Promise の解決と再描画まで済ませる。 */
 async function advance(ms: number) {
@@ -39,12 +42,15 @@ beforeEach(async () => {
   const optimistic = new OptimisticStore();
   toasts = new ToastStore(timers, () => 0);
   const linkStats = new LinkStatsStore();
+  updates = new UpdateStore();
   client.subscribe((m) => {
     store.apply(m);
     engineLink.apply(m);
+    updates.apply(m);
     if (m.type === "link_stats") linkStats.apply(m);
   });
   connectContinuousFeedback(client, optimistic, toasts);
+  connectNotices(client, toasts);
   render(
     <MixerScreen
       client={client}
@@ -54,6 +60,7 @@ beforeEach(async () => {
       meters={new MeterStore(timers)}
       linkStats={linkStats}
       toasts={toasts}
+      updates={updates}
       onOpenRouting={() => {}}
       onOpenMedia={() => {}}
       writeClipboard={() => Promise.resolve()}
@@ -244,6 +251,35 @@ describe("招待の作り直し", () => {
     expect(after).not.toBe(before);
     expect(screen.getByRole("button", { name: "招待をコピー" })).toBeTruthy();
     expect(screen.queryByText("招待を発行中…")).toBeNull();
+  });
+});
+
+describe("更新", () => {
+  it("更新があれば「更新して再起動」を出し、セッション中は適用せずに理由を知らせる", async () => {
+    const button = screen.getByRole("button", { name: "更新して再起動" });
+    expect(button.getAttribute("title")).toBe("更新版 1.0.1 が利用可能です");
+    fireEvent.click(button);
+    await advance(20);
+    expect(engine.updates.info().state).toBe("IDLE");
+    expect(toasts.get().history.map((t) => t.text)).toContain(
+      "更新版 1.0.1 はセッションの終了後に適用できます。",
+    );
+    expect(screen.getByRole("button", { name: "更新して再起動" })).toBeTruthy();
+  });
+
+  it("セッションがなければ、ACK のあとに「更新しています」に変わる", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "セッションを終了" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "終了する" }),
+    );
+    await advance(2000);
+    expect(engine.snapshot().session.state).toBe("IDLE");
+    fireEvent.click(screen.getByRole("button", { name: "更新して再起動" }));
+    // ACK までは表示を変えない。
+    expect(screen.queryByText("更新しています…")).toBeNull();
+    await advance(20);
+    expect(screen.getByText("更新しています…")).toBeTruthy();
+    expect(engine.updates.info().state).toBe("APPLYING");
   });
 });
 
