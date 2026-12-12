@@ -41,6 +41,9 @@ struct ConfirmText {
 /// メディアの窓のタイトル。
 [[nodiscard]] std::string_view media_window_title(DialogLanguage language) noexcept;
 
+/// 映像の窓（Production Editor）のタイトル。
+[[nodiscard]] std::string_view production_window_title(DialogLanguage language) noexcept;
+
 /// --lang の値（ja、en）から言語を決める。
 /// @param lang --lang の値
 /// @return ja なら日本語、それ以外は英語

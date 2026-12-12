@@ -55,12 +55,26 @@ inline constexpr int kMediaWindowHeight = 760;
 inline constexpr int kMediaWindowMinWidth = 640;
 inline constexpr int kMediaWindowMinHeight = 520;
 
-/// コマンドの request_id の接頭辞。ミキサー、ルーティング、メディアの窓は 1 本のパイプを共有し、
+/// 映像の窓（Production Editor）の大きさ。シーンとソースの一覧、レイヤーを並べる台と配置の欄、
+/// 番組のプレビューを横に並べる大きさにする（docs/adr/0046-video-architecture.md）。
+inline constexpr int kProductionWindowWidth = 1280;
+inline constexpr int kProductionWindowHeight = 800;
+inline constexpr int kProductionWindowMinWidth = 960;
+inline constexpr int kProductionWindowMinHeight = 600;
+
+/// コマンドの request_id の接頭辞。ミキサー、ルーティング、メディア、映像の窓は 1
+/// 本のパイプを共有し、
 /// エンジンの応答はどちらの窓にも届くので、窓ごとに違う値にして自分の応答を見分けさせる
 /// （docs/adr/0038-routing-window.md）。
 inline constexpr const char* kMixerRequestIdPrefix = "m";
 inline constexpr const char* kRoutingRequestIdPrefix = "rt";
 inline constexpr const char* kMediaRequestIdPrefix = "md";
+inline constexpr const char* kProductionRequestIdPrefix = "pv";
+
+/// 映像の窓を閉じたときに remote-pa がプレビューの購読をやめるコマンドの request_id の接頭辞
+/// （PreviewSubscriptionGuard）。どの窓の接頭辞とも違う値にし、どの窓もその応答を無視するようにする。
+/// 起動ごとに乱数を足して使う（エンジンは request_id を覚えて重複を捨てるため）。
+inline constexpr const char* kPreviewGuardRequestIdPrefix = "pvg";
 
 /// 親機モードの WebView2 のデータを置く、データフォルダの下のフォルダ名。
 /// 同じデータフォルダで子機モードと同時に動かしても、ブラウザープロセスを共有しないよう分ける。

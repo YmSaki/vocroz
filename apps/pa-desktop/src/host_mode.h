@@ -5,8 +5,10 @@
 // （AGENTS.md 5.4）。
 // エンジンの起動と再アタッチは EngineAttacher の手順で行い、
 // 接続が切れたら同じ手順でつなぎ直す（docs/adr/0030-remote-pa-assembly.md）。
-// ルーティング画面とメディア画面は別の窓で開き、ミキサーの窓と ChannelGroup でまとめてパイプを
-// 共有する（docs/adr/0038-routing-window.md、docs/adr/0043-recording-and-media-player.md）。
+// ルーティング画面、メディア画面、映像の画面（Production Editor）は別の窓で開き、ミキサーの窓と
+// ChannelGroup でまとめてパイプを共有する（docs/adr/0038-routing-window.md、
+// docs/adr/0043-recording-and-media-player.md、docs/adr/0046-video-architecture.md）。
+// 映像の窓を閉じたら、プレビューの購読を PreviewSubscriptionGuard でやめる。
 //
 // スレッド:
 // - JUCE のメッセージスレッド: 生成、破棄、接続の手順、閉じるときの確認
@@ -15,9 +17,11 @@
 // - WebView のブリッジ: UI からエンジンへの中継（メッセージスレッド）
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "vocroz/common/ports/logger.h"
@@ -33,6 +37,7 @@
 #include "engine_attacher.h"
 #include "engine_connector.h"
 #include "launch_options.h"
+#include "preview_subscription_guard.h"
 #include "session_activity_tap.h"
 #include "update_service.h"
 #include "win/win32_engine_launcher.h"
@@ -94,7 +99,7 @@ private:
     class AttachTimer;
 
     void open_window();
-    // ルーティングとメディアの窓の設定。どちらも同じ手順で開き、閉じる。
+    // ルーティング、メディア、映像の窓の設定。どれも同じ手順で開き、閉じる。
     struct SubWindow {
         std::string_view title;
         int width;
@@ -107,6 +112,7 @@ private:
 
     void open_routing_window();
     void open_media_window();
+    void open_production_window();
     void open_sub_window(std::unique_ptr<webui::WebUiHost>& slot, const SubWindow& window);
     void close_sub_window(std::unique_ptr<webui::WebUiHost>& slot);
     void on_relay_closed(control_protocol::ChannelRelay::Side side);
@@ -127,15 +133,25 @@ private:
     std::unique_ptr<webui::WebUiHost> routing_ui_;
     // メディアの窓（docs/adr/0043-recording-and-media-player.md）。開いている間だけある。
     std::unique_ptr<webui::WebUiHost> media_ui_;
+    // 映像の窓（Production Editor。docs/adr/0046-video-architecture.md）。開いている間だけある。
+    std::unique_ptr<webui::WebUiHost> production_ui_;
     // 開いている窓の経路をまとめたもの。窓より後に宣言し、窓より先に破棄されるようにする。
     control_protocol::ChannelGroup windows_;
     // windows_ を更新の受け持ち（UpdateGate）で包んだ経路。中継の UI 側はこちらを使う。
     // windows_ より後に宣言し、windows_ より先に破棄されるようにする。
     std::unique_ptr<control_protocol::MessageChannel> ui_side_;
-    // エンジンとの経路。tap_ が engine_ を包み、relay_ が ui_side_（なければ windows_）と tap_
-    // をつなぐ。
+    // エンジンとの経路。tap_ が engine_ を、preview_guard_ が tap_ を包み、relay_ が ui_side_
+    // （なければ windows_）と preview_guard_ をつなぐ。
     std::unique_ptr<control_protocol::MessageChannel> engine_;
     std::unique_ptr<SessionActivityTap> tap_;
+    // tap_ を包み、映像の窓を閉じたときにプレビューの購読をやめる。relay_
+    // はこちらをエンジン側にする。
+    std::unique_ptr<PreviewSubscriptionGuard> preview_guard_;
+    // preview_guard_ が送るコマンドの request_id の接頭辞（起動ごとに乱数を足した値）。接続ごとに
+    // 作り直す preview_guard_ には、接続の通し番号（preview_guard_generation_）をさらに足して渡し、
+    // つなぎ直した後も同じ request_id を使わないようにする。
+    std::string preview_guard_prefix_;
+    std::uint64_t preview_guard_generation_ = 0;
     std::unique_ptr<control_protocol::ChannelRelay> relay_;
 
     std::unique_ptr<AttachTimer> timer_;

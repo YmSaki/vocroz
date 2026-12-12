@@ -56,6 +56,8 @@ std::string_view screen_name(UiScreen screen) {
             return "routing";
         case UiScreen::kMedia:
             return "media";
+        case UiScreen::kProduction:
+            return "production";
     }
     return "main";
 }
@@ -244,6 +246,8 @@ void JuceWebUiHost::on_window_request(const std::string& request) {
         action = options_.on_open_routing;
     } else if (request == kOpenMediaRequest) {
         action = options_.on_open_media;
+    } else if (request == kOpenProductionRequest) {
+        action = options_.on_open_production;
     } else if (request == kCloseWindowRequest) {
         action = options_.on_close_requested;
     }
