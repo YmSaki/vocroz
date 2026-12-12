@@ -1,7 +1,8 @@
-format=1
+format=2
 product=vocroz
 version=1.0.0
 url=https://example.invalid/pkg.zip
 sha256=0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
 size=1
 publisher=
+expires=2027-01-11T00:00:00Z
