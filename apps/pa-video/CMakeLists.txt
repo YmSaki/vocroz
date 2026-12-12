@@ -25,6 +25,7 @@ if(WIN32)
     src/win/win32_compose_thread.cpp
     src/win/win32_recorder_threads.cpp
     src/win/win32_shared_memory_view.cpp
+    src/win/win32_stream_thread.cpp
     src/pa-video.manifest
   )
   target_compile_definitions(pa_video PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

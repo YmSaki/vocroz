@@ -6,16 +6,18 @@
 // - pa-engine から shutdown を受けたか、パイプが切れたら、止まるよう知らせる
 // - pa-engine から受けた録画の開始、停止、復旧を、録画（VideoRecorder）に渡し、録画の結果を
 //   pa-engine へ送る。録画と外部出力の音声のリングは、録画のエンコードスレッドが読む
+// - pa-engine から受けた外部出力の開始、停止、接続テストを、外部出力（VideoStreamer）に渡し、
+//   結果を pa-engine へ送る。宛先は passphrase を含むので、ログには出さない
 // - pa-engine から受けた番組の状態とプレビューの購読を、映像のパイプライン（VideoPipeline）に
 //   反映する。受信スレッドは最新の値を預けるだけにし、反映はコントロールスレッドで行う
 //   （ソースの取り込みの開始と破棄はコントロールスレッドで行う約束のため）
 // - パイプラインからのソースの取り込みの状態と、プレビューの JPEG を pa-engine へ送る
 // - 合成の部品（GPU のデバイス）を、起動したときと、デバイスが失われたときに作り直す。作れなければ
 //   kRendererRetryInterval ごとに作り直す
-// -
-// 録画中にキャンバスの大きさかフレームレートが変わったら、録画を止める（エンコーダーは作ったときの
-//   大きさでしかエンコードできない）。ファイルはそこまでで正しく閉じる
-// 合成スレッド、エンコードスレッド、録画の書き出しスレッドは持たない（コンポジションルートが回す）。
+// - 録画中か外部出力中にキャンバスの大きさかフレームレートが変わったら、録画と外部出力を止める
+//   （エンコーダーは作ったときの大きさでしかエンコードできない）。ファイルはそこまでで正しく閉じる
+// 合成スレッド、エンコードスレッド、録画の書き出しスレッド、外部出力の送信スレッドは持たない
+// （コンポジションルートが回す）。
 // OS に依存しないので、Linux の CI で単体テストする。
 #pragma once
 
@@ -37,6 +39,7 @@
 #include "vocroz/video/video_canvas.h"
 #include "vocroz/video/video_pipeline.h"
 #include "vocroz/video/video_recorder.h"
+#include "vocroz/video/video_streamer.h"
 
 #include "renderer_factory.h"
 
@@ -60,6 +63,8 @@ public:
         RendererFactory& renderers;
         /// 録画（エンコードスレッドと書き出しスレッドと共有する）。
         video::VideoRecorder& recorder;
+        /// 外部出力（エンコードスレッドと送信スレッドと共有する）。
+        video::VideoStreamer& streamer;
     };
 
     explicit VideoProcessRuntime(Ports ports);
@@ -73,6 +78,7 @@ public:
     void tick();
 
     /// 録画中なら止める（pa-engine の shutdown を受けた後、ファイルを正しく閉じるため）。
+    /// 外部出力も止める（受信側に切断を伝えるため）。
     void stop_recording();
 
     /// 録画の結果だけを送る（終了の前に、録画を閉じ終えるのを待つ間に呼ぶ）。
@@ -100,9 +106,13 @@ public:
 private:
     void send_heartbeat();
     void apply_inbox();
-    void apply_recording_command(
-        const std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
-                           video::VideoRecoveryRequest>& command);
+    /// 届いた順にすべて渡す求め（録画と外部出力）。
+    using OrderedCommand = std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
+                                        video::VideoRecoveryRequest, video::VideoStreamStart,
+                                        video::VideoStreamStop, video::VideoStreamTest>;
+
+    void apply_command(const OrderedCommand& command);
+    void send_stream_reports();
     void maintain_renderer();
     void send_reports();
     void send(const video::VideoToEngineMessage& message);
@@ -118,6 +128,8 @@ private:
         video::VideoCanvas canvas;
     };
     std::optional<ActiveRecording> recording_;
+    // 外部出力を始めてから、止まった（失敗した）知らせを受けるまでのキャンバス。
+    std::optional<video::VideoCanvas> stream_canvas_;
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> shutdown_received_{false};
     // 合成の部品を作り直す必要がある（起動直後、作れなかった、デバイスが失われた）。
@@ -127,10 +139,8 @@ private:
     std::mutex inbox_mutex_;
     std::optional<video::VideoProgramState> inbox_state_;
     std::optional<bool> inbox_preview_;
-    // 受信スレッドが預けた録画の求め（届いた順に渡す）。
-    std::vector<std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
-                             video::VideoRecoveryRequest>>
-        inbox_recording_;
+    // 受信スレッドが預けた録画と外部出力の求め（届いた順に渡す）。
+    std::vector<OrderedCommand> inbox_commands_;
 };
 
 }  // namespace vocroz::pa_video

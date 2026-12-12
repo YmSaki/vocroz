@@ -27,6 +27,11 @@ inline constexpr std::chrono::milliseconds kEncodeTickInterval{4};
 /// 許すので、既定のタイマーの分解能（15.6 ms）で待っても足りる。
 inline constexpr std::chrono::milliseconds kWriterIdleInterval{10};
 
+/// 外部出力の送信スレッドが、仕事がないときに次に見に行くまでの間隔。エンコードスレッドの周期
+/// （kEncodeTickInterval）と同じにし、圧縮したフレームを受けてから送り出すまでの遅れを周期の分に
+/// 抑える。
+inline constexpr std::chrono::milliseconds kStreamIdleInterval{4};
+
 /// pa-engine の shutdown を受けたときに、録画のファイルを閉じ終えるのを待つ上限。pa-engine が
 /// pa-video の終了を待つ上限（1 秒）より短くする。間に合わなければ目印が残り、次の起動時に
 /// 最後の完全な断片までに切り詰めて復旧する。

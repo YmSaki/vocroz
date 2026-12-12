@@ -16,6 +16,7 @@
 #include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/video_pipeline.h"
 #include "vocroz/video/video_recorder.h"
+#include "vocroz/video/video_streamer.h"
 #include "vocroz/video_io/factories.h"
 #include "vocroz/win32_support/com_utils.h"
 
@@ -25,6 +26,7 @@
 #include "win/win32_compose_thread.h"
 #include "win/win32_recorder_threads.h"
 #include "win/win32_shared_memory_view.h"
+#include "win/win32_stream_thread.h"
 
 namespace vocroz::pa_video {
 namespace {
@@ -83,20 +85,25 @@ int CompositionRoot::run() {
     win::VideoIoDevices devices;
     video::VideoPipeline pipeline(devices, video::VideoPipeline::Renderer{}, win::qpc_frequency());
     const auto storage = video_io::make_win32_recording_storage();
+    const auto publishers = video_io::make_srt_stream_publisher_factory(*logger_);
+    video::VideoStreamer streamer(video::VideoStreamer::Ports{*publishers});
     video::VideoRecorder recorder(
-        video::VideoRecorder::Ports{feed, pipeline.encoder_queue(), devices, *storage},
+        video::VideoRecorder::Ports{feed, pipeline.encoder_queue(), devices, *storage, &streamer},
         win::qpc_frequency());
-    VideoProcessRuntime runtime(
-        VideoProcessRuntime::Ports{*link.value(), clock_, *logger_, pipeline, devices, recorder});
+    VideoProcessRuntime runtime(VideoProcessRuntime::Ports{*link.value(), clock_, *logger_,
+                                                           pipeline, devices, recorder, streamer});
     link.value()->set_listener(&runtime);
     runtime.start();
     auto compose = win::Win32ComposeThread::start(pipeline);
     auto recorder_threads = win::Win32RecorderThreads::start(recorder);
-    if (!compose || !recorder_threads) {
+    auto stream_thread = win::Win32StreamThread::start(streamer);
+    if (!compose || !recorder_threads || !stream_thread) {
+        stream_thread.reset();
         recorder_threads.reset();
         compose.reset();
         link.value()->set_listener(nullptr);
-        logger_->log(common::LogLevel::kError, "合成スレッドかエンコードスレッドを始められません");
+        logger_->log(common::LogLevel::kError,
+                     "合成スレッド、エンコードスレッド、送信スレッドを始められません");
         return kExitFatal;
     }
     logger_->log(common::LogLevel::kInfo, "映像のプロセスを起動しました");
@@ -118,7 +125,10 @@ int CompositionRoot::run() {
                          "録画のファイルを閉じ終える前に終了します。次の起動時に復旧します");
         }
     }
-    // 合成スレッドとエンコードスレッドを止めてから、録画、パイプライン、ソースを破棄する。
+    // 外部出力を止め（受信側に切断を伝える）、送信スレッド、合成スレッド、エンコードスレッドを
+    // 止めてから、外部出力、録画、パイプライン、ソースを破棄する。
+    streamer.stop();
+    stream_thread.reset();
     recorder_threads.reset();
     compose.reset();
     link.value()->set_listener(nullptr);

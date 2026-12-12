@@ -12,6 +12,7 @@
 #include "win/d3d11_gpu_device.h"
 #include "win/mf_aac_encoder.h"
 #include "win/mf_h264_encoder.h"
+#include "win/srt_stream_publisher.h"
 #include "win/wgc_capture_support.h"
 #include "win/wgc_capture_target_catalog.h"
 #include "win/wgc_frame_source.h"
@@ -165,6 +166,11 @@ common::Result<std::unique_ptr<video::AudioEncoder>, VideoIoError> make_mf_aac_e
 
 std::unique_ptr<video::RecordingStorage> make_win32_recording_storage() {
     return std::make_unique<Win32RecordingStorage>();
+}
+
+std::unique_ptr<video::StreamPublisherFactory> make_srt_stream_publisher_factory(
+    common::Logger& logger) {
+    return std::make_unique<SrtStreamPublisherFactory>(logger);
 }
 
 }  // namespace vocroz::video_io

@@ -3,7 +3,7 @@
 // pa-video のコントロールスレッドの仕事（VideoProcessRuntime）の単体テスト。hello と heartbeat の
 // 送り方、shutdown とパイプの切断で止まること、番組の状態とプレビューの購読をパイプラインへ反映し、
 // ソースの取り込みの状態とプレビューを送ること、合成の部品を作り直すこと、録画の求めを録画に渡し、
-// 録画の結果を送ることを確かめる
+// 録画の結果を送ること、外部出力の求めを外部出力に渡し、その結果を送ることを確かめる
 // （docs/adr/0046-video-architecture.md）。
 
 #include "video_process_runtime.h"
@@ -23,6 +23,7 @@
 #include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/link_codec.h"
 #include "vocroz/video/video_recorder.h"
+#include "vocroz/video/video_streamer.h"
 
 #include "fakes/fake_clock.h"
 #include "fakes/fake_compositor.h"
@@ -33,6 +34,7 @@
 #include "fakes/fake_preview_encoder.h"
 #include "fakes/fake_recording_encoder_factory.h"
 #include "fakes/fake_recording_storage.h"
+#include "fakes/fake_stream_publisher_factory.h"
 #include "video_constants.h"
 
 namespace vocroz::pa_video {
@@ -88,6 +90,8 @@ protected:
         recorder_.encode_step(0);
         while (recorder_.write_step()) {
         }
+        while (streamer_.send_step()) {
+        }
     }
 
     // 送ったメッセージのうち T だけを順に取り出す。
@@ -140,11 +144,13 @@ protected:
     video::VideoPipeline pipeline_{sources_, video::VideoPipeline::Renderer{}, kQpcFrequency};
     video::FakeRecordingEncoderFactory encoders_;
     video::FakeRecordingStorage storage_;
-    video::VideoRecorder recorder_{
-        video::VideoRecorder::Ports{reader_, pipeline_.encoder_queue(), encoders_, storage_},
-        kQpcFrequency};
-    VideoProcessRuntime runtime_{
-        VideoProcessRuntime::Ports{link_, clock_, logger_, pipeline_, renderers_, recorder_}};
+    video::FakeStreamPublisherFactory publishers_;
+    video::VideoStreamer streamer_{video::VideoStreamer::Ports{publishers_}};
+    video::VideoRecorder recorder_{video::VideoRecorder::Ports{reader_, pipeline_.encoder_queue(),
+                                                               encoders_, storage_, &streamer_},
+                                   kQpcFrequency};
+    VideoProcessRuntime runtime_{VideoProcessRuntime::Ports{link_, clock_, logger_, pipeline_,
+                                                            renderers_, recorder_, streamer_}};
 };
 
 TEST_F(VideoProcessRuntimeTest, SaysHelloFirstThenSendsHeartbeatsEveryInterval) {
@@ -325,6 +331,88 @@ TEST_F(VideoProcessRuntimeTest, StopRecordingClosesTheFileBeforeExit) {
     EXPECT_FALSE(runtime_.recording());
     EXPECT_EQ(sent_of<video::VideoRecordingReport>().back(),
               (video::VideoRecordingReport{kPath, video::RecordingEvent::kStopped, std::nullopt}));
+}
+
+video::StreamTarget stream_target() {
+    return video::StreamTarget{"receiver.example", 9000, 120, video::StreamKeyLength::kAes128, "",
+                               "0123456789"};
+}
+
+TEST_F(VideoProcessRuntimeTest, PassesStreamRequestsToTheStreamerAndSendsItsReports) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamStart{stream_target()}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(publishers_.last_target, stream_target());
+    EXPECT_EQ(sent_of<video::VideoStreamReport>(),
+              (std::vector{video::VideoStreamReport{video::StreamEvent::kStarted, std::nullopt}}));
+    // エンコーダーは番組の状態のキャンバスで作る。
+    EXPECT_EQ(streamer_.media_request(), state_with_window().canvas);
+    run_recorder_threads();
+    EXPECT_EQ(encoders_.last_canvas, state_with_window().canvas);
+
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamStop{}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoStreamReport>().back(),
+              (video::VideoStreamReport{video::StreamEvent::kStopped, std::nullopt}));
+    // 宛先と passphrase はログに出さない。
+    for (const auto& entry : logger_.entries()) {
+        EXPECT_EQ(entry.message.find("0123456789"), std::string::npos);
+    }
+}
+
+TEST_F(VideoProcessRuntimeTest, RunsConnectionTest) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    publishers_.connect_error = video::StreamFailure::kConnectFailed;
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamTest{stream_target()}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoStreamReport>(),
+              (std::vector{video::VideoStreamReport{video::StreamEvent::kTestFailed,
+                                                    video::StreamFailure::kConnectFailed}}));
+}
+
+TEST_F(VideoProcessRuntimeTest, FailsToStreamBeforeAnyStateArrives) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamStart{stream_target()}));
+    runtime_.tick();
+    EXPECT_EQ(publishers_.connects, 0);
+    EXPECT_EQ(sent_of<video::VideoStreamReport>(),
+              (std::vector{video::VideoStreamReport{video::StreamEvent::kFailed,
+                                                    video::StreamFailure::kEncodeFailed}}));
+}
+
+TEST_F(VideoProcessRuntimeTest, StopsStreamWhenTheCanvasChangesAndOnShutdown) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{state_with_window()}));
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamStart{stream_target()}));
+    runtime_.tick();
+    run_recorder_threads();
+    auto changed = state_with_window();
+    changed.canvas = video::VideoCanvas{1280, 720, 30};
+    link_.deliver(video::encode_engine_to_video(video::VideoStateUpdate{changed}));
+    runtime_.tick();
+    run_recorder_threads();
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoStreamReport>().back(),
+              (video::VideoStreamReport{video::StreamEvent::kStopped, std::nullopt}));
+    EXPECT_FALSE(streamer_.active());
+
+    link_.deliver(video::encode_engine_to_video(video::VideoStreamStart{stream_target()}));
+    runtime_.tick();
+    run_recorder_threads();
+    EXPECT_TRUE(streamer_.active());
+    runtime_.stop_recording();
+    EXPECT_FALSE(streamer_.active());
 }
 
 TEST_F(VideoProcessRuntimeTest, RetriesRendererUntilTheDeviceCanBeCreated) {

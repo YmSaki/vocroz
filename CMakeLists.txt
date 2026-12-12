@@ -45,6 +45,7 @@ if(VOCROZ_WITH_JUCE)
 endif()
 if(WIN32)
   include(cmake/miniupnpc.cmake)
+  include(cmake/libsrt.cmake)  # Mbed TLS（cmake/mbedtls.cmake）も取得する
 endif()
 
 # すべての実行ファイルが共有するバージョン情報（ビルド時に生成）。
