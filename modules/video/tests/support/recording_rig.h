@@ -15,10 +15,12 @@
 #include "vocroz/video/audio_feed_writer.h"
 #include "vocroz/video/composed_frame_queue.h"
 #include "vocroz/video/video_recorder.h"
+#include "vocroz/video/video_streamer.h"
 
 #include "fakes/fake_frame_handle.h"
 #include "fakes/fake_recording_encoder_factory.h"
 #include "fakes/fake_recording_storage.h"
+#include "fakes/fake_stream_publisher_factory.h"
 #include "support/aligned_memory.h"
 
 namespace vocroz::video::testing {
@@ -39,10 +41,12 @@ public:
           ring_(AudioFeedRing::create(memory_.span()).value()),
           writer_(ring_, nullptr),
           reader_(AudioFeedRing::attach(memory_.span()).value()),
-          recorder_(VideoRecorder::Ports{reader_, queue_, encoders_, storage_}, kRigQpcFrequency) {}
+          recorder_(VideoRecorder::Ports{reader_, queue_, encoders_, storage_, &streamer_},
+                    kRigQpcFrequency) {}
 
     /// 仮想の時間を進める。オーディオスレッドの 1 ブロックごとに、リングへ書き、合成の周期の
     /// 時刻になったらフレームを入れ、2 ブロックごとにエンコードスレッドの周期処理を呼ぶ。
+    /// 外部出力の送信スレッドの仕事も、ブロックごとに済ませる。
     /// @param seconds 進める時間（秒）
     /// @param write   書き出しスレッドも動かす（false なら書き出しが止まった扱い）
     void run(double seconds, bool write = true) {
@@ -53,6 +57,8 @@ public:
                 recorder_.encode_step(qpc());
             }
             while (write && recorder_.write_step()) {
+            }
+            while (streamer_.send_step()) {
             }
         }
     }
@@ -81,6 +87,9 @@ public:
     FakeRecordingEncoderFactory encoders_;
     FakeRecordingStorage storage_;
     ComposedFrameQueue queue_;
+    /// エンコーダーを録画と共有する外部出力。
+    FakeStreamPublisherFactory publishers_;
+    VideoStreamer streamer_{VideoStreamer::Ports{publishers_}};
     AudioSignal signal = [](std::uint64_t) { return 0.0F; };
     FrameFilter frames = [](std::uint64_t) { return true; };
     /// 合成のフレームレート。

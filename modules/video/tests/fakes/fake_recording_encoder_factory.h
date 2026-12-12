@@ -24,6 +24,7 @@ public:
         }
         last_canvas = canvas;
         last_video_bitrate = bitrate;
+        ++video_created;
         auto encoder = std::make_unique<FakeVideoEncoder>();
         encoder->timestamp_log = &video_timestamps;
         video = encoder.get();
@@ -55,6 +56,8 @@ public:
     std::optional<VideoCanvas> last_canvas;
     std::uint32_t last_video_bitrate = 0;
     std::uint32_t last_audio_bitrate = 0;
+    /// 作った映像のエンコーダーの数。
+    int video_created = 0;
 };
 
 }  // namespace vocroz::video

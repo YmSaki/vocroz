@@ -3,7 +3,7 @@
 // pa-engine と pa-video の間の制御のパイプで運ぶメッセージの DTO と、死活監視の約束の値
 // （docs/adr/0046-video-architecture.md）。JSON の形は src/wire/link_message_codec で 1 か所に
 // 定義し、両方のプロセスで同じコードを使う（AGENTS.md 4.4）。
-// 外部出力、統計などのメッセージは、それを使う WP で足す。
+// 統計などのメッセージは、それを使う WP で足す。
 #pragma once
 
 #include <chrono>
@@ -17,6 +17,7 @@
 #include "vocroz/video/program_state.h"
 #include "vocroz/video/recording_status.h"
 #include "vocroz/video/source_status.h"
+#include "vocroz/video/stream_output.h"
 
 namespace vocroz::video {
 
@@ -24,7 +25,8 @@ namespace vocroz::video {
 /// ので普通は一致するが、食い違ったら pa-engine はその pa-video を使わない。
 /// 2: 番組の状態、プレビュー、ソースの取り込みの状態を足した（V5）。
 /// 3: 録画の開始と停止、録画の状態、異常終了した録画の復旧を足した（V7）。
-inline constexpr std::uint32_t kLinkProtocolVersion = 3;
+/// 4: 外部出力の開始と停止、接続テスト、外部出力の状態を足した（V8）。
+inline constexpr std::uint32_t kLinkProtocolVersion = 4;
 
 /// 1 メッセージの JSON の大きさの上限。パイプのフレーミング（ipc）の上限
 /// （control_protocol::kMaxMessageBytes、64 KiB）と同じにする。
@@ -130,14 +132,45 @@ struct VideoRecoveryReport {
     friend bool operator==(const VideoRecoveryReport&, const VideoRecoveryReport&) = default;
 };
 
+/// 外部出力を始める求め（start_stream）。pa-engine が保存した設定と passphrase から宛先を作る。
+/// passphrase を含むので、pa-engine も pa-video もこのメッセージをログに出さない（パイプは
+/// 同じユーザーだけが開ける ACL で守られている）。結果は VideoStreamReport で知らせる。
+/// pa-video は起動時と起動し直した後は送っていない（自動では再開しない）。
+struct VideoStreamStart {
+    /// 宛先。is_valid_stream_target() を満たす。
+    StreamTarget target;
+    friend bool operator==(const VideoStreamStart&, const VideoStreamStart&) = default;
+};
+
+/// 外部出力を止める求め（stop_stream）。送っていなければ何もしない。
+struct VideoStreamStop {
+    friend bool operator==(const VideoStreamStop&, const VideoStreamStop&) = default;
+};
+
+/// 外部出力の接続テストの求め（test_stream）。受信側に接続できるかだけを確かめる。
+struct VideoStreamTest {
+    /// 宛先。is_valid_stream_target() を満たす。
+    StreamTarget target;
+    friend bool operator==(const VideoStreamTest&, const VideoStreamTest&) = default;
+};
+
+/// 外部出力の状態の知らせ（stream）。
+struct VideoStreamReport {
+    StreamEvent event = StreamEvent::kStopped;
+    /// kFailed と kTestFailed のときの理由。ほかの event では std::nullopt。
+    std::optional<StreamFailure> failure;
+    friend bool operator==(const VideoStreamReport&, const VideoStreamReport&) = default;
+};
+
 /// pa-video から pa-engine へのメッセージ。
 using VideoToEngineMessage =
     std::variant<VideoHello, VideoHeartbeat, VideoSourceReport, VideoPreviewFrame,
-                 VideoRecordingReport, VideoRecoveryReport>;
+                 VideoRecordingReport, VideoRecoveryReport, VideoStreamReport>;
 
 /// pa-engine から pa-video へのメッセージ。
 using EngineToVideoMessage =
     std::variant<VideoShutdown, VideoStateUpdate, VideoPreviewRequest, VideoRecordingStart,
-                 VideoRecordingStop, VideoRecoveryRequest>;
+                 VideoRecordingStop, VideoRecoveryRequest, VideoStreamStart, VideoStreamStop,
+                 VideoStreamTest>;
 
 }  // namespace vocroz::video

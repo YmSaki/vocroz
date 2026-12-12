@@ -299,5 +299,92 @@ TEST(LinkMessageCodecTest, RejectsInvalidRecordingMessages) {
     }
 }
 
+StreamTarget stream_target() {
+    return StreamTarget{"receiver.example",       9000,           250,
+                        StreamKeyLength::kAes256, "live/program", "correct horse battery"};
+}
+
+TEST(LinkMessageCodecTest, RoundTripsStreamMessages) {
+    for (const EngineToVideoMessage& message :
+         {EngineToVideoMessage{VideoStreamStart{stream_target()}},
+          EngineToVideoMessage{VideoStreamTest{stream_target()}},
+          EngineToVideoMessage{VideoStreamStop{}}}) {
+        const auto decoded = decode_engine_to_video(encode_engine_to_video(message));
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded.value(), message);
+    }
+    for (const VideoToEngineMessage& message :
+         {VideoToEngineMessage{VideoStreamReport{StreamEvent::kStarted, std::nullopt}},
+          VideoToEngineMessage{VideoStreamReport{StreamEvent::kStopped, std::nullopt}},
+          VideoToEngineMessage{VideoStreamReport{StreamEvent::kTestSucceeded, std::nullopt}},
+          VideoToEngineMessage{VideoStreamReport{StreamEvent::kFailed, StreamFailure::kRejected}},
+          VideoToEngineMessage{
+              VideoStreamReport{StreamEvent::kTestFailed, StreamFailure::kResolveFailed}},
+          VideoToEngineMessage{
+              VideoStreamReport{StreamEvent::kFailed, StreamFailure::kEncoderUnavailable}}}) {
+        const auto decoded = decode_video_to_engine(encode_video_to_engine(message));
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded.value(), message);
+    }
+}
+
+TEST(LinkMessageCodecTest, EncodesStreamMessages) {
+    EXPECT_EQ(encode_engine_to_video(VideoStreamStop{}), R"({"type":"stop_stream"})");
+    EXPECT_EQ(
+        encode_engine_to_video(VideoStreamStart{
+            StreamTarget{"192.0.2.10", 9000, 120, StreamKeyLength::kAes128, "", "0123456789"}}),
+        R"({"host":"192.0.2.10","key_length":"aes128","latency_ms":120,"passphrase":"0123456789","port":9000,"stream_id":"","type":"start_stream"})");
+    EXPECT_EQ(encode_video_to_engine(
+                  VideoStreamReport{StreamEvent::kFailed, StreamFailure::kConnectionLost}),
+              R"({"event":"failed","reason":"connection_lost","type":"stream"})");
+}
+
+TEST(LinkMessageCodecTest, RejectsInvalidStreamMessages) {
+    for (
+        const char* text : {
+            R"({"type":"start_stream"})",
+            // passphrase が短い（平文で送る経路を持たない）
+            R"({"type":"start_stream","host":"h","port":9000,"latency_ms":120,"key_length":"aes128","stream_id":"","passphrase":"short"})",
+            R"({"type":"start_stream","host":"","port":9000,"latency_ms":120,"key_length":"aes128","stream_id":"","passphrase":"0123456789"})",
+            R"({"type":"start_stream","host":"h","port":0,"latency_ms":120,"key_length":"aes128","stream_id":"","passphrase":"0123456789"})",
+            R"({"type":"start_stream","host":"h","port":70000,"latency_ms":120,"key_length":"aes128","stream_id":"","passphrase":"0123456789"})",
+            R"({"type":"start_stream","host":"h","port":9000,"latency_ms":5,"key_length":"aes128","stream_id":"","passphrase":"0123456789"})",
+            R"({"type":"start_stream","host":"h","port":9000,"latency_ms":120,"key_length":"aes192","stream_id":"","passphrase":"0123456789"})",
+            R"({"type":"test_stream","host":"h","port":9000,"latency_ms":120,"key_length":"aes128","stream_id":"","passphrase":"0123456789","extra":1})",
+            R"({"type":"stop_stream","host":"h"})",
+        }) {
+        EXPECT_FALSE(decode_engine_to_video(text)) << text;
+    }
+    for (const char* text : {
+             R"({"type":"stream","event":"paused"})",
+             R"({"type":"stream","event":"failed"})",
+             R"({"type":"stream","event":"test_failed","reason":"gremlins"})",
+             R"({"type":"stream","event":"started","reason":"rejected"})",
+         }) {
+        EXPECT_EQ(decode_video_to_engine(text).error(), LinkDecodeError::kInvalidField) << text;
+    }
+}
+
+TEST(StreamTargetTest, ValidatesFields) {
+    EXPECT_TRUE(is_valid_stream_target(stream_target()));
+    auto target = stream_target();
+    target.passphrase = std::string(kMaxStreamPassphraseBytes + 1, 'p');
+    EXPECT_FALSE(is_valid_stream_target(target));
+    target = stream_target();
+    target.passphrase = "has\nnewline";
+    EXPECT_FALSE(is_valid_stream_target(target));
+    target = stream_target();
+    target.stream_id = std::string(kMaxStreamIdBytes + 1, 's');
+    EXPECT_FALSE(is_valid_stream_target(target));
+    target = stream_target();
+    target.latency_ms = kMaxStreamLatencyMs + 1;
+    EXPECT_FALSE(is_valid_stream_target(target));
+    target = stream_target();
+    target.host = std::string(kMaxStreamHostBytes + 1, 'h');
+    EXPECT_FALSE(is_valid_stream_target(target));
+    EXPECT_TRUE(is_valid_stream_passphrase(std::string(kMinStreamPassphraseBytes, 'p')));
+    EXPECT_FALSE(is_valid_stream_passphrase(std::string(kMinStreamPassphraseBytes - 1, 'p')));
+}
+
 }  // namespace
 }  // namespace vocroz::video

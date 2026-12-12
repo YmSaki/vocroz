@@ -18,6 +18,12 @@
 //   切り詰めて閉じ、目印を消す（そこまでは再生できる）
 // - 異常終了で残った録画の復旧（recover()）も書き出しスレッドで行う
 // - 結果は take_reports() でコントロールスレッドが受け取り、pa-engine へ送る
+// - エンコーダーは外部出力（VideoStreamer）と共有する（GPU のエンコーダーは同時に開ける数に上限が
+//   ある製品が多く、負荷も倍になるため）。エンコーダーは録画中か、外部出力が圧縮したフレームを
+//   求めている（VideoStreamer::media_request()）間だけ持ち、どちらも終わったら破棄する。
+//   すでに動いているエンコーダーで録画を始めるときは IDR を求め、録画はその IDR から始める
+//   （RecordingMuxer が最初の IDR の前を捨て、音声はタイムスタンプで切りそろえる）
+// - エンコーダーの失敗は録画と外部出力の両方を止める。書き出しの失敗と遅れは録画だけを止める
 //
 // 音声は止めない: 録画の失敗はどれも録画だけを止め、リングの読み取りは続ける。
 // OS に依存しないので、Linux の CI でフェイクを使って単体テストする。
@@ -42,6 +48,7 @@
 #include "vocroz/video/recording_muxer.h"
 #include "vocroz/video/sample_clock_mapper.h"
 #include "vocroz/video/video_canvas.h"
+#include "vocroz/video/video_streamer.h"
 
 namespace vocroz::video {
 
@@ -86,6 +93,8 @@ public:
         ComposedFrameQueue& frames;
         RecordingEncoderFactory& encoders;
         RecordingStorage& storage;
+        /// エンコーダーを共有する外部出力。なければ nullptr（録画だけ）。
+        VideoStreamer* streamer = nullptr;
     };
 
     /// @param ports         使う部品
@@ -158,12 +167,20 @@ private:
     };
     using WriterJob = std::variant<OpenJob, ChunkJob, CloseJob, AbortJob, RecoverJob>;
 
+    /// エンコードスレッドが持つ、録画と外部出力で共有するエンコーダーの状態。
+    struct Encoders;
     /// エンコードスレッドが持つ、録画 1 回分の状態。
     struct Session;
 
     // エンコードスレッド。
     void take_commands(std::int64_t now_qpc);
     void begin(const std::string& path, const VideoCanvas& canvas, std::int64_t now_qpc);
+    [[nodiscard]] common::Result<void, VideoIoError> open_encoders(const VideoCanvas& canvas);
+    void update_stream();
+    void release_idle_encoders();
+    void fail_encoders(VideoIoError error);
+    void deliver_video(const EncodedVideoFrame& frame);
+    void deliver_audio(const EncodedAudioFrame& frame);
     void encode_frames();
     void read_feed();
     void record_block(std::uint64_t first_sample, std::span<const float> left,
@@ -197,7 +214,10 @@ private:
 
     // --- エンコードスレッドだけが触る ---
     SampleClockMapper mapper_;
+    std::unique_ptr<Encoders> encoders_;
     std::unique_ptr<Session> session_;
+    /// 外部出力に圧縮したフレームを渡している。
+    bool streaming_ = false;
     std::uint64_t next_session_ = 1;
     std::optional<std::uint64_t> next_feed_sample_;
     std::vector<float> left_;
