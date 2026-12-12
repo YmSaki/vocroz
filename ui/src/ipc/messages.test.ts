@@ -59,6 +59,10 @@ import type {
   RoutingDelay,
   RoutingInfo,
   RoutingIssue,
+  RoutingInstrument,
+  RoutingMidiRoute,
+  MidiDevice,
+  MidiSourceKind,
   RoutingOutput,
   RoutingSend,
   SendTap,
@@ -156,6 +160,7 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
     ...kDiscreteKeys,
     insert_id: true,
   }),
+  midi_panic: keysOf<UiMessageOf<"midi_panic">>(kDiscreteKeys),
   set_recorder_config: keysOf<UiMessageOf<"set_recorder_config">>({
     ...kDiscreteKeys,
     config: true,
@@ -287,7 +292,9 @@ const kSessionKeys = keysOf<SessionInfo>({
   output_device_id: true,
   output_devices: true,
   latency_target_ms: true,
+  midi_devices: true,
 });
+const kMidiDeviceKeys = keysOf<MidiDevice>({ id: true, name: true });
 const kChannelKeys = keysOf<ChannelStrip>({
   entity_id: true,
   revision: true,
@@ -410,6 +417,20 @@ const kRoutingConfigKeys = keysOf<RoutingConfig>({
   delays: true,
   input_delays: true,
   inserts: true,
+  instruments: true,
+  midi_routes: true,
+});
+const kRoutingInstrumentKeys = keysOf<RoutingInstrument>({
+  entity_id: true,
+  name: true,
+  plugin_id: true,
+  target: true,
+});
+const kRoutingMidiRouteKeys = keysOf<RoutingMidiRoute>({
+  entity_id: true,
+  source_kind: true,
+  source_id: true,
+  instrument: true,
 });
 const kRoutingBusKeys = keysOf<RoutingBus>({ entity_id: true, name: true, kind: true });
 const kRoutingOutputKeys = keysOf<RoutingOutput>({
@@ -572,7 +593,9 @@ const kRoutingIssues: Record<RoutingIssue, true> = {
   UNDELAYED_LOOP: true,
   UNKNOWN_PLUGIN: true,
   UNSUPPORTED_PLUGIN: true,
+  INVALID_MIDI_ROUTE: true,
 };
+const kMidiSourceKinds: Record<MidiSourceKind, true> = { DEVICE: true, STRIP: true };
 const kExternalOutputStates: Record<ExternalOutputState, true> = {
   STOPPED: true,
   RUNNING: true,
@@ -680,6 +703,7 @@ function checkSession(session: SessionInfo, seen: Seen): void {
   seen.add(kSessionStates, session.state);
   seen.add(kErrorCodes, session.error_code);
   seen.add(kOutputDeviceStates, session.output_device_state);
+  for (const device of session.midi_devices) expectKeys(device, kMidiDeviceKeys);
 }
 
 function checkChannel(channel: ChannelStrip, seen: Seen): void {
@@ -712,6 +736,11 @@ function checkRoutingConfig(config: RoutingConfig, seen: Seen): void {
   }
   for (const delay of config.delays) expectKeys(delay, kRoutingDelayKeys);
   for (const delay of config.input_delays) expectKeys(delay, kInputDelayKeys);
+  for (const instrument of config.instruments) expectKeys(instrument, kRoutingInstrumentKeys);
+  for (const route of config.midi_routes) {
+    expectKeys(route, kRoutingMidiRouteKeys);
+    seen.add(kMidiSourceKinds, route.source_kind);
+  }
 }
 
 function checkRouteLevel(level: RouteLevel): void {
@@ -953,6 +982,7 @@ describe("messages", () => {
       kBusKinds,
       kSendTaps,
       kRoutingIssues,
+      kMidiSourceKinds,
       kInputSourceKinds,
       kExternalOutputStates,
       kExternalOutputProfiles,

@@ -165,6 +165,8 @@ describe("プレイヤー", () => {
         delays: [],
         input_delays: [],
         inserts: [],
+        instruments: [],
+        midi_routes: [],
       },
     });
     await advance(20);

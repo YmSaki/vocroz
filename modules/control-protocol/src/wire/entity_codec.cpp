@@ -31,6 +31,65 @@ std::uint8_t small_count(ObjectReader& r, std::string_view key, std::size_t max)
 
 // ルーティングの構成の要素は構成の中でだけ使うので、公開せずにここで変換する。
 
+nlohmann::json write_json(const RoutingInstrument& instrument) {
+    return {
+        {"entity_id", instrument.entity_id},
+        {"name", instrument.name},
+        {"plugin_id", instrument.plugin_id},
+        {"target", instrument.target},
+    };
+}
+
+common::Result<RoutingInstrument, DecodeError> read_routing_instrument(
+    const nlohmann::json& value) {
+    return read_object<RoutingInstrument>(value, [](ObjectReader& r) {
+        RoutingInstrument instrument;
+        instrument.entity_id = r.text("entity_id", kIdentifierRule);
+        instrument.name = r.text("name", kTextRule);
+        instrument.plugin_id = r.text("plugin_id", kPluginIdRule);
+        instrument.target = r.text("target", kIdentifierRule);
+        return instrument;
+    });
+}
+
+nlohmann::json write_json(const RoutingMidiRoute& route) {
+    return {
+        {"entity_id", route.entity_id},
+        {"source_kind", enum_json(route.source_kind)},
+        {"source_id", route.source_id},
+        {"instrument", route.instrument},
+    };
+}
+
+common::Result<RoutingMidiRoute, DecodeError> read_routing_midi_route(const nlohmann::json& value) {
+    return read_object<RoutingMidiRoute>(value, [](ObjectReader& r) {
+        RoutingMidiRoute route;
+        route.entity_id = r.text("entity_id", kIdentifierRule);
+        route.source_kind = r.enumeration<MidiSourceKind>("source_kind");
+        // ポートの ID は OS が決める文字列なので、ストリップの ID も含められる MIDI デバイスの
+        // ID の規則で読む。
+        route.source_id = r.text("source_id", kMidiDeviceIdRule);
+        route.instrument = r.text("instrument", kIdentifierRule);
+        return route;
+    });
+}
+
+nlohmann::json write_json(const MidiDevice& device) {
+    return {
+        {"id", device.id},
+        {"name", device.name},
+    };
+}
+
+common::Result<MidiDevice, DecodeError> read_midi_device(const nlohmann::json& value) {
+    return read_object<MidiDevice>(value, [](ObjectReader& r) {
+        MidiDevice device;
+        device.id = r.text("id", kMidiDeviceIdRule);
+        device.name = r.text("name", kTextRule);
+        return device;
+    });
+}
+
 nlohmann::json write_json(const RoutingBus& bus) {
     return {
         {"entity_id", bus.entity_id},
@@ -227,6 +286,7 @@ nlohmann::json write_json(const SessionInfo& session) {
         {"output_device_id", nullable(session.output_device_id)},
         {"output_devices", write_array(session.output_devices)},
         {"latency_target_ms", session.latency_target_ms},
+        {"midi_devices", write_array(session.midi_devices)},
     };
 }
 
@@ -245,6 +305,7 @@ common::Result<SessionInfo, DecodeError> read_session_info(const nlohmann::json&
         session.output_devices = r.list<OutputDevice>("output_devices", read_output_device);
         session.latency_target_ms =
             r.number("latency_target_ms", kMinLatencyTargetMs, kMaxLatencyTargetMs);
+        session.midi_devices = r.list<MidiDevice>("midi_devices", read_midi_device);
         return session;
     });
 }
@@ -346,6 +407,8 @@ nlohmann::json write_json(const RoutingConfig& config) {
         {"delays", write_array(config.delays)},
         {"input_delays", write_array(config.input_delays)},
         {"inserts", write_array(config.inserts)},
+        {"instruments", write_array(config.instruments)},
+        {"midi_routes", write_array(config.midi_routes)},
     };
 }
 
@@ -358,6 +421,8 @@ common::Result<RoutingConfig, DecodeError> read_routing_config(const nlohmann::j
         config.delays = r.list<RoutingDelay>("delays", read_routing_delay);
         config.input_delays = r.list<InputDelay>("input_delays", read_input_delay);
         config.inserts = r.list<RoutingInsert>("inserts", read_routing_insert);
+        config.instruments = r.list<RoutingInstrument>("instruments", read_routing_instrument);
+        config.midi_routes = r.list<RoutingMidiRoute>("midi_routes", read_routing_midi_route);
         return config;
     });
 }

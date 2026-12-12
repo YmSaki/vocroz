@@ -105,6 +105,8 @@ describe("FakeMixerEngine", () => {
       delays: [],
       input_delays: [],
       inserts: [],
+      instruments: [],
+      midi_routes: [],
     };
     engine.send({
       type: "stage_routing",

@@ -82,6 +82,12 @@ public:
     /// スレッド安全性: コントロールスレッドから呼ぶ。
     void remove_strip(const std::string& strip_id);
 
+    /// すべてのストリップのキューに Panic を求める。オペレーターの Panic の操作に使う。
+    /// 結び付きと受け付けの状態は変えない（Panic の後に弾いた音はそのまま鳴る）
+    /// （docs/adr/0056-instrument-and-midi-routing.md）。
+    /// スレッド安全性: コントロールスレッドから呼ぶ。
+    void panic_all();
+
     /// ストリップの MIDI のキューを返す。グラフを組み立てるときに使う。
     /// @param strip_id チャンネルストリップの entity_id
     /// @return キュー。まだ一度も承認していないストリップなら nullptr

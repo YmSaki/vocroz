@@ -11,7 +11,8 @@
 // - 初期ミュートと、出力デバイスの抜去時の Master の SAFETY ミュート
 // - 出力デバイスの選択（保存したデバイスだけを開き、ほかのデバイスへフォールバックしない）
 // - SRTP 外部出力の設定と鍵の保存、送信の開始と停止、接続テスト（起動時は必ず止めて始める）
-// - プラグインの挿入の読み込みと破棄の依頼、読み込みの済んだ挿入のグラフへの反映
+// - プラグインの挿入と音源（VSTi）の読み込みと破棄の依頼、読み込みの済んだもののグラフへの反映
+// - MIDI の経路が参照する MIDI デバイスだけを開く依頼と、オペレーターの Panic
 // - 映像の番組（ソース、シーン、番組のシーン）の編集と保存、ソースの喪失の反映
 // 副作用（ミキサー、接続、ランデブーサーバー、設定、UI への通知）はすべてポート経由で行う。
 #pragma once
@@ -34,6 +35,7 @@
 #include "vocroz/session/ports/external_output_control.h"
 #include "vocroz/session/ports/media_library.h"
 #include "vocroz/session/ports/media_player_control.h"
+#include "vocroz/session/ports/midi_input_control.h"
 #include "vocroz/session/ports/mixer_control.h"
 #include "vocroz/session/ports/output_device_control.h"
 #include "vocroz/session/ports/peer_link.h"
@@ -98,6 +100,8 @@ public:
         MediaLibrary& media_library;
         /// 映像のプロセスの起動の依頼（docs/adr/0046-video-architecture.md）。
         VideoProcessControl& video_process;
+        /// MIDI デバイスの選択と Panic（docs/adr/0056-instrument-and-midi-routing.md）。
+        MidiInputControl& midi_inputs;
     };
 
     /// @param config 固定の設定
@@ -212,6 +216,13 @@ public:
     void on_plugin_loaded(
         const std::string& insert_id, PluginLoadTicket ticket,
         common::Result<std::shared_ptr<audio_core::PluginProcessor>, PluginLoadError> result);
+
+    /// 今つながっている MIDI 入力デバイスの一覧が変わった。SessionInfo の midi_devices を置き換え、
+    /// 変わったら UI に知らせる。観測値なので revision は進めない。kMaxMidiDevices
+    /// 件を超えたぶんと、 ID か名前が control-protocol の上限を超えるデバイスは載せない
+    /// （docs/adr/0056-instrument-and-midi-routing.md）。
+    /// @param devices 今つながっているデバイス
+    void on_midi_devices_listed(std::vector<control_protocol::MidiDevice> devices);
 
     /// 映像のプロセスから、ソースの取り込みの状態が届いた（docs/adr/0046-video-architecture.md）。
     /// 失われたら（kLost）ソースを LOST にして通知（video_source_lost）を出し、そのソースの

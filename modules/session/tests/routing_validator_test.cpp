@@ -282,5 +282,103 @@ TEST(RoutingValidatorTest, RejectsMoreInsertsThanTheLimits) {
     expect_insert_issue(config, RoutingIssue::kTooManyItems, std::nullopt);
 }
 
+// --- 音源と MIDI の経路（docs/adr/0056-instrument-and-midi-routing.md） ---
+
+/// キューバスへ流す音源に、MIDI デバイスと子機（ch1）の MIDI をつなぎ、音源から Master へ
+/// プリフェーダーで送る構成。
+cp::RoutingConfig instrument_config() {
+    auto config = monitor_config();
+    config.instruments.push_back(cp::RoutingInstrument{"inst-1", "", "VST3-Synth-2", "bus-cue"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice, "port-a", "inst-1"});
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-2", cp::MidiSourceKind::kStrip, "ch1", "inst-1"});
+    config.sends.push_back(send("send-3", "inst-1", "master", SendTap::kPreFader));
+    return config;
+}
+
+TEST(RoutingValidatorTest, AcceptsAnInstrumentPlayedFromADeviceAndAClient) {
+    const auto list = plugins();
+    EXPECT_EQ(check_routing(instrument_config(), kStrips, list), cp::RoutingCheck{});
+}
+
+TEST(RoutingValidatorTest, RejectsInstrumentsWithoutAnInstrumentPluginOrTarget) {
+    auto config = instrument_config();
+    config.instruments[0].plugin_id = "VST3-Pro EQ-1";
+    expect_insert_issue(config, RoutingIssue::kUnsupportedPlugin, "inst-1");
+
+    config = instrument_config();
+    config.instruments[0].plugin_id = "VST3-Gone-3";
+    expect_insert_issue(config, RoutingIssue::kUnknownPlugin, "inst-1");
+
+    // 流す先は Master かバスだけ。出力やストリップへは流さない。
+    config = instrument_config();
+    config.instruments[0].target = "out-mon";
+    expect_insert_issue(config, RoutingIssue::kUnknownNode, "inst-1");
+    config.instruments[0].target = "ch1";
+    expect_insert_issue(config, RoutingIssue::kUnknownNode, "inst-1");
+
+    config = instrument_config();
+    config.instruments[0].entity_id = "synth";
+    expect_insert_issue(config, RoutingIssue::kInvalidId, "synth");
+}
+
+TEST(RoutingValidatorTest, InstrumentsTakeNoAudioInputAndNoInserts) {
+    auto config = instrument_config();
+    config.sends.push_back(send("send-4", "bus-cue", "inst-1"));
+    expect_insert_issue(config, RoutingIssue::kInvalidSend, "send-4");
+
+    config = instrument_config();
+    config.inserts.push_back(cp::RoutingInsert{"fx-1", "inst-1", "VST3-Pro EQ-1"});
+    expect_insert_issue(config, RoutingIssue::kUnknownNode, "fx-1");
+}
+
+TEST(RoutingValidatorTest, RejectsInvalidMidiRoutes) {
+    // 送り先が音源でない。
+    auto config = instrument_config();
+    config.midi_routes[0].instrument = "bus-cue";
+    expect_insert_issue(config, RoutingIssue::kInvalidMidiRoute, "midi-1");
+
+    // ないストリップの MIDI。
+    config = instrument_config();
+    config.midi_routes[1].source_id = "ch9";
+    expect_insert_issue(config, RoutingIssue::kInvalidMidiRoute, "midi-2");
+
+    // 同じソースと音源の組の重複。同じイベントが 2 回届くため。
+    config = instrument_config();
+    config.midi_routes.push_back(
+        cp::RoutingMidiRoute{"midi-3", cp::MidiSourceKind::kDevice, "port-a", "inst-1"});
+    expect_insert_issue(config, RoutingIssue::kInvalidMidiRoute, "midi-3");
+
+    config = instrument_config();
+    config.midi_routes[0].entity_id = "route-1";
+    expect_insert_issue(config, RoutingIssue::kInvalidId, "route-1");
+}
+
+TEST(RoutingValidatorTest, AcceptsDeviceRoutesWhetherOrNotTheDeviceIsConnected) {
+    // デバイスの接続は検証しない。どの ID でも、空でなければ通す。
+    auto config = instrument_config();
+    config.midi_routes[0].source_id = "port-unplugged";
+    const auto list = plugins();
+    EXPECT_FALSE(check_routing(config, kStrips, list).issue);
+}
+
+TEST(RoutingValidatorTest, RejectsMoreInstrumentsAndMidiRoutesThanTheLimits) {
+    cp::RoutingConfig config;
+    for (std::size_t i = 0; i <= kMaxInstruments; ++i) {
+        config.instruments.push_back(
+            cp::RoutingInstrument{"inst-" + std::to_string(i), "", "VST3-Synth-2", "master"});
+    }
+    expect_insert_issue(config, RoutingIssue::kTooManyItems, std::nullopt);
+
+    config = instrument_config();
+    for (std::size_t i = 0; i <= kMaxMidiRoutes; ++i) {
+        config.midi_routes.push_back(cp::RoutingMidiRoute{"midi-x" + std::to_string(i),
+                                                          cp::MidiSourceKind::kDevice,
+                                                          std::to_string(i), "inst-1"});
+    }
+    expect_insert_issue(config, RoutingIssue::kTooManyItems, std::nullopt);
+}
+
 }  // namespace
 }  // namespace vocroz::session

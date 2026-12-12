@@ -169,6 +169,22 @@
           "target": "ch1",
           "plugin_id": "VST3-Pro EQ-1a2b3c4d-5e6f7a8b"
         }
+      ],
+      "instruments": [
+        {
+          "entity_id": "inst-synth",
+          "name": "",
+          "plugin_id": "VST3-Synth-99887766-55443322",
+          "target": "bus-fx"
+        }
+      ],
+      "midi_routes": [
+        {
+          "entity_id": "midi-1",
+          "source_kind": "STRIP",
+          "source_id": "ch1",
+          "instrument": "inst-synth"
+        }
       ]
     }
   },
@@ -271,6 +287,12 @@
   {
     "type": "rescan_plugins",
     "request_id": "r-34",
+    "entity_id": "plugins",
+    "expected_revision": 1
+  },
+  {
+    "type": "midi_panic",
+    "request_id": "r-34b",
     "entity_id": "plugins",
     "expected_revision": 1
   },

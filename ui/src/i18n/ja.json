@@ -197,6 +197,7 @@
   "routing.issue.UNDELAYED_LOOP": "遅延ノードを通らないループがあるため適用できません",
   "routing.issue.UNKNOWN_PLUGIN": "見つからないプラグインが挿してあるため適用できません",
   "routing.issue.UNSUPPORTED_PLUGIN": "音源のプラグイン（VSTi）は挿せません",
+  "routing.issue.INVALID_MIDI_ROUTE": "MIDI の経路の送り元か送り先が正しくないか、同じ経路が重なっています",
   "routing.buses": "バス",
   "routing.add_bus": "バスを追加",
   "routing.default_bus_name": "バス {n}",

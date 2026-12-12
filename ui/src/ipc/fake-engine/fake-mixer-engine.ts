@@ -125,6 +125,7 @@ function initialSnapshot(scenario: MixerScenario): OwnState {
     output_device_id: kDefaultOutput.id,
     output_devices: kOutputDevices,
     latency_target_ms: 20,
+    midi_devices: [],
   };
   if (scenario === "empty") return { session, channels: [], master, pending: [] };
   return {

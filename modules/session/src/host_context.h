@@ -107,6 +107,10 @@ struct HostContext {
     /// @return 開けたら true
     bool open_output(const std::string& device_id);
 
+    /// 適用中のルーティングの MIDI の経路が参照するデバイスだけを開くよう求める。適用中の構成が
+    /// 変わるたびに呼ぶ（docs/adr/0056-instrument-and-midi-routing.md）。
+    void sync_midi_devices();
+
     /// 選べる出力デバイスの一覧を列挙し直す。UI には知らせない。
     void refresh_output_devices();
 

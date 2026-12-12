@@ -21,6 +21,7 @@
 #include "fakes/fake_logger.h"
 #include "fakes/fake_media_library.h"
 #include "fakes/fake_media_player_control.h"
+#include "fakes/fake_midi_input_control.h"
 #include "fakes/fake_mixer_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_peer_link.h"
@@ -275,10 +276,11 @@ TEST_F(SettingsCorruptionStartupTest, HostStartsWithMasterMutedFromBackup) {
     session::FakePluginRack plugins;
     session::FakePluginScanControl plugin_scan;
     session::FakeVideoProcessControl video_process;
+    session::FakeMidiInputControl midi_inputs;
     session::HostSession host{{},
                               {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_,
                                logger_, playout, external_output, secrets, plugins, plugin_scan,
-                               recorder, media_player, media_library, video_process}};
+                               recorder, media_player, media_library, video_process, midi_inputs}};
     host.start();
 
     EXPECT_TRUE(mixer.master_muted());
@@ -303,10 +305,11 @@ TEST_F(SettingsCorruptionStartupTest, HostStartsWithMasterMutedAndDefaultsWhenNo
     session::FakePluginRack plugins;
     session::FakePluginScanControl plugin_scan;
     session::FakeVideoProcessControl video_process;
+    session::FakeMidiInputControl midi_inputs;
     session::HostSession host{{},
                               {ui_, mixer, outputs, peers, rendezvous, store_, random, clock_,
                                logger_, playout, external_output, secrets, plugins, plugin_scan,
-                               recorder, media_player, media_library, video_process}};
+                               recorder, media_player, media_library, video_process, midi_inputs}};
     host.start();
 
     EXPECT_TRUE(mixer.master_muted());

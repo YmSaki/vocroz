@@ -74,6 +74,9 @@ public:
                     "プラグインの状態を読めなかったため、挿入は既定の状態で始めます");
         }
         ctx.restore_routing();
+        // 保存した MIDI デバイスの経路のポートだけを開く。承認待ちで適用していない経路の
+        // ポートは、適用したときに開く。
+        ctx.sync_midi_devices();
         ctx.restore_external_output();
         // 録る対象のバスを確かめるので、ルーティングを戻した後で戻す。録音も再生も止めたまま。
         ctx.media.restore(ctx.settings.recorder,
@@ -333,7 +336,7 @@ void HostSession::set_plugin_scanning(bool scanning) {
 
 void HostSession::on_plugin_editor_failed(const std::string& insert_id) {
     auto& ctx = impl_->ctx;
-    const auto& inserts = ctx.routing.info().applied.inserts;
+    const auto inserts = plugin_slots(ctx.routing.info().applied);
     const auto insert = std::find_if(
         inserts.begin(), inserts.end(),
         [&](const control_protocol::RoutingInsert& i) { return i.entity_id == insert_id; });
@@ -369,6 +372,23 @@ void HostSession::on_plugin_loaded(
     // 観測値の変化なので revision は進めない。
     ctx.reapply_routing("プラグインを読み込んだあとのルーティングをミキサーに適用できませんでした");
     ctx.publish_plugins();
+}
+
+void HostSession::on_midi_devices_listed(std::vector<cp::MidiDevice> devices) {
+    auto& ctx = impl_->ctx;
+    // UI のデコーダーが受け付けない長さのものを載せると、セッションの状態ごと捨てられるので除く。
+    std::erase_if(devices, [](const cp::MidiDevice& device) {
+        return device.id.empty() || device.id.size() > cp::kMaxMidiDeviceIdBytes ||
+               device.name.size() > cp::kMaxTextBytes;
+    });
+    if (devices.size() > cp::kMaxMidiDevices) {
+        devices.resize(cp::kMaxMidiDevices);
+    }
+    if (devices == ctx.session.midi_devices) {
+        return;
+    }
+    ctx.session.midi_devices = std::move(devices);
+    ctx.publish_session();
 }
 
 void HostSession::revoke_invite() {

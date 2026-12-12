@@ -19,7 +19,10 @@
           { "id": "{0.0.0.00000000}.{usb-audio}", "name": "スピーカー (USB Audio)" },
           { "id": "{0.0.0.00000000}.{onboard}", "name": "スピーカー (Realtek)" }
         ],
-        "latency_target_ms": 20
+        "latency_target_ms": 20,
+        "midi_devices": [
+          { "id": "\\\\?\\usb#vid_0763&pid_2001#midi-kb", "name": "USB MIDI Keyboard" }
+        ]
       },
       "channels": [
         {
@@ -262,6 +265,28 @@
               "target": "bus-fx",
               "plugin_id": "VST3-Room Verb-0f1e2d3c-4b5a6978"
             }
+          ],
+          "instruments": [
+            {
+              "entity_id": "inst-piano",
+              "name": "ピアノ",
+              "plugin_id": "VST3-Grand Piano-11223344-55667788",
+              "target": "master"
+            }
+          ],
+          "midi_routes": [
+            {
+              "entity_id": "midi-kb",
+              "source_kind": "DEVICE",
+              "source_id": "\\\\?\\usb#vid_0763&pid_2001#midi-kb",
+              "instrument": "inst-piano"
+            },
+            {
+              "entity_id": "midi-ch1",
+              "source_kind": "STRIP",
+              "source_id": "ch1",
+              "instrument": "inst-piano"
+            }
           ]
         },
         "feedback_approved": true,
@@ -275,6 +300,12 @@
           },
           {
             "entity_id": "bus-fx",
+            "revision": 1,
+            "gain_db": 0.0,
+            "muted": true
+          },
+          {
+            "entity_id": "inst-piano",
             "revision": 1,
             "gain_db": 0.0,
             "muted": true
@@ -374,7 +405,8 @@
         "output_device_name": null,
         "output_device_id": null,
         "output_devices": [],
-        "latency_target_ms": 20
+        "latency_target_ms": 20,
+        "midi_devices": []
       },
       "channels": [],
       "external_output": {
@@ -409,7 +441,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "feedback_approved": false,
         "staged": null,
@@ -456,7 +490,8 @@
       "output_device_name": "スピーカー (USB Audio)",
       "output_device_id": "{0.0.0.00000000}.{usb-audio}",
       "output_devices": [],
-      "latency_target_ms": 20
+      "latency_target_ms": 20,
+      "midi_devices": []
     }
   },
   {
@@ -472,7 +507,8 @@
       "output_device_name": "スピーカー (USB Audio)",
       "output_device_id": "{0.0.0.00000000}.{usb-audio}",
       "output_devices": [],
-      "latency_target_ms": 20
+      "latency_target_ms": 20,
+      "midi_devices": []
     }
   },
   {
@@ -488,7 +524,8 @@
       "output_device_name": "スピーカー (USB Audio)",
       "output_device_id": "{0.0.0.00000000}.{usb-audio}",
       "output_devices": [],
-      "latency_target_ms": 20
+      "latency_target_ms": 20,
+      "midi_devices": []
     }
   },
   {
@@ -504,7 +541,8 @@
       "output_device_name": null,
       "output_device_id": "{0.0.0.00000000}.{usb-audio}",
       "output_devices": [],
-      "latency_target_ms": 20
+      "latency_target_ms": 20,
+      "midi_devices": []
     }
   },
   {
@@ -812,7 +850,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -880,7 +920,9 @@
               "delay_ms": 12.5
             }
           ],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": null,
@@ -907,7 +949,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -917,7 +961,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "INVALID_ID",
@@ -940,7 +986,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -950,7 +998,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "DUPLICATE_ID",
@@ -973,7 +1023,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -983,7 +1035,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "TOO_MANY_ITEMS",
@@ -1006,7 +1060,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1016,7 +1072,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "UNKNOWN_NODE",
@@ -1039,7 +1097,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1049,7 +1109,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "INVALID_SEND",
@@ -1072,7 +1134,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1082,7 +1146,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "INVALID_SEND_TAP",
@@ -1105,7 +1171,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1115,7 +1183,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "DELAY_OUT_OF_RANGE",
@@ -1138,7 +1208,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1148,7 +1220,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "OUTPUT_CHANNEL_OUT_OF_RANGE",
@@ -1171,7 +1245,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1181,7 +1257,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "OVERLAPPING_OUTPUTS",
@@ -1204,7 +1282,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1214,7 +1294,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "UNDELAYED_LOOP",
@@ -1240,7 +1322,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1250,7 +1334,9 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "UNKNOWN_PLUGIN",
@@ -1273,7 +1359,9 @@
         "sends": [],
         "delays": [],
         "input_delays": [],
-        "inserts": []
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
       },
       "feedback_approved": false,
       "staged": {
@@ -1283,11 +1371,50 @@
           "sends": [],
           "delays": [],
           "input_delays": [],
-          "inserts": []
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
         },
         "check": {
           "issue": "UNSUPPORTED_PLUGIN",
           "issue_entity_id": "fx-synth",
+          "looped_entity_ids": [],
+          "needs_approval": false
+        }
+      },
+      "levels": []
+    }
+  },
+  {
+    "type": "routing_updated",
+    "routing": {
+      "entity_id": "routing",
+      "revision": 16,
+      "applied": {
+        "buses": [],
+        "outputs": [],
+        "sends": [],
+        "delays": [],
+        "input_delays": [],
+        "inserts": [],
+        "instruments": [],
+        "midi_routes": []
+      },
+      "feedback_approved": false,
+      "staged": {
+        "config": {
+          "buses": [],
+          "outputs": [],
+          "sends": [],
+          "delays": [],
+          "input_delays": [],
+          "inserts": [],
+          "instruments": [],
+          "midi_routes": []
+        },
+        "check": {
+          "issue": "INVALID_MIDI_ROUTE",
+          "issue_entity_id": "midi-kb",
           "looped_entity_ids": [],
           "needs_approval": false
         }

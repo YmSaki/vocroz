@@ -74,6 +74,13 @@ void PeerMidiInbox::remove_strip(const std::string& strip_id) {
     }
 }
 
+void PeerMidiInbox::panic_all() {
+    const std::lock_guard lock(mutex_);
+    for (const auto& [strip_id, strip] : strips_) {
+        strip->queue->request_panic();
+    }
+}
+
 std::shared_ptr<audio_core::MidiInputQueue> PeerMidiInbox::queue_for(const std::string& strip_id) {
     const std::lock_guard lock(mutex_);
     const auto it = strips_.find(strip_id);

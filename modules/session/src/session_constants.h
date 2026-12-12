@@ -93,6 +93,17 @@ inline constexpr const char* kOutputIdPrefix = "out-";
 inline constexpr const char* kSendIdPrefix = "send-";
 inline constexpr const char* kDelayIdPrefix = "delay-";
 inline constexpr const char* kInsertIdPrefix = "fx-";
+inline constexpr const char* kInstrumentIdPrefix = "inst-";
+inline constexpr const char* kMidiRouteIdPrefix = "midi-";
+
+/// 音源（VSTi）の上限。VSTi はそれぞれメモリとオーディオスレッドの時間を使うので、際限なく
+/// 置かせない。合奏で同時に鳴らす音源として十分な数で、スナップショットが適用中とステージング中の
+/// 構成を両方含んでも kMaxMessageBytes に収まる（docs/adr/0056-instrument-and-midi-routing.md）。
+inline constexpr std::size_t kMaxInstruments = 8;
+
+/// MIDI の経路の上限。音源ごとに数本のソース（親機の鍵盤と子機）をつないでも足り、
+/// スナップショットに収まる数（docs/adr/0056-instrument-and-midi-routing.md）。
+inline constexpr std::size_t kMaxMidiRoutes = 32;
 
 /// 1 つの挿す先（ストリップ、Master、バス）に直列につなぐ挿入の上限。
 /// 1 本のチャンネルに EQ、コンプ、ディエッサー、リバーブなどを重ねても足りる数。

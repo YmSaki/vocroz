@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // ルーティングの構成の検証の実装。
-// 「件数 → ID → 出力のチャンネル → 遅延 → センド → 挿入 → ループ」の順に確かめ、最初の問題を返す。
+// 「件数 → ID → 出力のチャンネル → 遅延 → センド → 挿入 → 音源 → MIDI の経路 → ループ」の順に
+// 確かめ、最初の問題を返す。
 // 先に ID と参照を確かめておくと、ループの検出はノードがそろったグラフだけを相手にできる。
 
 #include "routing_validator.h"
@@ -12,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -36,7 +38,7 @@ constexpr std::uint64_t kStereoChannels = 2;
 constexpr std::uint64_t kMainOutputChannel = 0;
 
 /// グラフの中でのノードの役割。
-enum class Role { kStrip, kMaster, kBus, kOutput, kDelay };
+enum class Role { kStrip, kMaster, kBus, kOutput, kDelay, kInstrument };
 
 /// 見つかった問題。
 struct Problem {
@@ -56,7 +58,8 @@ using NodeTable = std::map<std::string, Role, std::less<>>;
 Outcome check_counts(const cp::RoutingConfig& config) {
     if (config.buses.size() > kMaxRoutingBuses || config.outputs.size() > kMaxRoutingOutputs ||
         config.sends.size() > kMaxRoutingSends || config.delays.size() > kMaxRoutingDelays ||
-        config.inserts.size() > kMaxInserts) {
+        config.inserts.size() > kMaxInserts || config.instruments.size() > kMaxInstruments ||
+        config.midi_routes.size() > kMaxMidiRoutes) {
         return Problem{RoutingIssue::kTooManyItems, std::nullopt};
     }
     return std::nullopt;
@@ -110,6 +113,16 @@ Outcome register_ids(const cp::RoutingConfig& config, std::span<const std::strin
     }
     for (const auto& insert : config.inserts) {
         if (auto p = add(insert.entity_id, kInsertIdPrefix, std::nullopt)) {
+            return p;
+        }
+    }
+    for (const auto& instrument : config.instruments) {
+        if (auto p = add(instrument.entity_id, kInstrumentIdPrefix, Role::kInstrument)) {
+            return p;
+        }
+    }
+    for (const auto& route : config.midi_routes) {
+        if (auto p = add(route.entity_id, kMidiRouteIdPrefix, std::nullopt)) {
             return p;
         }
     }
@@ -167,6 +180,7 @@ Outcome check_delays(const cp::RoutingConfig& config, const NodeTable& nodes) {
         case Role::kMaster:
         case Role::kBus:
         case Role::kDelay:
+        case Role::kInstrument:
             return true;
         case Role::kOutput:
             return false;
@@ -183,6 +197,8 @@ Outcome check_delays(const cp::RoutingConfig& config, const NodeTable& nodes) {
             return true;
         case Role::kStrip:
             // ストリップは 1 人の参加者の入力だけを処理するモノラルの段なので、入力を受けない。
+        case Role::kInstrument:
+            // 音源の音は VSTi が作る。VSTi は音声入力を持たないので、音源は入力を受けない。
             return false;
     }
     return false;
@@ -202,10 +218,10 @@ Outcome check_sends(const cp::RoutingConfig& config, const NodeTable& nodes) {
             implicit || !pairs.emplace(send.from, send.to).second) {
             return problem(RoutingIssue::kInvalidSend, send.entity_id);
         }
-        // プリフェーダーはフェーダーのあるストリップとバスからだけ取り出せる。
+        // プリフェーダーはフェーダーのあるストリップ、バス、音源からだけ取り出せる。
         // Master のプリフェーダーは用途がなく、Master のミュートを迂回する経路になるので認めない。
         if (send.tap == cp::SendTap::kPreFader && from->second != Role::kStrip &&
-            from->second != Role::kBus) {
+            from->second != Role::kBus && from->second != Role::kInstrument) {
             return problem(RoutingIssue::kInvalidSendTap, send.entity_id);
         }
     }
@@ -221,6 +237,9 @@ Outcome check_sends(const cp::RoutingConfig& config, const NodeTable& nodes) {
             return true;
         case Role::kOutput:
         case Role::kDelay:
+        // 音源への挿入は認めない。音源をバスへ流して、バスに挿せば同じことができ、VSTi の出力と
+        // 挿入の入力のチャンネル数の組み合わせを確かめずに済む。
+        case Role::kInstrument:
             return false;
     }
     return false;
@@ -243,9 +262,52 @@ Outcome check_inserts(const cp::RoutingConfig& config, const NodeTable& nodes,
         if (plugin == plugins.end()) {
             return problem(RoutingIssue::kUnknownPlugin, insert.entity_id);
         }
-        // VSTi は音声入力を持たず、挿しても前段の音を消すだけになる。音源の置き場所は別に決める。
+        // VSTi は音声入力を持たず、挿しても前段の音を消すだけになる。VSTi は音源に置く。
         if (plugin->is_instrument) {
             return problem(RoutingIssue::kUnsupportedPlugin, insert.entity_id);
+        }
+    }
+    return std::nullopt;
+}
+
+Outcome check_instruments(const cp::RoutingConfig& config, const NodeTable& nodes,
+                          std::span<const PluginDescription> plugins) {
+    for (const auto& instrument : config.instruments) {
+        const auto target = nodes.find(instrument.target);
+        if (target == nodes.end() ||
+            (target->second != Role::kMaster && target->second != Role::kBus)) {
+            return problem(RoutingIssue::kUnknownNode, instrument.entity_id);
+        }
+        const auto plugin = std::find_if(
+            plugins.begin(), plugins.end(),
+            [&](const PluginDescription& d) { return d.identifier == instrument.plugin_id; });
+        if (plugin == plugins.end()) {
+            return problem(RoutingIssue::kUnknownPlugin, instrument.entity_id);
+        }
+        // 音声入力を持つエフェクトは MIDI で発音しないので、音源に置いても鳴らない。
+        if (!plugin->is_instrument) {
+            return problem(RoutingIssue::kUnsupportedPlugin, instrument.entity_id);
+        }
+    }
+    return std::nullopt;
+}
+
+// デバイスのソースは、今つながっているかを確かめない。本番前に組んだ経路が、ケーブルの抜き差しで
+// 適用できなくならないようにするため。つながっていない間はイベントが届かないだけになる。
+Outcome check_midi_routes(const cp::RoutingConfig& config, const NodeTable& nodes) {
+    std::set<std::tuple<cp::MidiSourceKind, std::string_view, std::string_view>> pairs;
+    for (const auto& route : config.midi_routes) {
+        const auto instrument = nodes.find(route.instrument);
+        bool valid = instrument != nodes.end() && instrument->second == Role::kInstrument &&
+                     !route.source_id.empty();
+        if (valid && route.source_kind == cp::MidiSourceKind::kStrip) {
+            const auto strip = nodes.find(route.source_id);
+            valid = strip != nodes.end() && strip->second == Role::kStrip;
+        }
+        // 同じソースと音源の組を重ねると、同じイベントが 2 回届き、Note Off の後の Note On で
+        // 音が戻ることがある（docs/adr/0029-midi-and-vsti.md）。
+        if (!valid || !pairs.emplace(route.source_kind, route.source_id, route.instrument).second) {
+            return problem(RoutingIssue::kInvalidMidiRoute, route.entity_id);
         }
     }
     return std::nullopt;
@@ -271,6 +333,8 @@ LoopGraph build_loop_graph(const cp::RoutingConfig& config, const NodeTable& nod
                 break;
             case Role::kMaster:
             case Role::kBus:
+            // 音源は入力のない段なので、ループの一部にはならない。センドの送り元として加える。
+            case Role::kInstrument:
                 graph.description.nodes.push_back(ac::NodeSpec::make_bus(id, {}, std::nullopt));
                 break;
             case Role::kOutput:
@@ -325,6 +389,12 @@ cp::RoutingCheck check_routing(const cp::RoutingConfig& config,
     }
     if (!outcome) {
         outcome = check_inserts(config, nodes, plugins);
+    }
+    if (!outcome) {
+        outcome = check_instruments(config, nodes, plugins);
+    }
+    if (!outcome) {
+        outcome = check_midi_routes(config, nodes);
     }
     cp::RoutingCheck check;
     if (outcome) {

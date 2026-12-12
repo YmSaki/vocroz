@@ -24,6 +24,7 @@ inline constexpr TextRule kUrlRule{1, kMaxUrlBytes, Charset::kAny};
 
 /// 入力デバイスの永続 ID。
 inline constexpr TextRule kDeviceIdRule{1, kMaxDeviceIdBytes, Charset::kAny};
+inline constexpr TextRule kMidiDeviceIdRule{1, kMaxMidiDeviceIdBytes, Charset::kAny};
 
 /// プラグインの識別子（JUCE の PluginDescription::createIdentifierString()）。名前を含むので
 /// 文字の種類は制限しない。

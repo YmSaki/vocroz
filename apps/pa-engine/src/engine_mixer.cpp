@@ -153,7 +153,7 @@ bool EngineMixer::apply_routing(const cp::RoutingConfig& config, bool feedback_a
         logger_.log(common::LogLevel::kError, "ルーティングのフェーダーが足りず適用できません");
         return false;
     }
-    // 新しいバスとセンドは、グラフに入れる前にミュートで 0 dB にする（初期ミュート）。
+    // 新しいバス、音源、センドは、グラフに入れる前にミュートで 0 dB にする（初期ミュート）。
     for (const auto fader : added) {
         submit(FaderOp{FaderOp::Kind::kReset, fader});
     }
@@ -486,7 +486,7 @@ void EngineMixer::mute_dropped_sends(const std::vector<std::string>& dropped) {
 bool EngineMixer::assign_routes(const cp::RoutingConfig& config, MixerAssignments& assignments,
                                 IdPool& faders, IdPool& meters, std::vector<ac::FaderId>& added,
                                 std::vector<ac::FaderId>& released) const {
-    // 同じ entity_id のバスとセンドは、フェーダーとミュートの値を引き継ぐ（ADR-0026）。
+    // 同じ entity_id のバス、音源、センドは、フェーダーとミュートの値を引き継ぐ（ADR-0026）。
     std::map<std::string, ac::FaderId, std::less<>> next_faders;
     std::map<std::string, ac::MeterId, std::less<>> next_meters;
     const auto keep_or_acquire = [&](const std::string& id) -> bool {
@@ -503,16 +503,28 @@ bool EngineMixer::assign_routes(const cp::RoutingConfig& config, MixerAssignment
         added.push_back(ac::FaderId{*fader});
         return true;
     };
-    for (const auto& bus : config.buses) {
-        if (!keep_or_acquire(bus.entity_id)) {
+    // バスと音源の段は、どちらもフェーダーとポストフェーダーのメーターを持つ
+    // （docs/adr/0056-instrument-and-midi-routing.md）。
+    const auto keep_or_acquire_stage = [&](const std::string& id) -> bool {
+        if (!keep_or_acquire(id)) {
             return false;
         }
-        if (const auto it = assignments.bus_meters.find(bus.entity_id);
-            it != assignments.bus_meters.end()) {
-            next_meters.emplace(bus.entity_id, it->second);
+        if (const auto it = assignments.bus_meters.find(id); it != assignments.bus_meters.end()) {
+            next_meters.emplace(id, it->second);
         } else if (const auto meter = meters.acquire()) {
-            next_meters.emplace(bus.entity_id, ac::MeterId{*meter});
+            next_meters.emplace(id, ac::MeterId{*meter});
         } else {
+            return false;
+        }
+        return true;
+    };
+    for (const auto& bus : config.buses) {
+        if (!keep_or_acquire_stage(bus.entity_id)) {
+            return false;
+        }
+    }
+    for (const auto& instrument : config.instruments) {
+        if (!keep_or_acquire_stage(instrument.entity_id)) {
             return false;
         }
     }

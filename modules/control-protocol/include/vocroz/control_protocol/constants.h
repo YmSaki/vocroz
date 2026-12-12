@@ -85,6 +85,17 @@ inline constexpr std::size_t kMaxPluginCatalogPageEntries = 24;
 /// なので、挿入の状態（32 件）と合わせても 1 メッセージに収まる数にする。
 inline constexpr std::size_t kMaxBlockedPluginFiles = 32;
 
+/// セッションの状態（SessionInfo）に載せる MIDI 入力デバイスの上限。会場で同時につなぐ MIDI 機器の
+/// 数としては十分で、スナップショットの大きさを数 KiB に抑える数
+/// （docs/adr/0056-instrument-and-midi-routing.md）。
+inline constexpr std::size_t kMaxMidiDevices = 16;
+
+/// MIDI 入力ポートの永続 ID の上限（バイト）。Windows のポートの ID はデバイスのパス
+/// （"\\?\usb#vid_..." の形で 100 バイト前後）で、余裕を見る。MIDI の経路にも入り、適用中と
+/// ステージング中の構成の両方に載るので、入力デバイスの ID（512 バイト）より短く抑える。
+/// この長さを超えるポートは一覧に載せない（docs/adr/0056-instrument-and-midi-routing.md）。
+inline constexpr std::size_t kMaxMidiDeviceIdBytes = 256;
+
 /// 録音で同時に録れるトラックの数の上限。ストリップ 24 本とバス、Master をまとめて録れる数で、
 /// ディスク I/O スレッドの書き出し（FLAC のエンコードを含む）が 1 周期に収まる数にする
 /// （docs/adr/0043-recording-and-media-player.md）。

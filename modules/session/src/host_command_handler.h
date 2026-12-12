@@ -60,6 +60,7 @@ private:
     CommandResult test_external_output();
     // プラグイン（docs/adr/0042-plugin-insert.md）。
     CommandResult rescan_plugins();
+    CommandResult midi_panic();
     CommandResult open_plugin_editor(const std::string& insert_id);
     // 録音とメディアプレイヤー（docs/adr/0043-recording-and-media-player.md）。
     /// 録音の設定を変え、変わったら保存する。

@@ -197,6 +197,7 @@
   "routing.issue.UNDELAYED_LOOP": "Cannot apply: a loop does not pass through a delay node",
   "routing.issue.UNKNOWN_PLUGIN": "Cannot apply: an inserted plugin was not found",
   "routing.issue.UNSUPPORTED_PLUGIN": "Instrument plugins (VSTi) cannot be inserted",
+  "routing.issue.INVALID_MIDI_ROUTE": "A MIDI route has an invalid source or instrument, or duplicates another route",
   "routing.buses": "Buses",
   "routing.add_bus": "Add bus",
   "routing.default_bus_name": "Bus {n}",

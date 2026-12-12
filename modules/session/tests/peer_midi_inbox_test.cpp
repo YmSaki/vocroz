@@ -107,6 +107,20 @@ TEST(PeerMidiInboxTest, CloseRequestsPanicAndKeepsTheQueue) {
     EXPECT_EQ(inbox.queue_for(kStrip), queue);
 }
 
+TEST(PeerMidiInboxTest, PanicAllRequestsPanicOnEveryStripAndKeepsAccepting) {
+    common::FakeClock clock;
+    PeerMidiInbox inbox(clock);
+    auto first = inbox.admit(kPeer, kStrip);
+    auto second = inbox.admit(kNewPeer, "ch2");
+    inbox.panic_all();
+    EXPECT_TRUE(pull(*first).panic);
+    EXPECT_TRUE(pull(*second).panic);
+    // Panic の後に弾いた音は、接続を閉じていないのでそのまま受け付ける。
+    inbox.on_midi_message(kPeer, note_on_message(60));
+    EXPECT_EQ(pull(*first).count, 1U);
+    EXPECT_EQ(inbox.rejected_count(), 0U);
+}
+
 TEST(PeerMidiInboxTest, RemoveStripRequestsPanicAndForgetsTheQueue) {
     common::FakeClock clock;
     PeerMidiInbox inbox(clock);

@@ -24,6 +24,10 @@ session::HostSettings sample_host() {
     s.routing.delays.push_back(cp::RoutingDelay{"delay-1", 12.5});
     s.routing.input_delays.push_back(cp::InputDelay{"ch1", 3.0});
     s.routing.inserts.push_back(cp::RoutingInsert{"fx-1", "bus-2", "VST3-Room-1a2b"});
+    s.routing.instruments.push_back(
+        cp::RoutingInstrument{"inst-1", "ピアノ", "VST3-Piano-9f8e", "bus-2"});
+    s.routing.midi_routes.push_back(cp::RoutingMidiRoute{"midi-1", cp::MidiSourceKind::kDevice,
+                                                         "\\\\?\\usb#midi-kb", "inst-1"});
     s.route_gains = {{"bus-1", -3.0}, {"send-1", std::nullopt}};
     s.latency_target_ms = 40.0;
     s.external_output.host = "encoder.example";
@@ -278,6 +282,17 @@ TEST(SettingsCodecTest, ReadsRoutingSavedBeforeInsertsWithoutInserts) {
         R"("route_gains":[]})");
     ASSERT_TRUE(decoded);
     EXPECT_TRUE(decoded->routing.inserts.empty());
+    EXPECT_TRUE(decoded->routing.instruments.empty());
+    EXPECT_TRUE(decoded->routing.midi_routes.empty());
+}
+
+TEST(SettingsCodecTest, RejectsMidiRouteWithUnknownSourceKind) {
+    EXPECT_FALSE(decode_host_settings(
+        R"({"schema_version":1,"session_name":"","output_device_id":null,"master_gain_db":0,)"
+        R"("routing":{"buses":[],"outputs":[],"sends":[],"delays":[],"input_delays":[],)"
+        R"("inserts":[],"instruments":[],"midi_routes":[{"entity_id":"midi-1",)"
+        R"("source_kind":"network","source_id":"x","instrument":"inst-1"}]},)"
+        R"("route_gains":[]})"));
 }
 
 }  // namespace

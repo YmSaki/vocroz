@@ -156,7 +156,23 @@ CompositionRoot::CompositionRoot(const LaunchOptions& options)
       mixer_(mixer_config(), clock_, performance_counter_),
       engine_mixer_(mixer_, *logger_),
       midi_inbox_(clock_),
-      device_midi_relay_(loop_, engine_mixer_),
+      device_midi_relay_(loop_, engine_mixer_,
+                         [this](std::vector<audio_core::MidiDeviceInfo> devices) {
+                             if (!session_) {
+                                 return;
+                             }
+                             std::vector<control_protocol::MidiDevice> listed;
+                             listed.reserve(devices.size());
+                             for (auto& device : devices) {
+                                 listed.push_back(control_protocol::MidiDevice{
+                                     std::move(device.id), std::move(device.name)});
+                             }
+                             session_->on_midi_devices_listed(std::move(listed));
+                         }),
+      engine_midi_inputs_(EngineMidiInputs::Ports{device_midi_relay_, midi_inbox_,
+                                                  [this](std::set<std::string, std::less<>> ids) {
+                                                      request_midi_selection(std::move(ids));
+                                                  }}),
       device_loss_relay_(mixer_, loop_,
                          [this] {
                              logger_->log(common::LogLevel::kWarning,
@@ -298,7 +314,7 @@ std::optional<int> CompositionRoot::start() {
                                     *rendezvous_tap_, *settings_, random_, clock_, *logger_,
                                     *peer_links_, *external_output_, *secrets_, *plugin_rack_,
                                     *plugin_scan_control_, *recorder_, *media_player_,
-                                    media_library_, video_process_control()});
+                                    media_library_, video_process_control(), engine_midi_inputs_});
     peer_events_.bind(session_.get());
     const auto on_registered =
         [this](
@@ -552,20 +568,37 @@ void CompositionRoot::apply_activity() {
 void CompositionRoot::request_midi_refresh() {
 #if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
     // 一覧の取得もポートの開閉も、JUCE のメッセージスレッドでしかできない。
-    juce_thread_.post([this] {
-        if (!device_midi_) {
-            midi_catalog_ = device::make_juce_midi_device_catalog();
-            device_midi_ = std::make_unique<DeviceMidiInputs>(DeviceMidiInputs::Ports{
-                *midi_catalog_,
-                [this](const audio_core::MidiDeviceInfo& info) {
-                    return device::make_juce_midi_input(info.id, clock_, *logger_);
-                },
-                device_midi_relay_, *logger_});
-        }
-        device_midi_->refresh();
-    });
+    juce_thread_.post([this] { device_midi().refresh(); });
 #endif
 }
+
+void CompositionRoot::request_midi_selection(std::set<std::string, std::less<>> device_ids) {
+#if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
+    // 経路を適用したらすぐ弾けるよう、次の周期を待たずに開閉する。
+    juce_thread_.post([this, ids = std::move(device_ids)]() mutable {
+        auto& inputs = device_midi();
+        inputs.set_wanted(std::move(ids));
+        inputs.refresh();
+    });
+#else
+    static_cast<void>(device_ids);
+#endif
+}
+
+#if defined(VOCROZ_PA_ENGINE_HAS_JUCE)
+DeviceMidiInputs& CompositionRoot::device_midi() {
+    if (!device_midi_) {
+        midi_catalog_ = device::make_juce_midi_device_catalog();
+        device_midi_ = std::make_unique<DeviceMidiInputs>(DeviceMidiInputs::Ports{
+            *midi_catalog_,
+            [this](const audio_core::MidiDeviceInfo& info) {
+                return device::make_juce_midi_input(info.id, clock_, *logger_);
+            },
+            device_midi_relay_, *logger_});
+    }
+    return *device_midi_;
+}
+#endif
 
 void CompositionRoot::start_juce() {
 #if defined(VOCROZ_PA_ENGINE_HAS_JUCE)

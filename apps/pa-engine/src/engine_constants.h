@@ -34,7 +34,8 @@ inline constexpr std::chrono::milliseconds kSessionTickInterval{100};
 inline constexpr std::chrono::seconds kIdleShutdownTimeout{30};
 
 /// ミキサーのフェーダーとメーターの数。ストリップ 64 本、Master 1、ルーティングのバス 32 本、
-/// センド 128 本の合計（225）に、出力のメーター 32 個を足しても足りる 2 のべき乗。
+/// 音源 8 つ、センド 128 本の合計（233）に足りる 2 のべき乗。メーターはストリップ、Master、
+/// バス、音源と、出力の 32 個を足しても足りる。
 inline constexpr std::size_t kMixerFaderCapacity = 256;
 inline constexpr std::size_t kMixerMeterCapacity = 256;
 

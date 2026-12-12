@@ -8,7 +8,9 @@
 //   ソース →（挿入）→ ストリップ（手動ディレイ、プリフェーダーのメーター、フェーダー）→ Master
 //   Master →（挿入）→ 安全リミッター → メインの出力（デバイスのチャンネル 0 と
 //   1、最終出力のメーター） バス →（挿入）→
-//   センド。遅延ノード、追加の出力（それぞれ安全リミッターを通す）と、センドの結線
+//   センド。音源（VSTi）→ 音源の段（フェーダー、ミュート、メーター）→ 流す先（Master かバス）、
+//   MIDI ソース → 音源の VSTi の MIDI の経路（docs/adr/0056-instrument-and-midi-routing.md）。
+//   遅延ノード、追加の出力（それぞれ安全リミッターを通す）と、センドの結線
 //   挿入は挿す先ごとに構成の順で直列につなぎ、読み込みの済んでいない挿入があれば、その挿す先を
 //   通る経路を切る（docs/adr/0042-plugin-insert.md）
 //   子機への返送（Minus-Me）: Master へ入る信号のうち、その子機の声を含まないもの → 安全リミッター
@@ -67,7 +69,7 @@ struct ReturnAssignment {
 };
 
 /// MIDI ソース 1 つ（MIDI デバイス 1 台、子機 1 台）の割り当て。経路（midi_connections）は
-/// MIDI の送り先（プラグインノード）がグラフに入ってから加える。経路がなくてもグラフは
+/// 構成の MIDI の経路から、送り先の音源の VSTi がグラフにあるときだけ張る。経路がなくてもグラフは
 /// ブロックごとにソースから取り出すので、キューはあふれない（docs/adr/0029-midi-and-vsti.md）。
 struct MidiSourceAssignment {
     /// ソースを区別するキー（"device:<ポートの ID>"、"strip:<ストリップの entity_id>"）。
@@ -140,9 +142,9 @@ struct MixerAssignments {
     std::vector<RecordTapAssignment> record_taps;
     /// メディアプレイヤー。ファイルを読み込んでいなければ std::nullopt。
     std::optional<PlayerAssignment> player;
-    /// バスとセンドの entity_id ごとのフェーダー。
+    /// バス、音源、センドの entity_id ごとのフェーダー。
     std::map<std::string, audio_core::FaderId, std::less<>> route_faders;
-    /// バスの entity_id ごとのポストフェーダーのメーター。
+    /// バスと音源の entity_id ごとのポストフェーダーのメーター。
     std::map<std::string, audio_core::MeterId, std::less<>> bus_meters;
 };
 
@@ -170,13 +172,15 @@ struct BuiltMixerGraph {
 /// 存在しないストリップの手動ディレイは無視する（音の経路を増やさない側に倒す）。
 /// フェーダーの割り当てがないバスとセンドも、同じ理由で外す。
 /// 挿す先の挿入のうち 1 つでも plugins にない（読み込み中か失敗）ものがあれば、その挿す先を通る
-/// 経路を切って無音にする。ストリップはソースから、Master とバスは後段（センド、リミッター、
+/// 経路を切って無音にする。音源の VSTi が plugins になければ、VSTi を置かず音源の段を無音にし、
+/// その音源への MIDI の経路も張らない。ストリップはソースから、Master
+/// とバスは後段（センド、リミッター、
 /// 外部出力）への経路を切る。プラグインを通らない音を出さないため。
 /// @param assignments       フェーダーとメーターの割り当て
 /// @param master_entity_id  Master の entity_id（センドの送り元と送り先に使われる）
 /// @param config            ルーティングの構成
 /// @param feedback_approved 遅延ノードを通るループをオペレーターが承認した
-/// @param plugins           読み込みの済んだ挿入
+/// @param plugins           読み込みの済んだ挿入と音源の VSTi（entity_id は音源のもの）
 /// @return グラフと、外したセンド
 /// スレッド安全性: 純粋関数。コントロールスレッドから呼ぶ。
 [[nodiscard]] BuiltMixerGraph build_mixer_graph(const MixerAssignments& assignments,

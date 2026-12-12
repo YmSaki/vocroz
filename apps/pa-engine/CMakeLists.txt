@@ -17,6 +17,7 @@ add_library(pa_engine_core STATIC
   src/disk_io_worker.cpp
   src/engine_activity.cpp
   src/engine_media_player.cpp
+  src/engine_midi_inputs.cpp
   src/engine_mixer.cpp
   src/engine_output_devices.cpp
   src/engine_plugin_rack.cpp
@@ -104,6 +105,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/disk_io_worker_test.cpp
     tests/engine_activity_test.cpp
     tests/engine_media_player_test.cpp
+    tests/engine_midi_inputs_test.cpp
     tests/engine_mixer_test.cpp
     tests/engine_output_devices_test.cpp
     tests/engine_plugin_rack_test.cpp

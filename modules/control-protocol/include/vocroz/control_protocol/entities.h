@@ -37,6 +37,15 @@ struct OutputDevice {
     friend bool operator==(const OutputDevice&, const OutputDevice&) = default;
 };
 
+/// 親機で選べる MIDI 入力デバイス（MIDI の経路のソースにする）。
+struct MidiDevice {
+    /// ポートの永続 ID。抜き差しや再起動をまたいで同じポートを指す。
+    std::string id;
+    std::string name;
+
+    friend bool operator==(const MidiDevice&, const MidiDevice&) = default;
+};
+
 /// 親機のセッション全体の状態。ステータス帯に表示する。
 struct SessionInfo {
     std::string entity_id;
@@ -59,6 +68,10 @@ struct SessionInfo {
     /// 全体の目標レイテンシー（ms）。受信するすべてのストリームのジッターバッファの深さの上限で、
     /// オペレーターが回線の状態に応じて選ぶ。
     double latency_target_ms = 20.0;
+    /// 今つながっている MIDI 入力デバイス（kMaxMidiDevices 件まで）。エンジンが周期的に列挙し直し、
+    /// 変わったときに送る。観測値なので revision は進めない
+    /// （docs/adr/0056-instrument-and-midi-routing.md）。
+    std::vector<MidiDevice> midi_devices;
 
     friend bool operator==(const SessionInfo&, const SessionInfo&) = default;
 };
@@ -184,6 +197,34 @@ struct RoutingInsert {
     friend bool operator==(const RoutingInsert&, const RoutingInsert&) = default;
 };
 
+/// 音源（VSTi）。entity_id は "inst-" で始める。VSTi の音は、音源の段（バスと同じフェーダー、
+/// ミュート、メーター）を通って流す先へ流れる。音源の段のフェーダーとミュートは RouteLevel で
+/// 操作し、ミュートで始まる（docs/adr/0056-instrument-and-midi-routing.md）。
+struct RoutingInstrument {
+    std::string entity_id;
+    /// 表示名。空ならプラグインの名前で示す。
+    std::string name;
+    /// VSTi の識別子（プラグインの一覧の plugin_id）。
+    std::string plugin_id;
+    /// 音を流す先（"master" かバスの entity_id）。
+    std::string target;
+
+    friend bool operator==(const RoutingInstrument&, const RoutingInstrument&) = default;
+};
+
+/// MIDI の経路（ソース → 音源の VSTi）。entity_id は "midi-" で始める
+/// （docs/adr/0056-instrument-and-midi-routing.md）。
+struct RoutingMidiRoute {
+    std::string entity_id;
+    MidiSourceKind source_kind = MidiSourceKind::kDevice;
+    /// DEVICE なら MIDI 入力ポートの永続 ID（MidiDevice::id）、STRIP ならストリップの entity_id。
+    std::string source_id;
+    /// 送り先の音源の entity_id。
+    std::string instrument;
+
+    friend bool operator==(const RoutingMidiRoute&, const RoutingMidiRoute&) = default;
+};
+
 /// ルーティングの構成。UI がステージングし、エンジンが検証して適用する。
 struct RoutingConfig {
     std::vector<RoutingBus> buses;
@@ -192,6 +233,8 @@ struct RoutingConfig {
     std::vector<RoutingDelay> delays;
     std::vector<InputDelay> input_delays;
     std::vector<RoutingInsert> inserts;
+    std::vector<RoutingInstrument> instruments;
+    std::vector<RoutingMidiRoute> midi_routes;
 
     friend bool operator==(const RoutingConfig&, const RoutingConfig&) = default;
 };
@@ -218,7 +261,7 @@ struct StagedRouting {
     friend bool operator==(const StagedRouting&, const StagedRouting&) = default;
 };
 
-/// バスかセンドのフェーダーとミュート。entity_id はバスかセンドのもの。
+/// バス、音源、センドのフェーダーとミュート。entity_id はバス、音源、センドのもの。
 /// 構成とは別の entity にし、フェーダーの操作でルーティング全体の revision を進めないようにする。
 struct RouteLevel {
     std::string entity_id;
@@ -241,7 +284,8 @@ struct RoutingInfo {
     bool feedback_approved = false;
     /// ステージング中の構成。なければ std::nullopt。
     std::optional<StagedRouting> staged;
-    /// 適用中の構成のバスとセンドのフェーダーとミュート。applied のバス、センドの順に並ぶ。
+    /// 適用中の構成のバス、音源、センドのフェーダーとミュート。applied のバス、音源、センドの順に
+    /// 並ぶ。
     std::vector<RouteLevel> levels;
 
     friend bool operator==(const RoutingInfo&, const RoutingInfo&) = default;
@@ -328,7 +372,7 @@ struct PluginsInfo {
     std::uint64_t catalog_size = 0;
     /// 読み込み不可のファイル（kMaxBlockedPluginFiles 件まで）。
     std::vector<BlockedPluginFile> blocked;
-    /// 適用中のルーティングの挿入の状態。挿入の並びの順。
+    /// 適用中のルーティングの挿入と音源の状態。挿入の並び、音源の並びの順。
     std::vector<PluginInsertStatus> inserts;
 
     friend bool operator==(const PluginsInfo&, const PluginsInfo&) = default;

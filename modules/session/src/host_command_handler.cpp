@@ -175,6 +175,8 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                 return id == kExternalOutputEntityId ? test_external_output() : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::RescanPlugins>) {
                 return id == kPluginsEntityId ? rescan_plugins() : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::MidiPanic>) {
+                return id == kPluginsEntityId ? midi_panic() : invalid_state();
             } else if constexpr (std::is_same_v<B, cp::OpenPluginEditor>) {
                 return id == kPluginsEntityId ? open_plugin_editor(body.insert_id)
                                               : invalid_state();
@@ -580,9 +582,17 @@ HostCommandHandler::CommandResult HostCommandHandler::rescan_plugins() {
     return kPluginsRevision;
 }
 
+HostCommandHandler::CommandResult HostCommandHandler::midi_panic() {
+    // 何度送っても同じ結果になる操作なので、状態を確かめずにすべての入力へ伝える。
+    ctx_.ports.midi_inputs.panic_all();
+    ctx_.log(common::LogLevel::kInfo, "オペレーターの操作で MIDI の Panic を送りました");
+    return kPluginsRevision;
+}
+
 HostCommandHandler::CommandResult HostCommandHandler::open_plugin_editor(
     const std::string& insert_id) {
-    const auto& inserts = ctx_.routing.info().applied.inserts;
+    // 音源の VSTi も挿入と同じ枠で読み込むので、同じコマンドでエディターを開ける。
+    const auto inserts = plugin_slots(ctx_.routing.info().applied);
     const auto insert =
         std::find_if(inserts.begin(), inserts.end(),
                      [&](const cp::RoutingInsert& i) { return i.entity_id == insert_id; });

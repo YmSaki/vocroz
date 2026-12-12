@@ -389,8 +389,17 @@ nlohmann::json valid_stage_routing() {
            {{{"entity_id", "send-1"}, {"from", "ch1"}, {"to", "bus-cue"}, {"tap", "PRE_FADER"}}}},
           {"delays", {{{"entity_id", "delay-1"}, {"delay_ms", 100.0}}}},
           {"input_delays", {{{"strip_id", "ch1"}, {"delay_ms", 0}}}},
-          {"inserts",
-           {{{"entity_id", "fx-1"}, {"target", "ch1"}, {"plugin_id", "VST3-EQ-1-2"}}}}}}};
+          {"inserts", {{{"entity_id", "fx-1"}, {"target", "ch1"}, {"plugin_id", "VST3-EQ-1-2"}}}},
+          {"instruments",
+           {{{"entity_id", "inst-1"},
+             {"name", ""},
+             {"plugin_id", "VST3-Synth-1-2"},
+             {"target", "master"}}}},
+          {"midi_routes",
+           {{{"entity_id", "midi-1"},
+             {"source_kind", "STRIP"},
+             {"source_id", "ch1"},
+             {"instrument", "inst-1"}}}}}}};
 }
 
 TEST(JsonCodecTest, DecodesStageRouting) {
@@ -404,6 +413,11 @@ TEST(JsonCodecTest, DecodesStageRouting) {
     EXPECT_EQ(config.delays[0].delay_ms, 100.0);
     ASSERT_EQ(config.inserts.size(), 1U);
     EXPECT_EQ(config.inserts[0], (RoutingInsert{"fx-1", "ch1", "VST3-EQ-1-2"}));
+    ASSERT_EQ(config.instruments.size(), 1U);
+    EXPECT_EQ(config.instruments[0], (RoutingInstrument{"inst-1", "", "VST3-Synth-1-2", "master"}));
+    ASSERT_EQ(config.midi_routes.size(), 1U);
+    EXPECT_EQ(config.midi_routes[0],
+              (RoutingMidiRoute{"midi-1", MidiSourceKind::kStrip, "ch1", "inst-1"}));
 }
 
 TEST(JsonCodecTest, RejectsInvalidRoutingConfig) {
@@ -425,6 +439,20 @@ TEST(JsonCodecTest, RejectsInvalidRoutingConfig) {
     message = valid_stage_routing();
     message["config"].erase("inserts");
     EXPECT_EQ(ui_error(message), (DecodeError{DecodeErrorCode::kMissingField, "config.inserts"}));
+
+    message = valid_stage_routing();
+    message["config"]["midi_routes"][0]["source_kind"] = "NETWORK";
+    EXPECT_EQ(ui_error(message).field, "config.midi_routes.source_kind");
+
+    message = valid_stage_routing();
+    message["config"]["midi_routes"][0]["source_id"] = std::string(kMaxMidiDeviceIdBytes + 1, 'a');
+    EXPECT_EQ(ui_error(message),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "config.midi_routes.source_id"}));
+
+    message = valid_stage_routing();
+    message["config"].erase("instruments");
+    EXPECT_EQ(ui_error(message),
+              (DecodeError{DecodeErrorCode::kMissingField, "config.instruments"}));
 
     message = valid_stage_routing();
     message["config"]["sends"][0]["tap"] = "pre";
@@ -475,7 +503,9 @@ TEST(JsonCodecTest, RejectsInvalidRoutingCheck) {
           {"sends", nlohmann::json::array()},
           {"delays", nlohmann::json::array()},
           {"input_delays", nlohmann::json::array()},
-          {"inserts", nlohmann::json::array()}}},
+          {"inserts", nlohmann::json::array()},
+          {"instruments", nlohmann::json::array()},
+          {"midi_routes", nlohmann::json::array()}}},
         {"feedback_approved", false},
         {"levels", nlohmann::json::array()},
     };

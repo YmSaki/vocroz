@@ -4,6 +4,7 @@
 
 #include "device_midi_inputs.h"
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -49,7 +50,24 @@ struct DeviceMidiInputs::Port final : audio_core::MidiInputCallback,
     bool lost = false;
 };
 
+namespace {
+
+[[nodiscard]] bool same_list(const std::vector<audio_core::MidiDeviceInfo>& a,
+                             const std::vector<audio_core::MidiDeviceInfo>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const auto& x, const auto& y) {
+        return x.id == y.id && x.name == y.name;
+    });
+}
+
+}  // namespace
+
 DeviceMidiInputs::DeviceMidiInputs(Ports ports) : ports_(std::move(ports)) {}
+
+void DeviceMidiInputs::set_wanted(std::set<std::string, std::less<>> device_ids) {
+    wanted_ = std::move(device_ids);
+    // 選ばれなくなったポートは、開けなかった記録を消す。また選ばれたときに開き直しを試すため。
+    std::erase_if(failed_, [this](const std::string& id) { return !wanted_.contains(id); });
+}
 
 DeviceMidiInputs::~DeviceMidiInputs() {
     close_all();
@@ -70,13 +88,19 @@ void DeviceMidiInputs::refresh() {
         ports_.logger.log(common::LogLevel::kWarning, "MIDI 入力ポートの一覧を取得できません");
         return;
     }
+    if (!listed_once_ || !same_list(listed_, listed.value())) {
+        listed_once_ = true;
+        listed_ = listed.value();
+        ports_.listener.on_midi_devices_listed(listed_);
+    }
     std::set<std::string, std::less<>> present;
     for (const auto& info : listed.value()) {
         present.insert(info.id);
     }
-    // 抜去の通知が届かないまま一覧から消えたポートも、抜去と同じに扱う。
+    // 抜去の通知が届かないまま一覧から消えたポートも、抜去と同じに扱う。選ばれなくなったポートも
+    // 同じく、Panic を求めてから閉じる。
     for (auto it = open_.begin(); it != open_.end();) {
-        if (present.contains(it->first)) {
+        if (present.contains(it->first) && wanted_.contains(it->first)) {
             ++it;
             continue;
         }
@@ -88,7 +112,7 @@ void DeviceMidiInputs::refresh() {
     std::erase_if(failed_, [&present](const std::string& id) { return !present.contains(id); });
 
     for (const auto& info : listed.value()) {
-        if (open_.contains(info.id) || failed_.contains(info.id)) {
+        if (!wanted_.contains(info.id) || open_.contains(info.id) || failed_.contains(info.id)) {
             continue;
         }
         auto input = ports_.open(info);
