@@ -26,6 +26,7 @@
 #include "dialog_text.h"
 #include "host_mode.h"
 #include "instance_forwarding.h"
+#include "update_service.h"
 #include "win/known_paths.h"
 #include "win/win32_dialogs.h"
 #include "win/win32_single_instance.h"
@@ -168,6 +169,22 @@ int CompositionRoot::run() {
                     "単一インスタンスの範囲を決められないため、二重起動を防げません");
     }
 
+    // 更新の確認と適用は親機モードと子機モードで共通に受け持つ（docs/adr/0013-installer-and-updater.md）。
+    // モードより先に作り、後に破棄する。pa-updater は remote-pa と同じフォルダにある。
+    std::unique_ptr<UpdateService> updates;
+    if (const auto directory = win::executable_directory()) {
+        updates = std::make_unique<UpdateService>(
+            *directory / L"pa-updater.exe", *data_dir, restart_arguments(options_),
+            options_.update_check, quit_message_loop, *logger);
+    } else {
+        logger->log(common::LogLevel::kWarning,
+                    "pa-updater の場所を決められないため、更新を確認できません");
+    }
+    const auto wrap_ui_channel = [&updates](control_protocol::MessageChannel& ui)
+        -> std::unique_ptr<control_protocol::MessageChannel> {
+        return updates ? updates->attach(ui) : nullptr;
+    };
+
     std::unique_ptr<client::ClientApp> client_app;
     std::unique_ptr<HostMode> host_mode;
     if (client) {
@@ -179,7 +196,8 @@ int CompositionRoot::run() {
                 .ui_assets = embedded_ui_assets(),
                 .rendezvous_url = options_.rendezvous_url.value_or(kDefaultRendezvousUrl),
                 .confirm_leave = [language] { return win::confirm(client_close_text(language)); },
-                .quit = quit_message_loop},
+                .quit = quit_message_loop,
+                .wrap_ui_channel = wrap_ui_channel},
             *logger);
         if (!app) {
             win::show_error(startup_failed_text(language));
@@ -192,7 +210,8 @@ int CompositionRoot::run() {
                                                     .options = options_,
                                                     .language = language,
                                                     .ui_assets = embedded_ui_assets(),
-                                                    .quit = quit_message_loop},
+                                                    .quit = quit_message_loop,
+                                                    .updates = updates.get()},
                                      *logger);
         if (!host) {
             win::show_error(startup_failed_text(language));
@@ -212,6 +231,7 @@ int CompositionRoot::run() {
     targets.reset();
     client_app.reset();
     host_mode.reset();
+    updates.reset();
     logger->log(common::LogLevel::kInfo, "remote-pa を終了しました");
     return kExitOk;
 }

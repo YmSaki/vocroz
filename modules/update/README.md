@@ -13,6 +13,8 @@
 - 現行版のポインターファイルの形式とバージョン別フォルダの名前（`install_pointer.h`）
 - 起動スタブが起動するバージョンの選択（`launch_selection.h`）
 - セッションの稼働を伝える名前付きミューテックスの名前（`session_lock.h`）
+- `pa-updater` の終了コード（`updater_exit_code.h`。`pa-updater` と `remote-pa` の契約）
+- `remote-pa` から見た確認と適用の判断。起動時と 24 時間ごとの確認、終了コードの解釈、本番中の適用の拒否（`update_monitor.h`）
 
 ## ポート（`include/vocroz/update/ports/`）
 
@@ -25,6 +27,7 @@
 | `SettingsBackup` | 設定の退避と復元 | `apps/updater/src/win/` |
 | `SessionMonitor` | セッションの稼働の判定 | `apps/updater/src/win/` |
 | `UpdateSource` | マニフェストとパッケージの取得（HTTPS） | `apps/updater/src/win/` |
+| `UpdaterLauncher` | `remote-pa` からの `pa-updater --check` と `--apply --restart` の起動 | `apps/pa-desktop/src/win/` |
 
 ## 依存してよいモジュール
 

@@ -6,6 +6,7 @@
 #include "launch_options.h"
 
 #include <initializer_list>
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -102,6 +103,34 @@ TEST(LaunchOptionsTest, LogLevelArgumentRoundTrips) {
     EXPECT_EQ(log_level_argument(ok({"--log-level=warn"}).log_level), "warn");
     EXPECT_EQ(log_level_argument(ok({"--log-level=info"}).log_level), "info");
     EXPECT_EQ(log_level_argument(ok({"--log-level=debug"}).log_level), "debug");
+}
+
+TEST(LaunchOptionsTest, RestartArgumentsKeepTheModeAndSettingsButNotTheInvite) {
+    EXPECT_TRUE(restart_arguments(ok({})).empty());
+
+    const auto options =
+        ok({"--join=ABCDE-12345", "--data-dir=C:\\vocroz test", "--lang=en", "--log-level=debug",
+            "--no-update-check", "--rendezvous-url=http://localhost:8080"});
+    const auto args = restart_arguments(options);
+    EXPECT_EQ(args, (std::vector<std::string>{"--client", "--data-dir=C:\\vocroz test", "--lang=en",
+                                              "--log-level=debug", "--no-update-check",
+                                              "--rendezvous-url=http://localhost:8080"}));
+
+    // 起動し直したときに、同じ値に戻る。
+    std::vector<const char*> argv;
+    for (const auto& arg : args) {
+        argv.push_back(arg.c_str());
+    }
+    const auto parsed = parse_launch_options(common::Args(argv.data(), argv.size()));
+    ASSERT_TRUE(std::holds_alternative<LaunchOptions>(parsed));
+    const auto& again = std::get<LaunchOptions>(parsed);
+    EXPECT_EQ(again.mode, Mode::kClient);
+    EXPECT_FALSE(again.join);
+    EXPECT_EQ(again.data_dir, options.data_dir);
+    EXPECT_EQ(again.lang, options.lang);
+    EXPECT_EQ(again.log_level, options.log_level);
+    EXPECT_EQ(again.update_check, options.update_check);
+    EXPECT_EQ(again.rendezvous_url, options.rendezvous_url);
 }
 
 }  // namespace

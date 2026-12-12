@@ -7,6 +7,7 @@
 // 招待は作り直せる（今の招待の失効と新しい招待の発行）。やり直しが効くので確認ダイアログは出さず、
 // 新しい URL はエンジンが登録を済ませてから表示する。
 
+import type { ComponentChildren } from "preact";
 import { t } from "../../i18n/i18n";
 import type { SessionInfo } from "../../ipc/messages";
 import { errorText } from "../shared/feedback";
@@ -53,7 +54,8 @@ export interface StatusBarProps {
   onRevokeInvite: () => void;
   onToggleApproval: () => void;
   onToggleHistory: () => void;
-  onUpdate: () => void;
+  /** 更新の表示と操作（UpdateControl）。ステータス帯の右側に置く。 */
+  updateControl?: ComponentChildren;
 }
 
 /** ステータス帯。 */
@@ -73,7 +75,7 @@ export function StatusBar({
   onRevokeInvite,
   onToggleApproval,
   onToggleHistory,
-  onUpdate,
+  updateControl,
 }: StatusBarProps) {
   const stateText =
     session.state === "ERROR" && session.error_code !== null
@@ -155,16 +157,7 @@ export function StatusBar({
         </select>
       </label>
       <div class="status-bar__spacer" />
-      {session.update_available !== null ? (
-        <button
-          type="button"
-          class="status-bar__button status-bar__update"
-          title={t("status.update_available", { version: session.update_available })}
-          onClick={onUpdate}
-        >
-          {t("status.update")}
-        </button>
-      ) : null}
+      {updateControl}
       <button
         type="button"
         class={`status-bar__button${pendingCount > 0 ? " status-bar__button--badge" : ""}`}

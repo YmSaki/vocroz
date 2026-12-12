@@ -22,6 +22,7 @@ import { FakeExternalOutput, kFakeExternalOutputTestMs } from "./fake-external-o
 import { FakeMedia } from "./fake-media";
 import { FakePlugins } from "./fake-plugins";
 import { FakeRouting } from "./fake-routing";
+import { FakeUpdate } from "./fake-update";
 
 /** フェイクエンジンの初期状態の種類。demo は画面を一通り確かめられる参加者をあらかじめ置く。 */
 export type MixerScenario = "demo" | "empty";
@@ -123,7 +124,6 @@ function initialSnapshot(scenario: MixerScenario): OwnState {
     output_device_name: kDefaultOutput.name,
     output_device_id: kDefaultOutput.id,
     output_devices: kOutputDevices,
-    update_available: null,
     latency_target_ms: 20,
   };
   if (scenario === "empty") return { session, channels: [], master, pending: [] };
@@ -133,7 +133,6 @@ function initialSnapshot(scenario: MixerScenario): OwnState {
       name: "日曜リハーサル",
       state: "ACTIVE",
       invite_url: kInviteUrl,
-      update_available: "1.0.1",
     },
     channels: [
       channel(1, "Vo 山田", "CONNECTED", "RECEIVING", { send_muted: false }),
@@ -176,11 +175,20 @@ export class FakeMixerEngine extends FakeEngineBase {
   private reissuedInvites = 0;
   /** エンジンの停止を再現している間は true。UI からのメッセージに応えない。 */
   private stopped = false;
+  /** 更新の確認と適用（本物では remote-pa が受け持つ）。 */
+  readonly updates: FakeUpdate;
 
   constructor(options: FakeMixerEngineOptions = {}) {
     super(options);
-    this.state = initialSnapshot(options.scenario ?? "demo");
+    const scenario = options.scenario ?? "demo";
+    this.state = initialSnapshot(scenario);
     this.nextIndex = 9;
+    // デモでは更新が見つかっている状態から始め、セッション中の適用の拒否を確かめられるようにする。
+    this.updates = new FakeUpdate(
+      this.timers,
+      (message) => this.emit(message),
+      scenario === "demo" ? "1.0.1" : null,
+    );
   }
 
   /** 現在の状態（テストでの確認用）。 */
@@ -331,6 +339,14 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "hello":
         this.sendFullState();
         return;
+      case "check_update":
+      case "apply_update": {
+        const change = this.updates.apply(message, this.state.session.state !== "IDLE");
+        if (!change.ok) return this.reject(message, change.error);
+        this.ack(message, change.revision);
+        this.emit({ type: "update_updated", update: this.updates.info() });
+        return;
+      }
       case "set_gain":
         this.applyGain(message);
         return;
@@ -415,6 +431,8 @@ export class FakeMixerEngine extends FakeEngineBase {
     // プラグインの状態と一覧はスナップショットに入らないので、続けて送る（pa-engine と同じ順）。
     this.emitPlugins();
     this.emitPluginCatalog();
+    // 本物では remote-pa が hello に応えて送る。
+    this.emit({ type: "update_updated", update: this.updates.info() });
   }
 
   private applyGain(message: SetGainCommand): void {

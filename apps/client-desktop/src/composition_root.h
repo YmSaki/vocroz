@@ -104,6 +104,8 @@ private:
 
     // --- 画面と子機の動作 ---
     std::unique_ptr<webui::WebUiHost> web_ui_;
+    // 画面の経路を remote-pa が包んだもの（更新の受け持ち）。なければ画面の経路を直接使う。
+    std::unique_ptr<control_protocol::MessageChannel> ui_channel_;
     std::unique_ptr<ClientRuntime> runtime_;
     // poll() のタイマーは最後に作り、最初に止める。
     std::unique_ptr<PollTimer> timer_;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// pa-updater だけで使う定数。終了コードは remote-pa が結果を判断する契約なので、
-// docs/adr/0013-installer-and-updater.md の表と一致させる。
+// pa-updater だけで使う定数。終了コードの定義は vocroz/update/updater_exit_code.h にある
+// （remote-pa が結果を判断する契約。docs/adr/0013-installer-and-updater.md）。
 #pragma once
 
 #include <array>
@@ -9,22 +9,18 @@
 #include <cstdint>
 #include <string_view>
 
+#include "vocroz/update/updater_exit_code.h"
+
 namespace vocroz::updater {
 
-/// 適用した、または更新がなかった。
-inline constexpr int kExitOk = 0;
-/// 致命的なエラー。
-inline constexpr int kExitFatal = 1;
-/// 引数の誤り（docs/adr/0007-launch-interface.md と同じ値）。
-inline constexpr int kExitUsage = 2;
-/// --check で新しい版をダウンロードし、検証した。
-inline constexpr int kExitUpdateStaged = 10;
-/// セッションの稼働中なので適用しなかった。
-inline constexpr int kExitBlockedBySession = 20;
-/// 検証に失敗し、パッケージを破棄した。
-inline constexpr int kExitRejected = 21;
-/// 起動確認などに失敗し、旧版に戻した。
-inline constexpr int kExitRolledBack = 22;
+// 終了コードは remote-pa と共有する契約なので、update の公開ヘッダーの定義を引く。
+inline constexpr int kExitOk = update::kUpdaterExitOk;
+inline constexpr int kExitFatal = update::kUpdaterExitFatal;
+inline constexpr int kExitUsage = update::kUpdaterExitUsage;
+inline constexpr int kExitUpdateStaged = update::kUpdaterExitUpdateStaged;
+inline constexpr int kExitBlockedBySession = update::kUpdaterExitBlockedBySession;
+inline constexpr int kExitRejected = update::kUpdaterExitRejected;
+inline constexpr int kExitRolledBack = update::kUpdaterExitRolledBack;
 
 /// 起動確認で --version
 /// を確かめる実行ファイル（拡張子なし）。バージョン別フォルダに入るものすべて。

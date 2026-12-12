@@ -2,7 +2,7 @@
 #
 # remote-pa: 親機の操作卓の画面のホスト。子機モードのため vocroz::client をリンクする
 # （docs/adr/0030-remote-pa-assembly.md）。
-# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、
+# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、更新の確認と適用の受け持ち、
 # ダイアログの文言、子のコマンドライン、単一インスタンスの範囲の名前と引数の受け渡しの手順）は静的ライブラリ remote_pa_core にまとめ、Linux でも単体テストする。
 # コンポジションルートと Windows のアダプター（src/win/）は、Windows で JUCE を使うビルドだけに入れる。
 
@@ -16,11 +16,13 @@ add_library(remote_pa_core STATIC
   src/instance_forwarding.cpp
   src/instance_scope.cpp
   src/launch_options.cpp
-  src/session_activity_tap.cpp)
+  src/session_activity_tap.cpp
+  src/update_gate.cpp)
 target_include_directories(remote_pa_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 # ipc は単一インスタンスの範囲の名前に、エンジンのパイプと同じデータフォルダの鍵を使うため
 # （OS に依存しない make_data_dir_key() だけ。docs/adr/0048-single-instance-forwarding.md）。
-target_link_libraries(remote_pa_core PUBLIC vocroz::ipc vocroz::control_protocol vocroz::common)
+target_link_libraries(remote_pa_core PUBLIC vocroz::ipc vocroz::control_protocol vocroz::update
+  vocroz::common)
 vocroz_set_warnings(remote_pa_core)
 
 vocroz_add_app(remote_pa remote-pa src/main.cpp)
@@ -29,11 +31,13 @@ if(WIN32 AND VOCROZ_WITH_JUCE)
   target_sources(remote_pa PRIVATE
     src/composition_root.cpp
     src/host_mode.cpp
+    src/update_service.cpp
     src/win/console_output.cpp
     src/win/known_paths.cpp
     src/win/win32_single_instance.cpp
     src/win/win32_dialogs.cpp
     src/win/win32_engine_launcher.cpp
+    src/win/win32_updater_launcher.cpp
     src/remote-pa.manifest)
   target_compile_definitions(remote_pa PRIVATE
     VOCROZ_REMOTE_PA_HAS_UI WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
@@ -56,8 +60,8 @@ if(WIN32 AND VOCROZ_WITH_JUCE)
     DIRECTORY "${PROJECT_SOURCE_DIR}/ui/dist"
     NAMESPACE vocroz::pa_desktop
     FUNCTION embedded_ui_assets)
-  # 親機モードは同じフォルダの pa-engine.exe を起動する。
-  add_dependencies(remote_pa pa_engine)
+  # 親機モードは同じフォルダの pa-engine.exe を起動し、更新の確認と適用には pa-updater.exe を使う。
+  add_dependencies(remote_pa pa_engine pa_updater)
 endif()
 
 # 引数の誤りは終了コード 2 で終わる（docs/adr/0007-launch-interface.md）。
@@ -72,9 +76,11 @@ if(VOCROZ_BUILD_TESTS)
     tests/instance_forwarding_test.cpp
     tests/instance_scope_test.cpp
     tests/launch_options_test.cpp
-    tests/session_activity_tap_test.cpp)
+    tests/session_activity_tap_test.cpp
+    tests/update_gate_test.cpp)
   target_link_libraries(remote_pa_tests PRIVATE
     remote_pa_core
     vocroz::common_fakes
-    vocroz::control_protocol_fakes)
+    vocroz::control_protocol_fakes
+    vocroz::update_fakes)
 endif()

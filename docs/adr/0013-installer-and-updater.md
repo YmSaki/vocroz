@@ -87,3 +87,54 @@
 - AGENTS.md の 2.1、3.2、3.3、4.2 の表に `update`、`apps/launcher`、`installer/`、`tools/release/` を追記し、`cmake/DependencyRules.cmake` に `update` を加える。
 - アンインストール時にセッションが稼働中なら確認を出す要件と、`remote-pa` からの `--check` と `--apply` の呼び出し、`pa-engine` のセッション中ミューテックスは、アプリの組み立て（E1、E2）で接続する。
 - 実際に署名した 2 つのビルドでの更新試験は、署名証明書が届いてから行う。
+
+## 追記: remote-pa からの確認と適用（Issue #175、2026-12-12）
+
+### コンテキスト
+
+`remote-pa` から `pa-updater --check` と `--apply --restart` を呼ぶ部分は、アプリの組み立てに先送りしていた。
+`control-protocol` の `SessionEntity.update_available`（`SessionInfo::update_available`）は、誰も値を入れないまま常に null だった。
+エンジン主権（AGENTS.md 1.1）では正となる状態をエンジンだけが持つが、`pa-updater` を起動するのは `remote-pa` で、子機モードには `pa-engine` がない。
+そのため、更新の状態を `pa-engine` に持たせると、子機モードで同じ表示と操作を作れない。
+
+### 決定
+
+- **更新の状態の正本は `remote-pa` が持つ。** 親機モードと子機モードの両方で、`remote-pa` が UI 側の経路を `UpdateGate`（`apps/pa-desktop/src/update_gate.{h,cpp}`）で包む。
+  親機モードでは、窓をまとめた経路と `pa-engine` への中継の間に置く。子機モードでは、画面の経路と子機ロジック（`ClientRuntime`）の間に置く。
+  UI から見ると、更新の状態もエンジンの 1 つの entity として届く。UI はこれまでどおり、コマンドを送り、ACK の後に届く状態で表示を変える。
+- **`SessionInfo::update_available` は削除する。** 代わりに entity `"update"`（`UpdateInfo`: `state`、`available_version`、`last_check`）を加え、`update_updated` で知らせる。
+  `state` は `IDLE`、`CHECKING`、`APPLYING`、`last_check` は `UP_TO_DATE`、`AVAILABLE`、`REJECTED`、`FAILED` とする。
+  `UpdateGate` は UI の `hello` を奥へ渡した後に、今の状態を `update_updated` で送る（スナップショットには入れない）。
+- **コマンドは `check_update` と `apply_update` の 2 つ（対象は `"update"`）。** `UpdateGate` が受けて Ack か Reject を返し、`pa-engine` と子機ロジックには渡さない。
+  `expected_revision` が今の revision と違えば `REVISION_CONFLICT` で拒否する。
+  確認中か適用中、適用できる更新がないとき、セッションの稼働中の適用は `INVALID_STATE` で拒否する。`pa-updater` を起動できなければ `ENGINE_ERROR` で拒否する。
+- **「セッションの稼働中」は、奥から UI へ流れるメッセージで判断する。** 親機はセッションの状態が `IDLE` 以外のとき、子機は接続の状態が `DISCONNECTED` と `FAILED` 以外のときを稼働中とする。
+  親機の基準は、`pa-engine` がセッション中ミューテックスを持つ条件（IDLE 以外、`docs/adr/0028-engine-assembly.md`）に合わせる。
+  最初のスナップショットが届くまでと、`pa-engine` との接続が切れてからつなぎ直すまでは、稼働中とみなす（フェイルセーフ）。
+  `pa-updater --apply` も、これまでどおりミューテックスで本番中の適用を止める。子機モードにはミューテックスがないので、子機の本番中の適用は `remote-pa` の判断だけで止める。
+- **いつ確認し、終了コードをどう読み、適用を受け付けるかは `update` の `UpdateMonitor` に置く。** `pa-updater` の起動は、`update` のポート `UpdaterLauncher` 経由で行う。実装は `apps/pa-desktop/src/win/win32_updater_launcher.{h,cpp}` で、テストでは `FakeUpdaterLauncher` に差し替える。
+    - 起動時に 1 回確認し、その後は 24 時間ごとに確認する。手動の確認をしたら、次の自動の確認はそこから 24 時間後にする。`pa-updater` を起動できなくても、次の自動の確認は 24 時間後にする。
+    - `--no-update-check` では自動の確認だけを止め、手動の確認と適用はできるようにする。
+    - 終了コードは次のように読む。0 は最新で、知っている版を消す。10 は更新ありで、標準出力の 1 行目の版を記録する（版を読めなければ確認の失敗として扱う）。21 は検証の失敗で、知っている版を消す（`pa-updater` がパッケージを捨てているため）。それ以外は確認の失敗で、前に検証した版は残す（パッケージが残っているため）。
+- **`pa-updater --check` は、終了コード 10 のときに、検証済みのマニフェストの版を標準出力の 1 行目に書く。** `remote-pa` は公開鍵を持たず、署名のないデータもパースしないので、版は `pa-updater` から受け取る。
+  終了コードの定義は `update` の公開ヘッダー `vocroz/update/updater_exit_code.h` に移し、`pa-updater` と `remote-pa` の両方がここを引く。
+- **確認の結果は通知（notice）でも知らせる。** 新しい版が見つかったら `update_available`（版の値つき）を出す。同じ版を 24 時間ごとに見つけても、出し直さない。
+  手動の確認では、最新なら `update_up_to_date`、検証や通信に失敗したら `update_check_failed` を出す。自動の確認の失敗は、状態（`last_check`）に残すだけで通知しない。
+- **適用は `pa-updater --apply --restart --data-dir=<remote-pa と同じ> -- <再起動の引数>` を起動してから、`remote-pa` を終える。**
+  再起動の引数は、同じモード（`--client`）、データフォルダ、表示言語、ログの段階、`--no-update-check`、ランデブーサーバーを引き継ぐ。招待（`--join`）は引き継がない。
+  確認の `pa-updater` にも同じデータフォルダを渡す。`pa-updater` が見るセッション中ミューテックスの名前は、データフォルダから決まるためである。
+- UI では、更新があれば「更新して再起動」を、なければ「更新を確認」を出す（親機はステータス帯、子機はヘッダー）。確認中は「確認中…」、適用を受け付けたら「更新しています…」にする。表示は ACK の後に届く状態で変える。
+  セッション中の適用が `INVALID_STATE` で拒否されたら、「セッションの終了後に適用できる」ことをトーストで知らせる。
+
+### 理由
+
+- 更新の状態を `remote-pa` に持たせれば、親機モードと子機モードで同じ `UpdateGate`、同じメッセージ、同じ画面の部品を使える。`pa-engine` に持たせると、子機モードのためにもう 1 つ別の経路が要る。
+- UI から見て entity とコマンドの形をほかの状態とそろえれば、ACK の後に表示を変える規則（エンジン主権の UI 側の約束）をそのまま守れる。
+- 確認の時刻、終了コードの解釈、適用の可否を `update` の純粋なクラスに置けば、Linux の CI からフェイクのランチャーと時計で単体テストできる。`apps/` に判断を置かない規則（AGENTS.md 3.2）にも合う。
+
+### 結果
+
+- `modules/update/tests/update_monitor_test.cpp` で、確認の時刻、終了コードごとの解釈、本番中と確認中の適用の拒否を確かめる。`apps/pa-desktop/tests/update_gate_test.cpp` で、終了コードごとに UI へ送る状態と通知、Ack と Reject、ほかのメッセージの素通しを確かめる。
+- `SessionInfo` から `update_available` を除いたので、`session_updated` と `mixer_snapshot` の JSON の形が変わる。UI と `pa-engine` は同じ版で配るので、版をまたいだ互換は考えない。
+- 親機モードで適用すると、`remote-pa` は終わるが、IDLE の旧版の `pa-engine` は自動終了（30 秒）まで残る。その間に新しい版の `remote-pa` が起動すると、旧版のエンジンにつながる。版の違うエンジンにつながらないようにする仕組みは、別の Issue で扱う。
+- 確認の `pa-updater` が終わらない場合（通信が止まったままなど）の打ち切りは設けていない。その間は手動の確認と適用ができない。WinHTTP の既定の時間切れ（接続 60 秒、送受信 30 秒）で通信が止まれば終わる前提とする。

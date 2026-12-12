@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <set>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -141,6 +142,29 @@ std::string_view log_level_argument(common::LogLevel level) noexcept {
             return "debug";
     }
     return "info";
+}
+
+std::vector<std::string> restart_arguments(const LaunchOptions& options) {
+    std::vector<std::string> args;
+    if (options.mode == Mode::kClient) {
+        args.emplace_back("--client");
+    }
+    if (options.data_dir) {
+        args.push_back("--data-dir=" + *options.data_dir);
+    }
+    if (options.lang) {
+        args.push_back("--lang=" + *options.lang);
+    }
+    if (options.log_level != common::LogLevel::kInfo) {
+        args.push_back("--log-level=" + std::string(log_level_argument(options.log_level)));
+    }
+    if (!options.update_check) {
+        args.emplace_back("--no-update-check");
+    }
+    if (options.rendezvous_url) {
+        args.push_back("--rendezvous-url=" + *options.rendezvous_url);
+    }
+    return args;
 }
 
 std::string launch_options_help() {

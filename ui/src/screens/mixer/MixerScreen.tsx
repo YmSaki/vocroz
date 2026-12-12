@@ -13,6 +13,7 @@ import {
   NotificationHistory,
 } from "../../components/toast/NotificationHistory";
 import { PlannedButton } from "../../components/planned-button/PlannedButton";
+import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { t, type MessageKey } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type { LinkStatsStore } from "../../state/link-stats-store";
@@ -21,12 +22,14 @@ import type { EngineLinkStore } from "../../state/engine-link-store";
 import type { MixerStore } from "../../state/mixer-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { ToastStore } from "../../state/toast-store";
+import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
 import { notifyPlanned } from "../shared/feedback";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
+import { useUpdate } from "../shared/use-update";
 import { ApprovalPanel, kApprovalPanelWidthPx } from "./ApprovalPanel";
 import { ChannelStripView } from "./ChannelStripView";
 import { ExternalOutputPanel, kExternalOutputPanelWidthPx } from "./ExternalOutputPanel";
@@ -45,6 +48,8 @@ export interface MixerScreenProps {
   meters: MeterStore;
   linkStats: LinkStatsStore;
   toasts: ToastStore;
+  /** 更新の確認と適用の状態（remote-pa が持つ）。 */
+  updates: UpdateStore;
   /** ルーティング画面を開く。 */
   onOpenRouting: () => void;
   /** メディア画面（録音とメディアプレイヤー）を開く。 */
@@ -72,6 +77,7 @@ export function MixerScreen({
   meters,
   linkStats,
   toasts,
+  updates: updateStore,
   onOpenRouting,
   onOpenMedia,
   writeClipboard = defaultWriteClipboard,
@@ -81,6 +87,7 @@ export function MixerScreen({
   const links = useStore(linkStats);
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
+  const updates = useUpdate(client, updateStore, toasts);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [externalOpen, setExternalOpen] = useState(false);
@@ -145,11 +152,13 @@ export function MixerScreen({
         }
         onToggleApproval={() => setApprovalOpen((open) => !open)}
         onToggleHistory={() => setHistoryOpen((open) => !open)}
-        onUpdate={() =>
-          toasts.push(
-            "info",
-            t("toast.update_after_session", { version: session.update_available ?? "" }),
-          )
+        updateControl={
+          <UpdateControl
+            update={updates.update}
+            pending={updates.pending}
+            onCheck={updates.check}
+            onApply={updates.apply}
+          />
         }
       />
       <nav class="mixer-toolbar" aria-label={t("mixer.toolbar")}>

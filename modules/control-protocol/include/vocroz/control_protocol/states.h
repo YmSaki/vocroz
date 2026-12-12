@@ -241,4 +241,20 @@ enum class VideoProcessState {
     kFailed,
 };
 
+/// 更新の確認と適用の状態（docs/adr/0013-installer-and-updater.md）。
+/// 正本は pa-engine ではなく remote-pa が持つ（pa-updater を起動するのが remote-pa のため）。
+enum class UpdateState {
+    kIdle,      ///< IDLE: 確認も適用もしていない
+    kChecking,  ///< CHECKING: pa-updater --check の終了を待っている
+    kApplying,  ///< APPLYING: pa-updater --apply --restart を起動した。remote-pa はこの後終了する
+};
+
+/// 直前の更新の確認の結果。
+enum class UpdateCheckResult {
+    kUpToDate,  ///< UP_TO_DATE: 今の版が最新
+    kAvailable,  ///< AVAILABLE: 新しい版をダウンロードして検証した。適用できる
+    kRejected,  ///< REJECTED: 署名かハッシュの検証に失敗し、ダウンロードしたものを捨てた
+    kFailed,    ///< FAILED: 通信の失敗などで確認できなかった
+};
+
 }  // namespace vocroz::control_protocol

@@ -33,6 +33,9 @@ public:
 private:
     [[nodiscard]] int run_check();
     [[nodiscard]] int run_apply();
+    // 検証済みのステージングのマニフェストの版を、標準出力に 1 行で書く（--check
+    // で更新があったとき）。
+    void print_staged_version();
     void restart_if_requested();
 
     LaunchOptions options_;

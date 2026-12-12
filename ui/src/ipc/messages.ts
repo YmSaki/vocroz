@@ -138,6 +138,31 @@ export type VideoSourceKind = "STILL_IMAGE" | "WINDOW" | "DISPLAY";
  */
 export type VideoSourceStatus = "PENDING" | "ACTIVE" | "LOST" | "UNSUPPORTED";
 
+/** 更新の確認と適用の状態。APPLYING の後、remote-pa は終了して pa-updater が起動し直す。 */
+export type UpdateState = "IDLE" | "CHECKING" | "APPLYING";
+
+/** 直前の更新の確認の結果。 */
+export type UpdateCheckResult = "UP_TO_DATE" | "AVAILABLE" | "REJECTED" | "FAILED";
+
+// ---------------------------------------------------------------------------
+// 親機モードと子機モードに共通の状態
+// ---------------------------------------------------------------------------
+
+/**
+ * 更新の確認と適用の状態。entity_id は "update"。
+ * pa-engine ではなく remote-pa が持ち、親機モードと子機モードの両方で update_updated で届く
+ * （docs/adr/0013-installer-and-updater.md）。スナップショットには含まれない。
+ */
+export interface UpdateInfo {
+  entity_id: string;
+  revision: number;
+  state: UpdateState;
+  /** 適用できる新しい版のバージョン。なければ null。 */
+  available_version: string | null;
+  /** 直前の確認の結果。まだ確認していなければ null。 */
+  last_check: UpdateCheckResult | null;
+}
+
 // ---------------------------------------------------------------------------
 // 親機モードの状態
 // ---------------------------------------------------------------------------
@@ -166,8 +191,6 @@ export interface SessionInfo {
   output_device_id: string | null;
   /** 選べる出力デバイス。UI の接続時と、選択や抜去のときにエンジンが列挙し直す。 */
   output_devices: OutputDevice[];
-  /** 利用可能な更新のバージョン。なければ null。 */
-  update_available: string | null;
   /** 全チャンネル共通の目標レイテンシー（ジッターバッファの上限、ms）。 */
   latency_target_ms: number;
 }
@@ -648,7 +671,9 @@ export type DiscreteCommandBody =
   /** entity_id は "video"。null は黒の画面にする。 */
   | { type: "set_program_scene"; scene_id: string | null }
   /** entity_id は "video"。 */
-  | { type: "set_video_canvas"; canvas: VideoCanvas };
+  | { type: "set_video_canvas"; canvas: VideoCanvas }
+  | { type: "check_update" }
+  | { type: "apply_update" };
 
 /** 離散コマンド。 */
 export type DiscreteCommand = DiscreteCommandBase & DiscreteCommandBody;
@@ -821,6 +846,7 @@ export type EngineToUiMessage =
   | { type: "video_scene_updated"; scene: VideoScene }
   | { type: "video_scene_removed"; entity_id: string }
   | VideoLayerGeometryAckMessage
+  | { type: "update_updated"; update: UpdateInfo }
   | AckMessage
   | RejectMessage
   | GainAckMessage

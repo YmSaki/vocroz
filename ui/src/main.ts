@@ -28,6 +28,7 @@ import { MixerStore } from "./state/mixer-store";
 import { OptimisticStore } from "./state/optimistic-store";
 import { PluginStore } from "./state/plugin-store";
 import { ToastStore } from "./state/toast-store";
+import { UpdateStore } from "./state/update-store";
 import "./theme.css";
 
 /**
@@ -55,10 +56,13 @@ async function main(): Promise<void> {
   const meters = new MeterStore();
   const optimistic = new OptimisticStore();
   const toasts = new ToastStore();
+  // 更新の状態は親機と子機の両方で、remote-pa から届く（docs/adr/0013-installer-and-updater.md）。
+  const updates = new UpdateStore();
   connectContinuousFeedback(client, optimistic, toasts);
   connectNotices(client, toasts);
   client.subscribe((message) => {
     if (message.type === "meters") meters.apply(message);
+    updates.apply(message);
   });
 
   const root = document.getElementById("app");
@@ -77,6 +81,7 @@ async function main(): Promise<void> {
         optimistic,
         meters,
         toasts,
+        updates,
         initialInvite: config.invite,
         invites,
       }),
@@ -149,6 +154,7 @@ async function main(): Promise<void> {
           meters,
           linkStats,
           toasts,
+          updates,
           onOpenRouting: windows !== undefined ? () => windows.openRouting() : showRouting,
           onOpenMedia: windows !== undefined ? () => windows.openMedia() : showMedia,
         }),

@@ -78,6 +78,9 @@ import type {
   VideoSourceConfig,
   VideoSourceKind,
   VideoSourceStatus,
+  UpdateCheckResult,
+  UpdateInfo,
+  UpdateState,
 } from "./messages";
 
 /** T のすべてのキー。過不足があれば型検査で止まる。 */
@@ -189,6 +192,8 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
     geometry: true,
     origin: true,
   }),
+  check_update: keysOf<UiMessageOf<"check_update">>(kDiscreteKeys),
+  apply_update: keysOf<UiMessageOf<"apply_update">>(kDiscreteKeys),
 };
 
 /** エンジンから UI への種別ごとのフィールド。 */
@@ -244,6 +249,7 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     applied_revision: true,
     origin: true,
   }),
+  update_updated: keysOf<EngineMessageOf<"update_updated">>({ type: true, update: true }),
   ack: keysOf<EngineMessageOf<"ack">>({ type: true, request_id: true, applied_revision: true }),
   reject: keysOf<EngineMessageOf<"reject">>({ type: true, request_id: true, error_code: true }),
   gain_ack: keysOf<EngineMessageOf<"gain_ack">>({
@@ -280,7 +286,6 @@ const kSessionKeys = keysOf<SessionInfo>({
   output_device_name: true,
   output_device_id: true,
   output_devices: true,
-  update_available: true,
   latency_target_ms: true,
 });
 const kChannelKeys = keysOf<ChannelStrip>({
@@ -484,6 +489,13 @@ const kVideoLayerGeometryKeys = keysOf<VideoLayerGeometry>({
   crop_bottom: true,
   opacity: true,
 });
+const kUpdateKeys = keysOf<UpdateInfo>({
+  entity_id: true,
+  revision: true,
+  state: true,
+  available_version: true,
+  last_check: true,
+});
 const kInputDeviceKeys = keysOf<InputDevice>({ id: true, name: true });
 const kOutputDeviceKeys = keysOf<OutputDevice>({ id: true, name: true });
 const kLinkStatKeys = keysOf<LinkStat>({
@@ -629,6 +641,13 @@ const kVideoProcessStates: Record<VideoProcessState, true> = {
   STOPPED: true,
   STARTING: true,
   RUNNING: true,
+  FAILED: true,
+};
+const kUpdateStates: Record<UpdateState, true> = { IDLE: true, CHECKING: true, APPLYING: true };
+const kUpdateCheckResults: Record<UpdateCheckResult, true> = {
+  UP_TO_DATE: true,
+  AVAILABLE: true,
+  REJECTED: true,
   FAILED: true,
 };
 
@@ -850,6 +869,11 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "media_library_updated":
       checkMediaLibrary(message.files);
       return;
+    case "update_updated":
+      expectKeys(message.update, kUpdateKeys);
+      seen.add(kUpdateStates, message.update.state);
+      seen.add(kUpdateCheckResults, message.update.last_check);
+      return;
     case "plugin_catalog_page":
       for (const entry of message.plugins) expectKeys(entry, kPluginEntryKeys);
       return;
@@ -943,6 +967,8 @@ describe("messages", () => {
       kVideoSourceKinds,
       kVideoSourceStatuses,
       kVideoProcessStates,
+      kUpdateStates,
+      kUpdateCheckResults,
     ]) {
       expect(seen.coversAll(table)).toBe(true);
     }

@@ -6,6 +6,7 @@
 
 #include <iostream>
 #include <utility>
+#include <variant>
 
 #include "vocroz/update/manifest_verifier.h"
 #include "vocroz/update/update_applier.h"
@@ -74,6 +75,7 @@ int CompositionRoot::run_check() {
         case update::CheckOutcome::kUpToDate:
             return kExitOk;
         case update::CheckOutcome::kUpdateStaged:
+            print_staged_version();
             return kExitUpdateStaged;
         case update::CheckOutcome::kRejected:
             std::cerr << "update rejected: signature or hash mismatch\n";
@@ -115,6 +117,19 @@ int CompositionRoot::run_apply() {
             break;
     }
     return kExitFatal;
+}
+
+void CompositionRoot::print_staged_version() {
+    // remote-pa は標準出力の 1 行目で「更新版 x が利用可能です」の x を知る。検証済みの
+    // マニフェストから読むので、remote-pa は公開鍵を持たずに版を表示できる。
+    const auto text = package_.read_staged_manifest();
+    if (!text) {
+        return;
+    }
+    const auto verified = make_verifier().verify(*text);
+    if (const auto* manifest = std::get_if<update::UpdateManifest>(&verified)) {
+        std::cout << update::to_string(manifest->version) << '\n' << std::flush;
+    }
 }
 
 void CompositionRoot::restart_if_requested() {

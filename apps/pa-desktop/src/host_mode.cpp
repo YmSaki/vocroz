@@ -126,6 +126,8 @@ HostMode::~HostMode() {
     detach();
     close_sub_window(routing_ui_);
     close_sub_window(media_ui_);
+    // 更新の受け持ちを windows_ から外してから、窓を破棄する。
+    ui_side_.reset();
     if (web_ui_) {
         windows_.remove(web_ui_->channel());
     }
@@ -158,6 +160,9 @@ void HostMode::open_window() {
     // 画面はエンジンの起動を待たずに開き、起動中であることが見えるようにする。
     web_ui_ = webui::make_juce_web_ui_host(std::move(ui_options));
     windows_.add(web_ui_->channel());
+    if (config_.updates != nullptr) {
+        ui_side_ = config_.updates->attach(windows_);
+    }
     attacher_.begin();
     timer_ = std::make_unique<AttachTimer>(attacher_);
 }
@@ -222,7 +227,7 @@ void HostMode::on_engine_attached(std::unique_ptr<control_protocol::MessageChann
     engine_ = std::move(channel);
     tap_ = std::make_unique<SessionActivityTap>(*engine_);
     relay_ = std::make_unique<control_protocol::ChannelRelay>(
-        windows_, *tap_,
+        ui_side_ ? *ui_side_ : windows_, *tap_,
         [this](control_protocol::ChannelRelay::Side side) { on_relay_closed(side); });
     // つながる前に UI が送った hello は届いていないので、読み込み直して hello からやり直させる。
     // 再アタッチのときも、UI の表示を新しいスナップショットからやり直すために同じことをする。
@@ -300,6 +305,10 @@ void HostMode::detach() noexcept {
     relay_.reset();
     tap_.reset();
     engine_.reset();
+    // つなぎ直すまでセッションの状態がわからないので、更新の適用を止める。
+    if (config_.updates != nullptr) {
+        config_.updates->on_engine_detached();
+    }
 }
 
 }  // namespace vocroz::pa_desktop

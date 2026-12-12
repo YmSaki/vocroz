@@ -22,12 +22,12 @@ add_library(vocroz::client ALIAS vocroz_client)
 target_include_directories(vocroz_client
   PUBLIC include
   PRIVATE src)
-# 公開ヘッダー（client_app.h）が webui の UiAssetTable を使うので、webui は PUBLIC にする。
+# 公開ヘッダー（client_app.h）が webui の UiAssetTable と control-protocol の MessageChannel を使うので、
+# 両方を PUBLIC にする。
 target_link_libraries(vocroz_client
-  PUBLIC vocroz::common vocroz::webui
+  PUBLIC vocroz::common vocroz::control_protocol vocroz::webui
   PRIVATE
     vocroz::audio_core
-    vocroz::control_protocol
     vocroz::network
     vocroz::session
     vocroz::transport)

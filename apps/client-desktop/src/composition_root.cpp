@@ -110,28 +110,31 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
     ui_options.user_data_folder = config_.data_dir / kWebViewDataFolderName;
     ui_options.on_close_requested = [this] { on_close_requested(); };
     web_ui_ = webui::make_juce_web_ui_host(std::move(ui_options));
+    if (config_.wrap_ui_channel) {
+        ui_channel_ = config_.wrap_ui_channel(web_ui_->channel());
+    }
 
-    auto runtime =
-        ClientRuntime::create(ClientRuntime::Ports{.ui_channel = web_ui_->channel(),
-                                                   .endpoint = *endpoint_,
-                                                   .router = *router_,
-                                                   .inbox = peer_inbox_,
-                                                   .path = *receive_path_,
-                                                   .returns = *returns_,
-                                                   .environment = *environment_,
-                                                   .devices = *devices_,
-                                                   .inputs = inputs_,
-                                                   .app_audio = app_audio_,
-                                                   .outputs = outputs_,
-                                                   .rendezvous = *rendezvous_,
-                                                   .invites = invites_,
-                                                   .settings = *settings_,
-                                                   .random = random_,
-                                                   .clock = clock_,
-                                                   .logger = logger_},
-                              ClientRuntime::Config{.rendezvous_host = rendezvous_host_,
-                                                    .rendezvous_port = kRendezvousUdpPort,
-                                                    .encoder = {}});
+    auto runtime = ClientRuntime::create(
+        ClientRuntime::Ports{.ui_channel = ui_channel_ ? *ui_channel_ : web_ui_->channel(),
+                             .endpoint = *endpoint_,
+                             .router = *router_,
+                             .inbox = peer_inbox_,
+                             .path = *receive_path_,
+                             .returns = *returns_,
+                             .environment = *environment_,
+                             .devices = *devices_,
+                             .inputs = inputs_,
+                             .app_audio = app_audio_,
+                             .outputs = outputs_,
+                             .rendezvous = *rendezvous_,
+                             .invites = invites_,
+                             .settings = *settings_,
+                             .random = random_,
+                             .clock = clock_,
+                             .logger = logger_},
+        ClientRuntime::Config{.rendezvous_host = rendezvous_host_,
+                              .rendezvous_port = kRendezvousUdpPort,
+                              .encoder = {}});
     if (!runtime) {
         switch (runtime.error()) {
             case ClientStartError::kKeyGenerationFailed:

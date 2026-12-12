@@ -286,12 +286,31 @@ struct EnumNames<VideoSourceKind> {
 };
 
 template <>
+struct EnumNames<UpdateState> {
+    static constexpr std::array<EnumName<UpdateState>, 3> kTable{{
+        {UpdateState::kIdle, "IDLE"},
+        {UpdateState::kChecking, "CHECKING"},
+        {UpdateState::kApplying, "APPLYING"},
+    }};
+};
+
+template <>
 struct EnumNames<VideoSourceStatus> {
     static constexpr std::array<EnumName<VideoSourceStatus>, 4> kTable{{
         {VideoSourceStatus::kPending, "PENDING"},
         {VideoSourceStatus::kActive, "ACTIVE"},
         {VideoSourceStatus::kLost, "LOST"},
         {VideoSourceStatus::kUnsupported, "UNSUPPORTED"},
+    }};
+};
+
+template <>
+struct EnumNames<UpdateCheckResult> {
+    static constexpr std::array<EnumName<UpdateCheckResult>, 4> kTable{{
+        {UpdateCheckResult::kUpToDate, "UP_TO_DATE"},
+        {UpdateCheckResult::kAvailable, "AVAILABLE"},
+        {UpdateCheckResult::kRejected, "REJECTED"},
+        {UpdateCheckResult::kFailed, "FAILED"},
     }};
 };
 
@@ -335,6 +354,8 @@ static_assert(is_in_declaration_order<MediaResult>());
 static_assert(is_in_declaration_order<VideoSourceKind>());
 static_assert(is_in_declaration_order<VideoSourceStatus>());
 static_assert(is_in_declaration_order<VideoProcessState>());
+static_assert(is_in_declaration_order<UpdateState>());
+static_assert(is_in_declaration_order<UpdateCheckResult>());
 
 /// 列挙子の JSON での名前を返す。
 template <typename E>
