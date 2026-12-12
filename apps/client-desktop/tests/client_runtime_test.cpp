@@ -28,6 +28,7 @@
 #include "fakes/fake_output_device_opener.h"
 #include "fakes/fake_random_source.h"
 #include "fakes/fake_rendezvous_client.h"
+#include "fakes/fake_secret_store.h"
 #include "fakes/fake_settings_store.h"
 #include "fakes/fake_udp_endpoint.h"
 
@@ -65,39 +66,45 @@ protected:
         environment_.resolved = {kServer};
         midi_devices_.set_devices({audio_core::MidiDeviceInfo{.id = "kb-1", .name = "Keyboard"}});
         settings_.client() = session::ClientSettings{"Alice", "mic-1", 0.0};
-        runtime_ = ClientRuntime::create(
-                       ClientRuntime::Ports{
-                           .ui_channel = channel_,
-                           .endpoint = endpoint_,
-                           .router = router_,
-                           .inbox = inbox_,
-                           .path = path_,
-                           .returns = *returns_,
-                           .environment = environment_,
-                           .devices = devices_,
-                           .inputs = inputs_,
-                           .app_audio = app_audio_,
-                           .outputs = outputs_,
-                           .midi_devices = midi_devices_,
-                           .midi_inputs =
-                               [this](const std::string& id) {
-                                   midi_opened_.push_back(id);
-                                   auto input = std::make_unique<audio_core::FakeMidiInput>();
-                                   midi_input_ = input.get();
-                                   return std::unique_ptr<audio_core::MidiInput>(std::move(input));
-                               },
-                           .midi_wakeup = [this] { ++midi_wakeups_; },
-                           .rendezvous = rendezvous_,
-                           .invites = invites_,
-                           .settings = settings_,
-                           .random = random_,
-                           .clock = clock_,
-                           .logger = logger_},
-                       ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
-                                             .rendezvous_port = kRendezvousUdpPort,
-                                             .encoder = {}})
-                       .value();
+        runtime_ = create_runtime([this] { ++midi_wakeups_; });
         runtime_->start();
+    }
+
+    // フェイクをつないで組み立てる。起動し直す場面のテストでも同じ組み立てを使う。
+    std::unique_ptr<ClientRuntime> create_runtime(session::ClientMidiSender::Wakeup midi_wakeup) {
+        return ClientRuntime::create(
+                   ClientRuntime::Ports{
+                       .ui_channel = channel_,
+                       .endpoint = endpoint_,
+                       .router = router_,
+                       .inbox = inbox_,
+                       .path = path_,
+                       .returns = *returns_,
+                       .environment = environment_,
+                       .devices = devices_,
+                       .inputs = inputs_,
+                       .app_audio = app_audio_,
+                       .outputs = outputs_,
+                       .midi_devices = midi_devices_,
+                       .midi_inputs =
+                           [this](const std::string& id) {
+                               midi_opened_.push_back(id);
+                               auto input = std::make_unique<audio_core::FakeMidiInput>();
+                               midi_input_ = input.get();
+                               return std::unique_ptr<audio_core::MidiInput>(std::move(input));
+                           },
+                       .midi_wakeup = std::move(midi_wakeup),
+                       .rendezvous = rendezvous_,
+                       .invites = invites_,
+                       .settings = settings_,
+                       .secrets = secrets_,
+                       .random = random_,
+                       .clock = clock_,
+                       .logger = logger_},
+                   ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
+                                         .rendezvous_port = kRendezvousUdpPort,
+                                         .encoder = {}})
+            .value();
     }
 
     // UI に送ったメッセージをデコードして返し、記録を進める。
@@ -145,6 +152,7 @@ protected:
     session::FakeRendezvousClient rendezvous_;
     InviteInbox invites_;
     session::FakeSettingsStore settings_;
+    session::FakeSecretStore secrets_;
     transport::FakeRandomSource random_;
     common::FakeClock clock_;
     common::FakeLogger logger_;
@@ -393,38 +401,7 @@ TEST_F(ClientRuntimeTest, OpensTheSavedMidiInputAndReportsItsLoss) {
     settings_.client()->midi_input_id = "kb-1";
     // 保存した機器は、起動し直したときに開く。
     runtime_.reset();
-    runtime_ = ClientRuntime::create(
-                   ClientRuntime::Ports{
-                       .ui_channel = channel_,
-                       .endpoint = endpoint_,
-                       .router = router_,
-                       .inbox = inbox_,
-                       .path = path_,
-                       .returns = *returns_,
-                       .environment = environment_,
-                       .devices = devices_,
-                       .inputs = inputs_,
-                       .app_audio = app_audio_,
-                       .outputs = outputs_,
-                       .midi_devices = midi_devices_,
-                       .midi_inputs =
-                           [this](const std::string& id) {
-                               midi_opened_.push_back(id);
-                               auto input = std::make_unique<audio_core::FakeMidiInput>();
-                               midi_input_ = input.get();
-                               return std::unique_ptr<audio_core::MidiInput>(std::move(input));
-                           },
-                       .midi_wakeup = {},
-                       .rendezvous = rendezvous_,
-                       .invites = invites_,
-                       .settings = settings_,
-                       .random = random_,
-                       .clock = clock_,
-                       .logger = logger_},
-                   ClientRuntime::Config{.rendezvous_host = "rendezvous.example",
-                                         .rendezvous_port = kRendezvousUdpPort,
-                                         .encoder = {}})
-                   .value();
+    runtime_ = create_runtime({});
     midi_opened_.clear();
     runtime_->start();
     ASSERT_EQ(midi_opened_, std::vector<std::string>{"kb-1"});
@@ -448,6 +425,40 @@ TEST_F(ClientRuntimeTest, OpensTheSavedMidiInputAndReportsItsLoss) {
     snapshot = latest_snapshot().value();
     EXPECT_FALSE(snapshot.midi_input_missing);
     EXPECT_EQ(midi_opened_.size(), 2U);
+}
+
+TEST_F(ClientRuntimeTest, SavesClientStaticKeyOnFirstStart) {
+    const auto saved = secrets_.stored(session::SecretSlot::kClientStaticKey);
+    ASSERT_TRUE(saved.has_value());
+    EXPECT_EQ(saved->size(), transport::kPrivateKeyBytes);
+    // 子機は親機の鍵の種類に書かない（同じ --data-dir で親機を動かしても取り違えない）。
+    EXPECT_FALSE(secrets_.stored(session::SecretSlot::kHostStaticKey).has_value());
+}
+
+TEST_F(ClientRuntimeTest, ReusesSavedClientStaticKeyAfterRestart) {
+    const auto saved = secrets_.stored(session::SecretSlot::kClientStaticKey);
+    ASSERT_TRUE(saved.has_value());
+
+    runtime_.reset();
+    runtime_ = create_runtime({});
+
+    // 起動し直しても作り直さず、保存した鍵を使う。
+    EXPECT_EQ(secrets_.save_count(), 1);
+    EXPECT_EQ(secrets_.stored(session::SecretSlot::kClientStaticKey), saved);
+}
+
+TEST_F(ClientRuntimeTest, RecreatesClientStaticKeyWhenSavedValueIsBroken) {
+    const std::vector<std::uint8_t> broken(5, 1);
+    secrets_.put(session::SecretSlot::kClientStaticKey, broken);
+
+    runtime_.reset();
+    runtime_ = create_runtime({});
+
+    // 壊れた鍵では起動を止めず、作り直して保存し直す（フェイルセーフ）。
+    const auto saved = secrets_.stored(session::SecretSlot::kClientStaticKey);
+    ASSERT_TRUE(saved.has_value());
+    EXPECT_EQ(saved->size(), transport::kPrivateKeyBytes);
+    EXPECT_NE(*saved, broken);
 }
 
 }  // namespace

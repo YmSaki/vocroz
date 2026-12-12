@@ -110,6 +110,9 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
         return common::make_unexpected(ClientAppError::kCryptoUnavailable);
     }
     settings_ = persistence::make_json_settings_store(config_.data_dir, logger_);
+    // 子機の静的鍵は親機と同じく --data-dir\secrets に DPAPI で暗号化して保存する
+    // （docs/adr/0027-persistence.md）。平文はディスクに置かない。
+    secrets_ = persistence::make_dpapi_secret_store(config_.data_dir);
     devices_ = device::make_wasapi_audio_device_catalog(logger_);
     midi_devices_ = device::make_juce_midi_device_catalog();
     midi_flush_ = std::make_unique<MidiFlushTrigger>();
@@ -172,6 +175,7 @@ common::Result<void, ClientAppError> CompositionRoot::start() {
             .rendezvous = *rendezvous_,
             .invites = invites_,
             .settings = *settings_,
+            .secrets = *secrets_,
             .random = random_,
             .clock = clock_,
             .logger = logger_},

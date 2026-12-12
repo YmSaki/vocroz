@@ -34,6 +34,7 @@
 #include "vocroz/session/client_midi_sender.h"
 #include "vocroz/session/client_session.h"
 #include "vocroz/session/ports/rendezvous_client.h"
+#include "vocroz/session/ports/secret_store.h"
 #include "vocroz/session/ports/settings_store.h"
 #include "vocroz/transport/opus_frame_encoder.h"
 #include "vocroz/transport/playout_stream.h"
@@ -91,6 +92,9 @@ public:
         session::RendezvousClient& rendezvous;  ///< 招待の解決（結果は invites に入る）
         InviteInbox& invites;
         session::SettingsStore& settings;
+        /// 子機の Noise の静的鍵の保存先。起動し直しても同じ鍵を使い、親機から同じ出演者の鍵として
+        /// 見えるようにする（docs/adr/0027-persistence.md）。create() の中でだけ使う
+        session::SecretStore& secrets;
         transport::RandomSource& random;
         const common::Clock& clock;
         common::Logger& logger;
@@ -106,6 +110,8 @@ public:
     /// 組み立てる。送信スレッドを起動するが、キャプチャと接続は start() と UI の操作で始める。
     /// @param ports  注入するアダプター
     /// @param config 設定
+    /// 静的鍵は ports.secrets
+    /// から読み込み、なければ作って保存する。保存した鍵が壊れていれば作り直す。
     /// @return 組み立てたもの。鍵かエンコーダーを作れなければ理由
     [[nodiscard]] static common::Result<std::unique_ptr<ClientRuntime>, ClientStartError> create(
         Ports ports, const Config& config);
