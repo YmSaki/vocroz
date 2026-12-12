@@ -8,7 +8,6 @@
 #include <utility>
 #include <variant>
 
-#include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/link_codec.h"
 #include "vocroz/video/link_messages.h"
 
@@ -16,10 +15,7 @@
 
 namespace vocroz::pa_video {
 
-VideoProcessRuntime::VideoProcessRuntime(Ports ports)
-    : ports_(ports),
-      left_(video::kAudioFeedFramesPerSlot),
-      right_(video::kAudioFeedFramesPerSlot) {}
+VideoProcessRuntime::VideoProcessRuntime(Ports ports) : ports_(ports) {}
 
 void VideoProcessRuntime::start() {
     if (!ports_.link.send(video::encode_video_to_engine(video::VideoHello{}))) {
@@ -36,7 +32,6 @@ void VideoProcessRuntime::tick() {
     if (ports_.clock.now() >= next_heartbeat_) {
         send_heartbeat();
     }
-    drain_feed();
     apply_inbox();
     maintain_renderer();
     ports_.pipeline.release_retired();
@@ -46,16 +41,69 @@ void VideoProcessRuntime::tick() {
 void VideoProcessRuntime::apply_inbox() {
     std::optional<video::VideoProgramState> state;
     std::optional<bool> preview;
+    std::vector<std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
+                             video::VideoRecoveryRequest>>
+        recording;
     {
         const std::lock_guard lock(inbox_mutex_);
         state = std::exchange(inbox_state_, std::nullopt);
         preview = std::exchange(inbox_preview_, std::nullopt);
+        recording.swap(inbox_recording_);
     }
     if (state) {
+        canvas_ = state->canvas;
+        if (recording_ && recording_->canvas != state->canvas) {
+            ports_.logger.log(common::LogLevel::kWarning,
+                              "録画中にキャンバスが変わったため、録画を止めます");
+            ports_.recorder.stop();
+        }
         ports_.pipeline.apply_state(*state);
     }
     if (preview) {
         ports_.pipeline.set_preview_enabled(*preview);
+    }
+    for (const auto& command : recording) {
+        apply_recording_command(command);
+    }
+}
+
+void VideoProcessRuntime::apply_recording_command(
+    const std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
+                       video::VideoRecoveryRequest>& command) {
+    if (const auto* start = std::get_if<video::VideoRecordingStart>(&command)) {
+        if (!canvas_) {
+            // pa-engine は接続の直後に状態を送るので、ここには来ないはず。大きさが分からないので
+            // 始めない。
+            send(video::VideoRecordingReport{start->path, video::RecordingEvent::kFailed,
+                                             video::RecordingFailure::kEncodeFailed});
+            return;
+        }
+        ports_.recorder.start(start->path, *canvas_);
+        // 録画中の開始の求めは録画が断り、今の録画を続けるので、今の録画を覚えたままにする。
+        if (!recording_) {
+            recording_ = ActiveRecording{start->path, *canvas_};
+        }
+    } else if (std::holds_alternative<video::VideoRecordingStop>(command)) {
+        ports_.recorder.stop();
+    } else {
+        ports_.recorder.recover(std::get<video::VideoRecoveryRequest>(command).path);
+    }
+}
+
+void VideoProcessRuntime::stop_recording() {
+    if (recording_) {
+        ports_.recorder.stop();
+    }
+}
+
+void VideoProcessRuntime::send_recording_reports() {
+    for (auto& report : ports_.recorder.take_reports()) {
+        if (const auto* recorded = std::get_if<video::VideoRecordingReport>(&report);
+            recorded && recorded->event != video::RecordingEvent::kStarted && recording_ &&
+            recorded->path == recording_->path) {
+            recording_.reset();
+        }
+        std::visit([this](auto& message) { send(std::move(message)); }, report);
     }
 }
 
@@ -82,14 +130,7 @@ void VideoProcessRuntime::maintain_renderer() {
 }
 
 void VideoProcessRuntime::send_reports() {
-    std::vector<video::VideoToEngineMessage> replies;
-    {
-        const std::lock_guard lock(inbox_mutex_);
-        replies.swap(inbox_replies_);
-    }
-    for (const auto& reply : replies) {
-        send(reply);
-    }
+    send_recording_reports();
     for (auto& report : ports_.pipeline.take_source_reports()) {
         send(video::VideoSourceReport{std::move(report.source_id), report.event});
     }
@@ -120,16 +161,6 @@ void VideoProcessRuntime::send_heartbeat() {
     }
 }
 
-void VideoProcessRuntime::drain_feed() {
-    while (const auto block = ports_.feed.read(left_, right_)) {
-        if (next_sample_ && block->first_sample != *next_sample_) {
-            ++gaps_;
-        }
-        next_sample_ = block->first_sample + block->frames;
-        ++blocks_read_;
-    }
-}
-
 void VideoProcessRuntime::on_message(std::string_view message) {
     auto decoded = video::decode_engine_to_video(message);
     if (!decoded) {
@@ -151,22 +182,13 @@ void VideoProcessRuntime::on_message(std::string_view message) {
             } else if constexpr (std::is_same_v<T, video::VideoPreviewRequest>) {
                 const std::lock_guard lock(inbox_mutex_);
                 inbox_preview_ = m.enabled;
-            } else if constexpr (std::is_same_v<T, video::VideoRecordingStart>) {
-                // エンコーダーと録画ファイルの部品をまだ組み込んでいないので、録画は始めずに
-                // 失敗を返す。pa-engine は録画を STOPPED のままにして利用者に知らせる。
-                const std::lock_guard lock(inbox_mutex_);
-                inbox_replies_.emplace_back(
-                    video::VideoRecordingReport{std::move(m.path), video::RecordingEvent::kFailed,
-                                                video::RecordingFailure::kEncoderUnavailable});
-            } else if constexpr (std::is_same_v<T, video::VideoRecoveryRequest>) {
-                // 同じ理由で、復旧も行わずに失敗を返す。目印は残るので、組み込んだ後の起動で
-                // 復旧できる。
-                const std::lock_guard lock(inbox_mutex_);
-                inbox_replies_.emplace_back(
-                    video::VideoRecoveryReport{std::move(m.path), video::RecoveryOutcome::kFailed});
             } else {
-                // 録画していないので、止めるものがない。
-                static_assert(std::is_same_v<T, video::VideoRecordingStop>);
+                // 録画の求めは、番組の状態と違って最新だけでなく、届いた順にすべて渡す。
+                static_assert(std::is_same_v<T, video::VideoRecordingStart> ||
+                              std::is_same_v<T, video::VideoRecordingStop> ||
+                              std::is_same_v<T, video::VideoRecoveryRequest>);
+                const std::lock_guard lock(inbox_mutex_);
+                inbox_recording_.emplace_back(std::move(m));
             }
         },
         decoded.value());

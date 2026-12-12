@@ -4,15 +4,18 @@
 // - pa-engine とのパイプにつながったら hello を送り、以後 kHeartbeatInterval ごとに heartbeat を
 //   送る。pa-engine はこれが途切れたらハングとみなして終わらせる
 // - pa-engine から shutdown を受けたか、パイプが切れたら、止まるよう知らせる
-// - 録画と外部出力の音声のリングを読み、スロットを空ける。読んだ音声を使うエンコードは V7 で
-//   足す。それまでは読んで捨て、サンプル位置の飛び（pa-engine が捨てたブロック）を数える
+// - pa-engine から受けた録画の開始、停止、復旧を、録画（VideoRecorder）に渡し、録画の結果を
+//   pa-engine へ送る。録画と外部出力の音声のリングは、録画のエンコードスレッドが読む
 // - pa-engine から受けた番組の状態とプレビューの購読を、映像のパイプライン（VideoPipeline）に
 //   反映する。受信スレッドは最新の値を預けるだけにし、反映はコントロールスレッドで行う
 //   （ソースの取り込みの開始と破棄はコントロールスレッドで行う約束のため）
 // - パイプラインからのソースの取り込みの状態と、プレビューの JPEG を pa-engine へ送る
 // - 合成の部品（GPU のデバイス）を、起動したときと、デバイスが失われたときに作り直す。作れなければ
-//   kRendererRetryInterval ごとに作り直す。その間も音声のリングは読み続ける
-// 合成スレッドは持たない（コンポジションルートが回し、VideoPipeline::compose_tick() を呼ぶ）。
+//   kRendererRetryInterval ごとに作り直す
+// -
+// 録画中にキャンバスの大きさかフレームレートが変わったら、録画を止める（エンコーダーは作ったときの
+//   大きさでしかエンコードできない）。ファイルはそこまでで正しく閉じる
+// 合成スレッド、エンコードスレッド、録画の書き出しスレッドは持たない（コンポジションルートが回す）。
 // OS に依存しないので、Linux の CI で単体テストする。
 #pragma once
 
@@ -20,17 +23,20 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "vocroz/common/ports/clock.h"
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/control_protocol/ports/message_channel.h"
 #include "vocroz/control_protocol/ports/message_listener.h"
-#include "vocroz/video/audio_feed_reader.h"
 #include "vocroz/video/link_messages.h"
 #include "vocroz/video/program_state.h"
+#include "vocroz/video/video_canvas.h"
 #include "vocroz/video/video_pipeline.h"
+#include "vocroz/video/video_recorder.h"
 
 #include "renderer_factory.h"
 
@@ -46,14 +52,14 @@ public:
     struct Ports {
         /// pa-engine とのパイプ（pa-video がクライアント）。
         control_protocol::MessageChannel& link;
-        /// 録画と外部出力の音声のリングの読み手。
-        video::AudioFeedReader& feed;
         const common::Clock& clock;
         common::Logger& logger;
         /// 映像のパイプライン（合成スレッドと共有する）。
         video::VideoPipeline& pipeline;
         /// 合成の部品の作成。
         RendererFactory& renderers;
+        /// 録画（エンコードスレッドと書き出しスレッドと共有する）。
+        video::VideoRecorder& recorder;
     };
 
     explicit VideoProcessRuntime(Ports ports);
@@ -62,9 +68,20 @@ public:
     /// hello を送れなければ止まるよう知らせる。
     void start();
 
-    /// 周期処理（kControlTickInterval ごと）。heartbeat の時刻なら送り、リングを読み、受け取った
-    /// 状態をパイプラインに反映し、パイプラインの知らせを送る。
+    /// 周期処理（kControlTickInterval ごと）。heartbeat の時刻なら送り、受け取った状態を
+    /// パイプラインに、録画の求めを録画に渡し、パイプラインと録画の知らせを送る。
     void tick();
+
+    /// 録画中なら止める（pa-engine の shutdown を受けた後、ファイルを正しく閉じるため）。
+    void stop_recording();
+
+    /// 録画の結果だけを送る（終了の前に、録画を閉じ終えるのを待つ間に呼ぶ）。
+    void send_recording_reports();
+
+    /// 録画を始めてから、止まった（または失敗した）知らせをまだ受けていなければ true。
+    [[nodiscard]] bool recording() const noexcept {
+        return recording_.has_value();
+    }
 
     /// 止まるよう知らされていれば true（shutdown を受けたか、パイプが切れた）。
     [[nodiscard]] bool stop_requested() const noexcept {
@@ -76,24 +93,16 @@ public:
         return shutdown_received_.load(std::memory_order_acquire);
     }
 
-    /// リングから読んだブロックの累計。
-    [[nodiscard]] std::uint64_t blocks_read() const noexcept {
-        return blocks_read_;
-    }
-
-    /// サンプル位置が前のブロックの続きでなかった回数（pa-engine が捨てた区間の数）。
-    [[nodiscard]] std::uint64_t gaps() const noexcept {
-        return gaps_;
-    }
-
     // --- control_protocol::MessageListener（パイプの受信スレッド） ---
     void on_message(std::string_view message) override;
     void on_closed() override;
 
 private:
     void send_heartbeat();
-    void drain_feed();
     void apply_inbox();
+    void apply_recording_command(
+        const std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
+                           video::VideoRecoveryRequest>& command);
     void maintain_renderer();
     void send_reports();
     void send(const video::VideoToEngineMessage& message);
@@ -101,11 +110,14 @@ private:
     Ports ports_;
     common::Clock::TimePoint next_heartbeat_{};
     std::uint64_t heartbeat_sequence_ = 0;
-    std::optional<std::uint64_t> next_sample_;
-    std::uint64_t blocks_read_ = 0;
-    std::uint64_t gaps_ = 0;
-    std::vector<float> left_;
-    std::vector<float> right_;
+    // 最後に反映したキャンバス（まだ状態を受けていなければ std::nullopt）。
+    std::optional<video::VideoCanvas> canvas_;
+    // 録画中のファイルとキャンバス。
+    struct ActiveRecording {
+        std::string path;
+        video::VideoCanvas canvas;
+    };
+    std::optional<ActiveRecording> recording_;
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> shutdown_received_{false};
     // 合成の部品を作り直す必要がある（起動直後、作れなかった、デバイスが失われた）。
@@ -115,8 +127,10 @@ private:
     std::mutex inbox_mutex_;
     std::optional<video::VideoProgramState> inbox_state_;
     std::optional<bool> inbox_preview_;
-    // 受信スレッドが預けた、コントロールスレッドから送る返事（録画と復旧の結果）。
-    std::vector<video::VideoToEngineMessage> inbox_replies_;
+    // 受信スレッドが預けた録画の求め（届いた順に渡す）。
+    std::vector<std::variant<video::VideoRecordingStart, video::VideoRecordingStop,
+                             video::VideoRecoveryRequest>>
+        inbox_recording_;
 };
 
 }  // namespace vocroz::pa_video
