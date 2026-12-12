@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# 毎月 2 日に、C++ の外部ライブラリ（cmake/*.cmake で固定したもの）の既知の脆弱性を OSV で確かめ、
+# 該当があれば Issue を作る。Dependabot は CMake の FetchContent で取得するライブラリを見られないため。
+# 手動実行もできる。外部サービスの鍵は使わない（OSV の API は鍵が要らない）。
+name: C++ dependency audit
+
+on:
+  schedule:
+    - cron: "0 0 2 * *"  # 毎月 2 日 09:00 JST（1 日の定期リファクタリングの Issue と重ねない）
+  workflow_dispatch:
+
+permissions:
+  # cmake/*.cmake とスクリプトを読む。
+  contents: read
+  # 該当があったときに Issue を作る。
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    # ライブラリの履歴（コミットだけ）の取得と OSV への問い合わせで、ふだんは数分で終わる。
+    # 取得先が応答しないときに、既定の上限の 6 時間まで待ち続けないよう打ち切る。
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # アクションはタグではなくコミットの SHA で固定し、タグ名をコメントに残す（タグは付け替えられるため）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 読み取りと判定の規則が壊れたまま「該当なし」と報告しないよう、先に単体テストを通す。
+      - name: Test the audit script
+        run: python3 -B .github/scripts/cpp_deps_osv_test.py
+      # 確かめられなかった（取得や問い合わせの失敗）ときはこのステップが失敗し、ワークフローの失敗として残る。
+      - name: Query OSV
+        id: audit
+        run: |
+          python3 -B .github/scripts/cpp_deps_osv.py --cmake-dir cmake --report report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      # 同じ月に手動で再実行したときに Issue が増えないよう、同じ題名の開いた Issue があれば本文を置き換える。
+      - name: Open or update issue
+        if: steps.audit.outputs.findings != '0'
+        run: |
+          title="C++ の外部ライブラリの既知の脆弱性 $(date -u +%Y-%m)"
+          number=$(gh issue list --state open --label "type: build" --search "\"$title\" in:title" \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$title" --label "type: build" --body-file report.md
+          fi
