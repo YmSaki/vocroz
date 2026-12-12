@@ -14,6 +14,9 @@ permissions:
 jobs:
   open-issue:
     runs-on: ubuntu-24.04
+    # Issue を 1 件作るだけなので数十秒で終わる。GitHub の API が応答しないときに、
+    # 既定の上限の 6 時間まで待ち続けないよう打ち切る。
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
