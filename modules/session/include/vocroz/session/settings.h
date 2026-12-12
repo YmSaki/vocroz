@@ -108,6 +108,10 @@ struct HostSettings {
     control_protocol::RecorderConfig recorder;
     /// 映像の番組（キャンバス、ソース、シーン、番組のシーン）。
     SavedVideo video;
+    /// 映像の外部出力の設定（宛先、ポート、latency、鍵長、stream ID）。送信中かどうかは保存せず、
+    /// 起動時は必ず止めた状態から始める。passphrase は秘密情報なので SecretStore に分けて保存する
+    /// （docs/adr/0046-video-architecture.md）。
+    control_protocol::VideoOutputConfig video_output;
 
     friend bool operator==(const HostSettings&, const HostSettings&) = default;
 };

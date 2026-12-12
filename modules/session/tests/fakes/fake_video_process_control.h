@@ -56,6 +56,27 @@ public:
         recoveries.push_back(path);
     }
 
+    void start_stream(const video::StreamTarget& target) override {
+        stream_requests.push_back(StreamRequest::kStart);
+        last_stream_target = target;
+    }
+
+    void stop_stream() override {
+        stream_requests.push_back(StreamRequest::kStop);
+    }
+
+    void test_stream(const video::StreamTarget& target) override {
+        stream_requests.push_back(StreamRequest::kTest);
+        last_stream_target = target;
+    }
+
+    /// 外部出力の求めの種類。
+    enum class StreamRequest { kStart, kStop, kTest };
+    /// 外部出力の求め（順に）。
+    std::vector<StreamRequest> stream_requests;
+    /// 最後の start_stream() か test_stream() の宛先。
+    std::optional<video::StreamTarget> last_stream_target;
+
     /// start_recording() に渡されたメディアフォルダ（順に）。
     std::vector<std::string> recording_folders;
     /// start_recording() が返す失敗。std::nullopt なら成功する。

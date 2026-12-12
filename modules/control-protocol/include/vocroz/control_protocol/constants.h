@@ -64,6 +64,22 @@ inline constexpr std::size_t kMaxExternalOutputHostBytes = 253;
 /// 長さに、前後の空白の余裕を足す。形式の検証は session が行う。
 inline constexpr std::size_t kMaxSrtpKeyBytes = 64;
 
+/// 映像の外部出力（SRT）の宛先のポートの既定値。配信ソフト（OBS など）の SRT の例でよく使われる
+/// ポート。受信側の待ち受けと合わせる（docs/adr/0046-video-architecture.md）。
+inline constexpr std::uint16_t kDefaultVideoOutputPort = 9000;
+/// 映像の外部出力の宛先のホスト名の最大バイト数（DNS の名前の上限）。
+inline constexpr std::size_t kMaxVideoOutputHostBytes = 253;
+/// 映像の外部出力の SRT の latency の範囲と既定（ms）。video の StreamTarget と同じ値にする
+/// （session が同じことを確かめる）。
+inline constexpr std::uint32_t kMinVideoOutputLatencyMs = 20;
+inline constexpr std::uint32_t kMaxVideoOutputLatencyMs = 8000;
+inline constexpr std::uint32_t kDefaultVideoOutputLatencyMs = 120;
+/// 映像の外部出力の SRT の stream ID の最大バイト数（libsrt の上限）。
+inline constexpr std::size_t kMaxVideoOutputStreamIdBytes = 512;
+/// 映像の外部出力の SRT の passphrase の長さ（バイト。SRT の仕様の 10〜79 文字）。
+inline constexpr std::size_t kMinVideoOutputPassphraseBytes = 10;
+inline constexpr std::size_t kMaxVideoOutputPassphraseBytes = 79;
+
 /// プラグインの識別子の上限（バイト）。JUCE の識別子は「形式-名前-ファイルのハッシュ-ID」で、
 /// 名前の長さで変わる（多くは 60 バイト前後）。長い製品名でも収まり、挿入の上限（32）まで並べても
 /// スナップショットが kMaxMessageBytes

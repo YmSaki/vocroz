@@ -281,6 +281,37 @@ enum class VideoRecorderResult {
     kProcessFailed,
 };
 
+/// 映像の外部出力（SRT 上の MPEG-TS）の状態（docs/adr/0046-video-architecture.md）。
+/// 起動時と映像のプロセスの再起動の後は必ず STOPPED から始める（初期ミュートと同じ考え方）。
+enum class VideoOutputState {
+    kStopped,     ///< STOPPED: 送っていない
+    kConnecting,  ///< CONNECTING: 受信側への接続を待っている
+    kRunning,     ///< RUNNING: 受信側に接続して送信中
+    kTesting,  ///< TESTING: 接続テスト中（接続の確立までを確かめ、何も送らずに切る）
+};
+
+/// 映像の外部出力の SRT の AES の鍵長。受信側の設定と合わせる。
+enum class VideoOutputKeyLength {
+    kAes128,  ///< AES_128: 既定。ほぼすべての受信側が対応する
+    kAes256,  ///< AES_256
+};
+
+/// 映像の外部出力の開始、送信中、接続テストの結果。失敗はどれも外部出力だけを止め、音声と録画は
+/// 止めない。
+enum class VideoOutputResult {
+    kOk,             ///< OK: 接続できた（開始か接続テスト）
+    kResolveFailed,  ///< RESOLVE_FAILED: 宛先のホスト名を解決できなかった
+    kConnectFailed,  ///< CONNECT_FAILED: 受信側が応答しない（待ち受けていない、ファイアウォール）
+    /// REJECTED: 受信側に断られた（passphrase か鍵長の不一致、受信側が暗号化していない、stream ID）
+    kRejected,
+    kConnectionLost,  ///< CONNECTION_LOST: 送信中に接続が切れた
+    kEncoderUnavailable,  ///< ENCODER_UNAVAILABLE: H.264 か AAC のエンコーダーがこの PC にない
+    kEncodeFailed,  ///< ENCODE_FAILED: エンコードに失敗した
+    kDeviceLost,    ///< DEVICE_LOST: GPU のデバイスが失われた
+    /// PROCESS_FAILED: 映像のプロセスが終了したか、応答しなくなった
+    kProcessFailed,
+};
+
 /// 更新の確認と適用の状態（docs/adr/0013-installer-and-updater.md）。
 /// 正本は pa-engine ではなく remote-pa が持つ（pa-updater を起動するのが remote-pa のため）。
 enum class UpdateState {

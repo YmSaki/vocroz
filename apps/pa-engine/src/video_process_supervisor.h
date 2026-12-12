@@ -81,6 +81,9 @@ public:
         std::function<void(const video::VideoRecordingReport& report)> on_recording_report;
         /// pa-video が復旧の結果を知らせた（session の on_video_recovery_report へ）。
         std::function<void(const video::VideoRecoveryReport& report)> on_recovery_report;
+        /// pa-video が外部出力の開始、停止、失敗、接続テストの結果を知らせた（session の
+        /// on_video_stream_report へ）。
+        std::function<void(const video::VideoStreamReport& report)> on_stream_report{};
     };
 
     /// メディアフォルダの下にテイクのフォルダを作り、録画のファイルを決める関数。
@@ -117,6 +120,12 @@ public:
     start_recording(const std::string& media_folder) override;
     void stop_recording() override;
     void recover_recording(const std::string& path) override;
+    /// 動いていればすぐに、起動中なら接続したときに、外部出力の求めを受けた順に送る。起動し直しを
+    /// またいで覚えておき、自動の再起動の上限を超えて FAILED になったら捨てる。宛先は記録しない
+    /// （passphrase を含むため）。
+    void start_stream(const video::StreamTarget& target) override;
+    void stop_stream() override;
+    void test_stream(const video::StreamTarget& target) override;
 
     /// pa-video からのメッセージを受け取る。パイプの受信スレッドから、コントロールスレッドへ
     /// 移してから呼ぶ。不正なメッセージは捨てて記録する。
@@ -166,6 +175,10 @@ private:
     std::optional<std::string> pending_recording_start_;
     // 接続を待っている復旧の求め（ファイルのパス）。
     std::vector<std::string> pending_recoveries_;
+    // 接続を待っている外部出力の求め（開始、停止、接続テスト）。受けた順に送る。pa-video は開始の
+    // 求めごとに終わりの知らせを返し、session はその数で古い知らせを見分けるので、停止で開始を
+    // 取り消さずにそのまま送る。
+    std::vector<video::EngineToVideoMessage> pending_streams_;
     std::optional<std::string> latest_preview_;
 };
 

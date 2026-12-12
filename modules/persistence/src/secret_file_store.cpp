@@ -25,6 +25,8 @@ std::string_view slot_name(SecretSlot slot) noexcept {
             return "client-static-key";
         case SecretSlot::kExternalOutputKey:
             return "external-output-key";
+        case SecretSlot::kVideoOutputPassphrase:
+            return "video-output-passphrase";
     }
     return "unknown";
 }

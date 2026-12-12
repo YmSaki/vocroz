@@ -56,6 +56,12 @@ struct StreamTarget {
 /// スレッド安全性: 純粋関数で、どのスレッドからも呼び出し可能。
 [[nodiscard]] bool is_valid_stream_target(const StreamTarget& target) noexcept;
 
+/// 宛先の設定（passphrase を除く）として受け付けられるか（ホスト名が上限以内で制御文字を含まない、
+/// ポートが 0 でない、latency が範囲内、stream ID が上限以内で制御文字を含まない）。ホスト名は
+/// 空でもよい（未設定。保存する設定はこの状態からも始まる）。passphrase は見ない。
+/// スレッド安全性: 純粋関数で、どのスレッドからも呼び出し可能。
+[[nodiscard]] bool is_valid_stream_settings(const StreamTarget& target) noexcept;
+
 /// passphrase として受け付けられるか（10〜79 バイトで、制御文字を含まない）。
 /// スレッド安全性: 純粋関数で、どのスレッドからも呼び出し可能。
 [[nodiscard]] bool is_valid_stream_passphrase(const std::string& passphrase) noexcept;

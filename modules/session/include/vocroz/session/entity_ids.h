@@ -39,4 +39,7 @@ inline constexpr const char* kVideoEntityId = "video";
 /// 番組の映像の録画の entity_id（docs/adr/0046-video-architecture.md）。
 inline constexpr const char* kVideoRecorderEntityId = "video_recorder";
 
+/// 映像の外部出力（SRT）の entity_id（docs/adr/0046-video-architecture.md）。
+inline constexpr const char* kVideoOutputEntityId = "video_output";
+
 }  // namespace vocroz::session

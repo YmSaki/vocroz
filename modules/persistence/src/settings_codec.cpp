@@ -476,6 +476,47 @@ std::optional<control_protocol::RecorderConfig> read_recorder(const json& object
     return config;
 }
 
+// 映像の外部出力の設定（docs/adr/0046-video-architecture.md）。passphrase は秘密情報なので、
+// ここではなく SecretStore に保存する。値の規則（制御文字など）は session が戻すときに確かめる。
+json video_output_to_json(const control_protocol::VideoOutputConfig& config) {
+    return {{"host", config.host},
+            {"port", config.port},
+            {"latency_ms", config.latency_ms},
+            {"key_length", config.key_length == control_protocol::VideoOutputKeyLength::kAes256
+                               ? "aes256"
+                               : "aes128"},
+            {"stream_id", config.stream_id}};
+}
+
+std::optional<control_protocol::VideoOutputConfig> read_video_output(const json& object) {
+    auto host = read_string(object, "host");
+    const auto port = read_unsigned(object, "port");
+    const auto latency = read_unsigned(object, "latency_ms");
+    const auto key_length = read_string(object, "key_length");
+    auto stream_id = read_string(object, "stream_id");
+    if (!host || !port || !latency || !key_length || !stream_id || *port == 0 ||
+        *port > std::numeric_limits<std::uint16_t>::max() ||
+        *latency < control_protocol::kMinVideoOutputLatencyMs ||
+        *latency > control_protocol::kMaxVideoOutputLatencyMs ||
+        host->size() > control_protocol::kMaxVideoOutputHostBytes ||
+        stream_id->size() > control_protocol::kMaxVideoOutputStreamIdBytes) {
+        return std::nullopt;
+    }
+    control_protocol::VideoOutputConfig config;
+    if (*key_length == "aes128") {
+        config.key_length = control_protocol::VideoOutputKeyLength::kAes128;
+    } else if (*key_length == "aes256") {
+        config.key_length = control_protocol::VideoOutputKeyLength::kAes256;
+    } else {
+        return std::nullopt;
+    }
+    config.host = std::move(*host);
+    config.port = static_cast<std::uint16_t>(*port);
+    config.latency_ms = static_cast<std::uint32_t>(*latency);
+    config.stream_id = std::move(*stream_id);
+    return config;
+}
+
 // --- 映像の番組（docs/adr/0046-video-architecture.md） ---
 // ソースの種類の名前も、ルーティングと同じく設定ファイルの形式として固定する。
 // 値の規則（ID の形式、上限、配置の範囲）は起動時に video のドメインが確かめ、合わないソースと
@@ -671,6 +712,7 @@ std::string encode_host_settings(const session::HostSettings& settings) {
     root["external_output"] = external_output_to_json(settings.external_output);
     root["recorder"] = recorder_to_json(settings.recorder);
     root["video"] = video_to_json(settings.video);
+    root["video_output"] = video_output_to_json(settings.video_output);
     return dump(root);
 }
 
@@ -753,6 +795,18 @@ std::optional<session::HostSettings> decode_host_settings_with(
             return std::nullopt;
         }
         settings.video = std::move(*video);
+    }
+    // 映像の外部出力を保存する前のバージョンのファイルにはこの値がないので、未設定のまま読む。
+    if (root->contains("video_output")) {
+        const auto section = root->find("video_output");
+        if (!section->is_object()) {
+            return std::nullopt;
+        }
+        auto video_output = read_video_output(*section);
+        if (!video_output) {
+            return std::nullopt;
+        }
+        settings.video_output = std::move(*video_output);
     }
     return settings;
 }

@@ -416,6 +416,11 @@ void CompositionRoot::create_video_process() {
                 if (session_) {
                     session_->on_video_recovery_report(report);
                 }
+            },
+            [this](const video::VideoStreamReport& report) {
+                if (session_) {
+                    session_->on_video_stream_report(report);
+                }
             }});
     video_link_receiver_ = std::make_unique<VideoLinkReceiver>(
         loop_, [this](std::string_view message) { video_supervisor_->on_link_message(message); },

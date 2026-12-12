@@ -54,9 +54,10 @@ void HostCommandHandler::handle_ui_message(const cp::UiToEngineMessage& message)
                 // プラグインの状態と一覧はスナップショットに入りきらないので、続けて送る。
                 ctx_.publish_plugins();
                 ctx_.publish_plugin_catalog();
-                // 映像の録画の状態は、映像の番組の前に送る（映像のプロセスの状態を最後に送る順を
+                // 映像の録画と外部出力の状態は、映像の番組の前に送る（映像のプロセスの状態を最後に送る順を
                 // 変えない）。
                 ctx_.video_recorder.publish();
+                ctx_.video_output.publish();
                 // 映像のソースとシーンも 1 つずつのイベントにしないと入りきらないので、続けて送る。
                 ctx_.video.publish_all();
             } else if constexpr (std::is_same_v<M, cp::DiscreteCommand>) {
@@ -119,6 +120,9 @@ std::optional<cp::Revision> HostCommandHandler::revision_of(const std::string& e
     }
     if (entity_id == kVideoRecorderEntityId) {
         return ctx_.video_recorder.info().revision;
+    }
+    if (entity_id == kVideoOutputEntityId) {
+        return ctx_.video_output.info().revision;
     }
     return ctx_.video.revision_of(entity_id);
 }
@@ -216,6 +220,18 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                            ? ctx_.video_recorder.set_recording(body.recording,
                                                                ctx_.media.recorder().config.folder)
                            : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::SetVideoOutputConfig>) {
+                return id == kVideoOutputEntityId ? set_video_output_config(body.config)
+                                                  : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::SetVideoOutputPassphrase>) {
+                return id == kVideoOutputEntityId ? set_video_output_passphrase(body.passphrase)
+                                                  : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::SetVideoOutputRunning>) {
+                // 送信中かどうかは保存する状態ではないので、saved() を通さない。
+                return id == kVideoOutputEntityId ? ctx_.video_output.set_running(body.running)
+                                                  : invalid_state();
+            } else if constexpr (std::is_same_v<B, cp::TestVideoOutput>) {
+                return id == kVideoOutputEntityId ? ctx_.video_output.test() : invalid_state();
             } else {
                 static_assert(
                     std::is_same_v<B, cp::Join> || std::is_same_v<B, cp::Leave> ||
@@ -586,6 +602,35 @@ HostCommandHandler::CommandResult HostCommandHandler::test_external_output() {
     return book.info().revision;
 }
 
+// --- 映像の外部出力 ---
+
+HostCommandHandler::CommandResult HostCommandHandler::set_video_output_config(
+    const cp::VideoOutputConfig& config) {
+    const auto before = ctx_.video_output.info().revision;
+    auto result = ctx_.video_output.set_config(config);
+    if (result && result.value() != before) {
+        ctx_.settings.video_output = config;
+        ctx_.save_settings();
+    }
+    return result;
+}
+
+HostCommandHandler::CommandResult HostCommandHandler::set_video_output_passphrase(
+    const std::string& passphrase) {
+    auto result = ctx_.video_output.set_passphrase(passphrase);
+    if (!result) {
+        return result;
+    }
+    std::vector<std::uint8_t> bytes(passphrase.begin(), passphrase.end());
+    if (!ctx_.ports.secrets.save(SecretSlot::kVideoOutputPassphrase, bytes)) {
+        // 保存できなくても今回の起動では使える。次の起動では未設定に戻るので記録だけ残す
+        // （passphrase そのものは記録しない）。
+        ctx_.log(common::LogLevel::kWarning, "映像の外部出力の passphrase を保存できませんでした");
+    }
+    std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
+    return result;
+}
+
 HostCommandHandler::CommandResult HostCommandHandler::rescan_plugins() {
     ctx_.ports.plugin_scan.request_rescan();
     // スキャンのスレッドが始めたと知らせる前に、すぐ「スキャン中」を見せる。
@@ -747,8 +792,9 @@ HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::str
 
 HostCommandHandler::CommandResult HostCommandHandler::apply_video(const std::string& id,
                                                                   const cp::SetVideoCanvas& body) {
-    // 録画中はキャンバスを変えない。エンコーダーは録画を始めたときの大きさでしかエンコードできない。
-    if (id != kVideoEntityId || ctx_.video_recorder.recording()) {
+    // 録画中と外部出力の接続中、送信中はキャンバスを変えない。エンコーダーは始めたときの大きさで
+    // しかエンコードできない（録画と外部出力はエンコーダーを共有する）。
+    if (id != kVideoEntityId || ctx_.video_recorder.recording() || ctx_.video_output.active()) {
         return invalid_state();
     }
     return saved(ctx_.video.set_canvas(body.canvas));

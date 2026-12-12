@@ -244,6 +244,10 @@ public:
     /// 止まったら、録画を PROCESS_FAILED で止めて通知を出し、次に接続したときに復旧を求める。
     void on_video_process_state(control_protocol::VideoProcessState state);
 
+    /// 映像のプロセスから外部出力の知らせが届いた（docs/adr/0046-video-architecture.md）。今の求めの
+    /// ものなら video_output の状態と結果に反映し、失敗と接続テストの結果は通知を出す。
+    void on_video_stream_report(const video::VideoStreamReport& report);
+
     /// 録画と録音のファイルを置くメディアフォルダ（UTF-8）。設定がなければ既定のフォルダ。
     /// 起動時に、異常終了で閉じられなかった録画を探すのに使う。
     [[nodiscard]] std::string media_folder() const;

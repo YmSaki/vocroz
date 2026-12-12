@@ -247,6 +247,27 @@ void read_fields(ObjectReader& r, SetVideoRecording& command) {
     command.recording = r.boolean("recording");
 }
 
+void write_fields(nlohmann::json& out, const SetVideoOutputConfig& command) {
+    out["config"] = write_json(command.config);
+}
+void read_fields(ObjectReader& r, SetVideoOutputConfig& command) {
+    command.config = r.nested<VideoOutputConfig>("config", read_video_output_config);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoOutputPassphrase& command) {
+    out["passphrase"] = command.passphrase;
+}
+void read_fields(ObjectReader& r, SetVideoOutputPassphrase& command) {
+    command.passphrase = r.text("passphrase", kPassphraseRule);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoOutputRunning& command) {
+    out["running"] = command.running;
+}
+void read_fields(ObjectReader& r, SetVideoOutputRunning& command) {
+    command.running = r.boolean("running");
+}
+
 void write_fields(nlohmann::json& out, const SetVideoLayerGeometry& command) {
     out["entity_id"] = command.entity_id;
     out["seq"] = command.seq;

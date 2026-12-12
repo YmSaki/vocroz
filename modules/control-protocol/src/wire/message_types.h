@@ -126,6 +126,15 @@ template <>
 inline constexpr std::string_view kMessageType<CheckUpdate> = "check_update";
 template <>
 inline constexpr std::string_view kMessageType<ApplyUpdate> = "apply_update";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoOutputConfig> = "set_video_output_config";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoOutputPassphrase> =
+    "set_video_output_passphrase";
+template <>
+inline constexpr std::string_view kMessageType<SetVideoOutputRunning> = "set_video_output_running";
+template <>
+inline constexpr std::string_view kMessageType<TestVideoOutput> = "test_video_output";
 // エンジンから UI へ。
 template <>
 inline constexpr std::string_view kMessageType<MixerSnapshotEvent> = "mixer_snapshot";
@@ -195,6 +204,8 @@ template <>
 inline constexpr std::string_view kMessageType<VideoPreview> = "video_preview";
 template <>
 inline constexpr std::string_view kMessageType<EngineLost> = "engine_lost";
+template <>
+inline constexpr std::string_view kMessageType<VideoOutputUpdated> = "video_output_updated";
 
 /// 値の型の種別の名前を返す。
 template <typename T>

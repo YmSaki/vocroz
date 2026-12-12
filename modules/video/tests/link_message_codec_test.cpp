@@ -386,5 +386,18 @@ TEST(StreamTargetTest, ValidatesFields) {
     EXPECT_FALSE(is_valid_stream_passphrase(std::string(kMinStreamPassphraseBytes - 1, 'p')));
 }
 
+TEST(StreamTargetTest, SettingsAllowAnEmptyHostAndIgnoreThePassphrase) {
+    auto target = stream_target();
+    target.host.clear();
+    target.passphrase.clear();
+    EXPECT_TRUE(is_valid_stream_settings(target));
+    EXPECT_FALSE(is_valid_stream_target(target));
+    target.host = "bad\thost";
+    EXPECT_FALSE(is_valid_stream_settings(target));
+    target = stream_target();
+    target.port = 0;
+    EXPECT_FALSE(is_valid_stream_settings(target));
+}
+
 }  // namespace
 }  // namespace vocroz::video

@@ -58,6 +58,9 @@ TEST_F(SecretFileStoreTest, KeepsSlotsSeparate) {
     const auto client = store_->load(SecretSlot::kClientStaticKey);
     ASSERT_FALSE(client);
     EXPECT_EQ(client.error(), SecretError::kNotFound);
+    const auto passphrase = store_->load(SecretSlot::kVideoOutputPassphrase);
+    ASSERT_FALSE(passphrase);
+    EXPECT_EQ(passphrase.error(), SecretError::kNotFound);
 }
 
 TEST_F(SecretFileStoreTest, RejectsFileMovedFromAnotherSlot) {

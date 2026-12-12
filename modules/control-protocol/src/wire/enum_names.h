@@ -272,6 +272,39 @@ struct EnumNames<VideoRecorderResult> {
 };
 
 template <>
+struct EnumNames<VideoOutputState> {
+    static constexpr std::array<EnumName<VideoOutputState>, 4> kTable{{
+        {VideoOutputState::kStopped, "STOPPED"},
+        {VideoOutputState::kConnecting, "CONNECTING"},
+        {VideoOutputState::kRunning, "RUNNING"},
+        {VideoOutputState::kTesting, "TESTING"},
+    }};
+};
+
+template <>
+struct EnumNames<VideoOutputKeyLength> {
+    static constexpr std::array<EnumName<VideoOutputKeyLength>, 2> kTable{{
+        {VideoOutputKeyLength::kAes128, "AES_128"},
+        {VideoOutputKeyLength::kAes256, "AES_256"},
+    }};
+};
+
+template <>
+struct EnumNames<VideoOutputResult> {
+    static constexpr std::array<EnumName<VideoOutputResult>, 9> kTable{{
+        {VideoOutputResult::kOk, "OK"},
+        {VideoOutputResult::kResolveFailed, "RESOLVE_FAILED"},
+        {VideoOutputResult::kConnectFailed, "CONNECT_FAILED"},
+        {VideoOutputResult::kRejected, "REJECTED"},
+        {VideoOutputResult::kConnectionLost, "CONNECTION_LOST"},
+        {VideoOutputResult::kEncoderUnavailable, "ENCODER_UNAVAILABLE"},
+        {VideoOutputResult::kEncodeFailed, "ENCODE_FAILED"},
+        {VideoOutputResult::kDeviceLost, "DEVICE_LOST"},
+        {VideoOutputResult::kProcessFailed, "PROCESS_FAILED"},
+    }};
+};
+
+template <>
 struct EnumNames<PluginInsertFailure> {
     static constexpr std::array<EnumName<PluginInsertFailure>, 4> kTable{{
         {PluginInsertFailure::kNotFound, "NOT_FOUND"},
@@ -390,6 +423,9 @@ static_assert(is_in_declaration_order<VideoSourceStatus>());
 static_assert(is_in_declaration_order<VideoProcessState>());
 static_assert(is_in_declaration_order<VideoRecorderState>());
 static_assert(is_in_declaration_order<VideoRecorderResult>());
+static_assert(is_in_declaration_order<VideoOutputState>());
+static_assert(is_in_declaration_order<VideoOutputKeyLength>());
+static_assert(is_in_declaration_order<VideoOutputResult>());
 static_assert(is_in_declaration_order<UpdateState>());
 static_assert(is_in_declaration_order<UpdateCheckResult>());
 

@@ -25,11 +25,15 @@ bool is_valid_stream_passphrase(const std::string& passphrase) noexcept {
            passphrase.size() <= kMaxStreamPassphraseBytes && !has_control(passphrase);
 }
 
+bool is_valid_stream_settings(const StreamTarget& target) noexcept {
+    return target.host.size() <= kMaxStreamHostBytes && !has_control(target.host) &&
+           target.port != 0 && target.latency_ms >= kMinStreamLatencyMs &&
+           target.latency_ms <= kMaxStreamLatencyMs &&
+           target.stream_id.size() <= kMaxStreamIdBytes && !has_control(target.stream_id);
+}
+
 bool is_valid_stream_target(const StreamTarget& target) noexcept {
-    return !target.host.empty() && target.host.size() <= kMaxStreamHostBytes &&
-           !has_control(target.host) && target.port != 0 &&
-           target.latency_ms >= kMinStreamLatencyMs && target.latency_ms <= kMaxStreamLatencyMs &&
-           target.stream_id.size() <= kMaxStreamIdBytes && !has_control(target.stream_id) &&
+    return !target.host.empty() && is_valid_stream_settings(target) &&
            is_valid_stream_passphrase(target.passphrase);
 }
 

@@ -1860,13 +1860,14 @@ TEST_F(HostSessionTest, HelloSendsThePluginStateAndCatalogPagesAfterTheSnapshot)
     session().handle_ui_message(cp::Hello{});
 
     const auto& messages = ui_.messages();
-    // 最後は映像の録画の状態、映像の番組（ソースとシーンがなければ全体の 1 つだけ）と、映像の
-    // プロセスの状態。
-    ASSERT_EQ(messages.size(), 7U);
+    // 最後は映像の録画と外部出力の状態、映像の番組（ソースとシーンがなければ全体の 1 つだけ）と、
+    // 映像のプロセスの状態。
+    ASSERT_EQ(messages.size(), 8U);
     EXPECT_TRUE(std::holds_alternative<cp::MixerSnapshotEvent>(messages[0]));
     EXPECT_TRUE(std::holds_alternative<cp::VideoRecorderUpdated>(messages[4]));
-    EXPECT_TRUE(std::holds_alternative<cp::VideoUpdated>(messages[5]));
-    EXPECT_TRUE(std::holds_alternative<cp::VideoProcessUpdated>(messages[6]));
+    EXPECT_TRUE(std::holds_alternative<cp::VideoOutputUpdated>(messages[5]));
+    EXPECT_TRUE(std::holds_alternative<cp::VideoUpdated>(messages[6]));
+    EXPECT_TRUE(std::holds_alternative<cp::VideoProcessUpdated>(messages[7]));
     const auto& plugins = std::get<cp::PluginsUpdated>(messages[1]).plugins;
     EXPECT_EQ(plugins.entity_id, "plugins");
     EXPECT_EQ(plugins.catalog_size, 30U);
