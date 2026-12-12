@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// write_diagnostic_report() のテスト。表示名とセッション名を値ごと伏せ、ログの秘密情報を伏せ、
-// 保存した静的鍵を入れず、壊れた設定やログがなくてもレポートを書けることを確かめる。
+// write_diagnostic_report() と create_diagnostic_report() のテスト。表示名とセッション名を値ごと
+// 伏せ、ログの秘密情報を伏せ、保存した静的鍵を入れず、壊れた設定やログがなくてもレポートを書けること、
+// クラッシュダンプは一覧だけを入れて中身を入れないこと、招待トークン、鍵、個人情報がレポートに
+// 残らないことを確かめる。
 
 #include "vocroz/persistence/diagnostic_report.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <gtest/gtest.h>
+
+#include "vocroz/persistence/factories.h"
 
 #include "fakes/fake_data_protector.h"
 #include "fakes/fake_logger.h"
@@ -34,6 +41,7 @@ protected:
         in.environment = {"OS: Windows 11 23H2", R"(data: C:\Users\taro\AppData\Local\VOCROZ)"};
         in.data_dir = dir_.path();
         in.log_dir = dir_.path() / "logs";
+        in.crash_dir = dir_.path() / "crash";
         return in;
     }
 
@@ -153,6 +161,146 @@ TEST_F(DiagnosticReportTest, FailsWhenOutputCannotBeWritten) {
     const auto result = write_diagnostic_report(input(), dir_.path() / "missing" / "report.txt");
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error(), DiagnosticReportError::kWriteFailed);
+}
+
+TEST_F(DiagnosticReportTest, ListsCrashDumpsWithoutTheirContents) {
+    std::filesystem::create_directories(dir_.path() / "crash");
+    write_text(dir_.path() / "crash" / "pa-engine-20261101-120000-42.dmp", "DUMP-PAYLOAD-1");
+    write_text(dir_.path() / "crash" / "pa-engine-20261102-120000-43.dmp", "DUMP-PAYLOAD-22");
+    write_text(dir_.path() / "crash" / "readme.txt", "not a dump");
+
+    const auto report = write_report();
+    const auto newer = report.find("pa-engine-20261102-120000-43.dmp (15 バイト)");
+    const auto older = report.find("pa-engine-20261101-120000-42.dmp (14 バイト)");
+    ASSERT_NE(newer, std::string::npos);
+    ASSERT_NE(older, std::string::npos);
+    EXPECT_LT(newer, older);
+    EXPECT_FALSE(contains(report, "DUMP-PAYLOAD"));
+    EXPECT_FALSE(contains(report, "readme.txt"));
+    EXPECT_TRUE(contains(report, "中身は入れていません"));
+}
+
+TEST_F(DiagnosticReportTest, SaysSoWhenThereAreNoCrashDumps) {
+    const auto report = write_report();
+    EXPECT_TRUE(contains(report, "== クラッシュダンプ ==\n（ありません）"));
+}
+
+TEST_F(DiagnosticReportTest, OmitsCrashSectionWithoutCrashFolder) {
+    auto in = input();
+    in.crash_dir.clear();
+    const auto output = dir_.path() / "report.txt";
+    ASSERT_TRUE(write_diagnostic_report(in, output));
+    EXPECT_FALSE(contains(read_text(output), "クラッシュダンプ"));
+}
+
+// 利用者がサポートへ送るファイルに、招待トークン、鍵、個人情報が残らないことを、データフォルダに
+// それらがそろった状態から確かめる。
+TEST_F(DiagnosticReportTest, ExcludesInviteTokensKeysAndPersonalInformation) {
+    JsonSettingsStore store{dir_.path(), logger_};
+    session::HostSettings host;
+    host.session_name = "山田家の合奏";
+    host.recorder.folder = R"(D:\山田バンド\録音)";
+    host.external_output.host = "yamada-home.example.net";
+    session::SavedVideoSource source;
+    source.id = "source-1";
+    source.config.name = "山田のカメラ";
+    source.config.kind = control_protocol::VideoSourceKind::kWindow;
+    source.config.window_executable = "obs64.exe";
+    source.config.window_title = "山田様への請求書.xlsx - Excel";
+    host.video.sources.push_back(source);
+    session::SavedVideoScene scene;
+    scene.id = "scene-1";
+    scene.config.name = "山田ソロ";
+    host.video.scenes.push_back(scene);
+    ASSERT_TRUE(store.save_host(host));
+    session::ClientSettings client;
+    client.display_name = "Vo. 山田";
+    ASSERT_TRUE(store.save_client(client));
+
+    // 秘密情報のファイルとクラッシュダンプは、中身がそのまま入ってはならない。
+    std::filesystem::create_directories(dir_.path() / "secrets");
+    write_text(dir_.path() / "secrets" / "host-static-key.bin", "SECRET-STATIC-KEY-BYTES");
+    std::filesystem::create_directories(dir_.path() / "crash");
+    write_text(dir_.path() / "crash" / "remote-pa-20261101-120000-7.dmp", "RAW-PCM-AND-KEY-BYTES");
+
+    // ログには書く側の規則で入らないはずのものが、万一入っていた場合を置く。
+    std::filesystem::create_directories(dir_.path() / "logs");
+    write_text(dir_.path() / "logs" / "pa-engine.log",
+               "invite https://vocroz.example/join#ABCDE-12345-HV1EB-G480K-HBQ9Y-T4ATF-4QY32\n"
+               "code 7Z9QK-M3XRT\n"
+               "srtp key Zm9vYmFyYmF6cXV4LWJhc2U2NHVybF9zYWZlXzI1Ng\n"
+               "static 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
+               "peer 203.0.113.7:49152 lan 192.168.1.20\n"
+               R"(media C:\Users\taro.yamada\Music)"
+               "\n");
+
+    const auto report = write_report();
+    for (const std::string_view leaked :
+         {"山田", "yamada", "請求書", "ABCDE-12345", "HV1EB", "7Z9QK-M3XRT", "Zm9vYmFyYmF6cXV4",
+          "0123456789abcdef0123", "203.0.113.7", "taro", "SECRET-STATIC-KEY-BYTES",
+          "RAW-PCM-AND-KEY-BYTES"}) {
+        EXPECT_FALSE(contains(report, leaked)) << leaked;
+    }
+    // 調査に要る値は残る。
+    EXPECT_TRUE(contains(report, "obs64.exe"));
+    EXPECT_TRUE(contains(report, "192.168.1.20"));
+    EXPECT_TRUE(contains(report, "remote-pa-20261101-120000-7.dmp"));
+}
+
+TEST_F(DiagnosticReportTest, KeepsLanAddressOfExternalOutput) {
+    JsonSettingsStore store{dir_.path(), logger_};
+    session::HostSettings host;
+    host.external_output.host = "192.168.10.5";
+    ASSERT_TRUE(store.save_host(host));
+    EXPECT_TRUE(contains(write_report(), "192.168.10.5"));
+}
+
+TEST_F(DiagnosticReportTest, CreatesReportNamedByCreationTime) {
+    using namespace std::chrono;
+    auto in = input();
+    in.created_at = sys_days{2026y / December / 12} + 9h + 8min + 7s;
+    const auto directory = diagnostic_report_directory(dir_.path());
+
+    const auto created = create_diagnostic_report(in, directory);
+    ASSERT_TRUE(created);
+    EXPECT_EQ(created.value(), directory / "vocroz-diagnostic-20261212-090807.txt");
+    EXPECT_TRUE(contains(read_text(created.value()), "VOCROZ 診断レポート"));
+}
+
+TEST_F(DiagnosticReportTest, KeepsOnlyTheNewestReportsAndOtherFiles) {
+    using namespace std::chrono;
+    const auto directory = diagnostic_report_directory(dir_.path());
+    std::filesystem::create_directories(directory);
+    write_text(directory / "notes.txt", "user file");
+    auto in = input();
+    const sys_days day = 2026y / December / 12;
+    for (int i = 0; i < 7; ++i) {
+        in.created_at = day + minutes{i};
+        ASSERT_TRUE(create_diagnostic_report(in, directory));
+    }
+
+    std::vector<std::string> names;
+    for (const auto& entry : std::filesystem::directory_iterator{directory}) {
+        names.push_back(entry.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    const std::vector<std::string> expected{
+        "notes.txt",
+        "vocroz-diagnostic-20261212-000200.txt",
+        "vocroz-diagnostic-20261212-000300.txt",
+        "vocroz-diagnostic-20261212-000400.txt",
+        "vocroz-diagnostic-20261212-000500.txt",
+        "vocroz-diagnostic-20261212-000600.txt",
+    };
+    EXPECT_EQ(names, expected);
+}
+
+TEST_F(DiagnosticReportTest, CreateFailsWhenFolderCannotBeMade) {
+    // 同じ名前のファイルがあると、フォルダを作れない。
+    write_text(dir_.path() / "diagnostics", "file in the way");
+    const auto created = create_diagnostic_report(input(), dir_.path() / "diagnostics");
+    ASSERT_FALSE(created);
+    EXPECT_EQ(created.error(), DiagnosticReportError::kWriteFailed);
 }
 
 }  // namespace

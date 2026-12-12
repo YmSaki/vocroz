@@ -869,4 +869,22 @@ common::Result<UpdateInfo, DecodeError> read_update_info(const nlohmann::json& v
     });
 }
 
+nlohmann::json write_json(const DiagnosticsInfo& diagnostics) {
+    return {
+        {"entity_id", diagnostics.entity_id},
+        {"revision", diagnostics.revision},
+        {"state", enum_json(diagnostics.state)},
+    };
+}
+
+common::Result<DiagnosticsInfo, DecodeError> read_diagnostics_info(const nlohmann::json& value) {
+    return read_object<DiagnosticsInfo>(value, [](ObjectReader& r) {
+        DiagnosticsInfo diagnostics;
+        diagnostics.entity_id = r.text("entity_id", kIdentifierRule);
+        diagnostics.revision = r.counter("revision");
+        diagnostics.state = r.enumeration<DiagnosticsState>("state");
+        return diagnostics;
+    });
+}
+
 }  // namespace vocroz::control_protocol::wire

@@ -22,5 +22,11 @@ TEST(TimeFormatTest, PadsSmallFields) {
     EXPECT_EQ(format_utc_timestamp(day + 3s + 4ms), "2027-01-02T00:00:03.004Z");
 }
 
+TEST(TimeFormatTest, FormatsFileStampWithoutColonsOrSubseconds) {
+    using namespace std::chrono;
+    const sys_days day = 2027y / January / 2;
+    EXPECT_EQ(format_utc_file_stamp(day + 4h + 5min + 6s + 999ms), "20270102-040506");
+}
+
 }  // namespace
 }  // namespace vocroz::persistence::detail

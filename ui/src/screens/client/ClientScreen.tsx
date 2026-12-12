@@ -17,6 +17,7 @@ import { Fader } from "../../components/fader/Fader";
 import { kSendLevelScale } from "../../components/fader/fader-scale";
 import { Meter, type MeterSample } from "../../components/meter/Meter";
 import { MuteButton } from "../../components/mute-button/MuteButton";
+import { DiagnosticsButton } from "../../components/diagnostics-button/DiagnosticsButton";
 import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { t } from "../../i18n/i18n";
@@ -27,6 +28,7 @@ import type { InviteStore } from "../../state/invite-store";
 import type { MeterStore } from "../../state/meter-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { ToastStore } from "../../state/toast-store";
+import type { DiagnosticsStore } from "../../state/diagnostics-store";
 import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { errorHint, errorText } from "../shared/feedback";
@@ -35,6 +37,7 @@ import { loadThirdPartyNotices, useThirdPartyNotices } from "../shared/third-par
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
+import { useDiagnostics } from "../shared/use-diagnostics";
 import { useUpdate } from "../shared/use-update";
 import { connectionView } from "./client-status";
 import "./ClientScreen.css";
@@ -48,6 +51,8 @@ export interface ClientScreenProps {
   toasts: ToastStore;
   /** 更新の確認と適用の状態（remote-pa が持つ）。 */
   updates: UpdateStore;
+  /** 診断レポートの作成の状態（remote-pa が持つ）。 */
+  diagnostics: DiagnosticsStore;
   /** 起動時に渡された招待（--join や vocroz:// から）。入力欄に入れておくだけで、自動では参加しない。 */
   initialInvite?: string;
   /**
@@ -74,6 +79,7 @@ export function ClientScreen({
   meters,
   toasts,
   updates: updateStore,
+  diagnostics: diagnosticsStore,
   initialInvite = "",
   invites,
   build = kUnknownBuild,
@@ -83,6 +89,7 @@ export function ClientScreen({
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
   const updates = useUpdate(client, updateStore, toasts);
+  const diagnostics = useDiagnostics(client, diagnosticsStore, toasts);
   const [invite, setInvite] = useState(initialInvite);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -135,6 +142,12 @@ export function ClientScreen({
           pending={updates.pending}
           onCheck={updates.check}
           onApply={updates.apply}
+        />
+        <DiagnosticsButton
+          className="client-button"
+          diagnostics={diagnostics.diagnostics}
+          pending={diagnostics.pending}
+          onCreate={diagnostics.create}
         />
         <button
           type="button"

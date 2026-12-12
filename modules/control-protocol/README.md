@@ -19,6 +19,7 @@ UI とエンジンの間でやり取りするメッセージを 1 か所で定�
 | `vocroz/control_protocol/entities.h` | 状態の DTO（`SessionInfo`、`ChannelStrip`、`MasterStrip`、`PendingParticipant`、`MixerSnapshot`、`ClientSnapshot`、ルーティングの `RoutingConfig`、`RoutingInsert`、`RoutingInfo`、`RouteLevel`、外部出力の `ExternalOutputConfig`、`ExternalOutput`、プラグインの `PluginEntry`、`BlockedPluginFile`、`PluginInsertStatus`、`PluginsInfo` など）と `Revision`、`Sequence`、`GainDb` |
 | `vocroz/control_protocol/commands.h` | `UiToEngineMessage`（`Hello`、`DiscreteCommand`、`SetGain`） |
 | `vocroz/control_protocol/events.h` | `EngineToUiMessage`（スナップショット、差分イベント、プラグインの `PluginsUpdated` と `PluginCatalogPage`、`Ack`、`Reject`、`GainAck`、`Meters`、`Notice`） |
+| `vocroz/control_protocol/state_names.h` | `canonical_name()`（状態の正規名。診断レポートに状態を書くため。docs/adr/0061-diagnostic-report-from-ui.md） |
 | `vocroz/control_protocol/json_codec.h` | `decode_ui_to_engine()`、`encode_ui_to_engine()`、`decode_engine_to_ui()`、`encode_engine_to_ui()`、`DecodeError` |
 | `vocroz/control_protocol/constants.h` | `kMaxMessageBytes`、`kMinFiniteGainDb`、`kMaxGainDb`、`kMaxRoutingDelayMs`、`kMaxCounter` |
 | `vocroz/control_protocol/ports/message_channel.h` | `MessageChannel` ポート（`ipc` と `webui` が実装する） |

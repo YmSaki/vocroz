@@ -304,6 +304,13 @@ void read_fields(ObjectReader& r, UpdateUpdated& event) {
     event.update = r.nested<UpdateInfo>("update", read_update_info);
 }
 
+void write_fields(nlohmann::json& out, const DiagnosticsUpdated& event) {
+    out["diagnostics"] = write_json(event.diagnostics);
+}
+void read_fields(ObjectReader& r, DiagnosticsUpdated& event) {
+    event.diagnostics = r.nested<DiagnosticsInfo>("diagnostics", read_diagnostics_info);
+}
+
 void write_fields(nlohmann::json& out, const InviteReceived& event) {
     out["invite"] = event.invite;
 }

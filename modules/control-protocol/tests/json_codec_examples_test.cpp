@@ -180,6 +180,8 @@ TEST(JsonCodecExamplesTest, EngineToUiExamplesRoundTripAndCoverEveryTypeAndName)
                 } else if constexpr (std::is_same_v<T, UpdateUpdated>) {
                     coverage.see(event.update.state);
                     coverage.see(event.update.last_check);
+                } else if constexpr (std::is_same_v<T, DiagnosticsUpdated>) {
+                    coverage.see(event.diagnostics.state);
                 } else if constexpr (std::is_same_v<T, Reject>) {
                     coverage.see(event.error_code);
                 } else if constexpr (std::is_same_v<T, Notice>) {
@@ -217,6 +219,7 @@ TEST(JsonCodecExamplesTest, EngineToUiExamplesRoundTripAndCoverEveryTypeAndName)
     EXPECT_TRUE(coverage.covers_all_up_to(VideoSourceStatus::kUnsupported));
     EXPECT_TRUE(coverage.covers_all_up_to(UpdateState::kApplying));
     EXPECT_TRUE(coverage.covers_all_up_to(UpdateCheckResult::kFailed));
+    EXPECT_TRUE(coverage.covers_all_up_to(DiagnosticsState::kCreating));
 }
 
 }  // namespace

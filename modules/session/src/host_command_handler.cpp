@@ -240,7 +240,10 @@ HostCommandHandler::CommandResult HostCommandHandler::apply(const cp::DiscreteCo
                     std::is_same_v<B, cp::SelectMidiInput> ||
                     // 更新の確認と適用は remote-pa が受け持ち、エンジンには届かない
                     // （docs/adr/0013-installer-and-updater.md）。
-                    std::is_same_v<B, cp::CheckUpdate> || std::is_same_v<B, cp::ApplyUpdate>);
+                    std::is_same_v<B, cp::CheckUpdate> || std::is_same_v<B, cp::ApplyUpdate> ||
+                    // 診断レポートも remote-pa が受け持つ
+                    // （docs/adr/0061-diagnostic-report-from-ui.md）。
+                    std::is_same_v<B, cp::CreateDiagnosticReport>);
                 return invalid_state();
             }
         },

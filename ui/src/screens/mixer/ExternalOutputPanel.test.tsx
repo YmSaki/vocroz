@@ -14,6 +14,7 @@ import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { PluginStore } from "../../state/plugin-store";
 import { ToastStore } from "../../state/toast-store";
+import { DiagnosticsStore } from "../../state/diagnostics-store";
 import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
 import { connectNotices } from "../shared/feedback";
@@ -67,6 +68,7 @@ beforeEach(async () => {
       linkStats={new LinkStatsStore()}
       toasts={toasts}
       updates={new UpdateStore()}
+      diagnostics={new DiagnosticsStore()}
       plugins={new PluginStore()}
       onOpenRouting={() => {}}
       onOpenMedia={() => {}}

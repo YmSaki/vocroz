@@ -15,15 +15,18 @@ import { MixerStore } from "../../state/mixer-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { PluginStore } from "../../state/plugin-store";
 import { ToastStore } from "../../state/toast-store";
+import { DiagnosticsStore } from "../../state/diagnostics-store";
 import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
 import { connectContinuousFeedback, connectNotices } from "../shared/feedback";
+import { kFakeDiagnosticsMs } from "../../ipc/fake-engine/fake-diagnostics";
 import { MixerScreen } from "./MixerScreen";
 
 let timers: FakeTimers;
 let engine: FakeMixerEngine;
 let toasts: ToastStore;
 let updates: UpdateStore;
+let diagnostics: DiagnosticsStore;
 let openedRouting: number;
 let openedProduction: number;
 
@@ -46,6 +49,7 @@ beforeEach(async () => {
   toasts = new ToastStore(timers, () => 0);
   const linkStats = new LinkStatsStore();
   updates = new UpdateStore();
+  diagnostics = new DiagnosticsStore();
   const plugins = new PluginStore();
   openedRouting = 0;
   openedProduction = 0;
@@ -54,6 +58,7 @@ beforeEach(async () => {
     plugins.apply(m);
     engineLink.apply(m);
     updates.apply(m);
+    diagnostics.apply(m);
     if (m.type === "link_stats") linkStats.apply(m);
   });
   connectContinuousFeedback(client, optimistic, toasts);
@@ -68,6 +73,7 @@ beforeEach(async () => {
       linkStats={linkStats}
       toasts={toasts}
       updates={updates}
+      diagnostics={diagnostics}
       plugins={plugins}
       onOpenRouting={() => {
         openedRouting += 1;
@@ -309,6 +315,24 @@ describe("更新", () => {
     await advance(20);
     expect(screen.getByText("更新しています…")).toBeTruthy();
     expect(engine.updates.info().state).toBe("APPLYING");
+  });
+});
+
+describe("診断レポート", () => {
+  it("ツールバーから作り、作成中は押せず、作り終えたら通知を出す", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "診断レポートを作る" }));
+    await advance(20);
+    expect(
+      screen.getByRole("button", { name: "診断レポートを作成中…" }).hasAttribute("disabled"),
+    ).toBe(true);
+    await advance(kFakeDiagnosticsMs);
+    expect(screen.getByRole("button", { name: "診断レポートを作る" })).toBeTruthy();
+    expect(toasts.get().history).toContainEqual(
+      expect.objectContaining({
+        text: "診断レポートを作りました。",
+        hint: "開いたフォルダのファイルをサポートに送ってください。",
+      }),
+    );
   });
 });
 

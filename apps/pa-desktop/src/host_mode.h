@@ -33,6 +33,7 @@
 #include "vocroz/webui/ui_assets.h"
 #include "vocroz/webui/web_ui_host.h"
 
+#include "diagnostics_service.h"
 #include "dialog_text.h"
 #include "engine_attacher.h"
 #include "engine_connector.h"
@@ -54,6 +55,9 @@ struct HostModeConfig {
     /// 更新の確認と適用。窓の経路を包んでエンジンとの中継の手前に置く。HostMode より長く
     /// 生存させる。nullptr なら包まない
     UpdateService* updates = nullptr;
+    /// 診断レポートの作成。更新の受け持ちで包んだ経路をさらに包む。HostMode より長く生存させる。
+    /// nullptr なら包まない（docs/adr/0061-diagnostic-report-from-ui.md）
+    DiagnosticsService* diagnostics = nullptr;
 };
 
 /// 起動できなかった原因。
@@ -120,6 +124,8 @@ private:
     void ask_to_retry();
     void on_close_requested();
     void detach() noexcept;
+    /// 中継の UI 側に使う経路（いちばん外側の包み）。
+    [[nodiscard]] control_protocol::MessageChannel& ui_side_channel() noexcept;
 
     HostModeConfig config_;
     common::Logger& logger_;
@@ -140,8 +146,11 @@ private:
     // windows_ を更新の受け持ち（UpdateGate）で包んだ経路。中継の UI 側はこちらを使う。
     // windows_ より後に宣言し、windows_ より先に破棄されるようにする。
     std::unique_ptr<control_protocol::MessageChannel> ui_side_;
-    // エンジンとの経路。tap_ が engine_ を、preview_guard_ が tap_ を包み、relay_ が ui_side_
-    // （なければ windows_）と preview_guard_ をつなぐ。
+    // ui_side_（なければ windows_）を診断レポートの受け持ち（DiagnosticsGate）で包んだ経路。
+    // ある場合は中継の UI 側にこちらを使う。ui_side_ より先に破棄されるよう後に宣言する。
+    std::unique_ptr<control_protocol::MessageChannel> diagnostics_side_;
+    // エンジンとの経路。tap_ が engine_ を、preview_guard_ が tap_ を包み、relay_ が
+    // diagnostics_side_（なければ ui_side_、それもなければ windows_）と preview_guard_ をつなぐ。
     std::unique_ptr<control_protocol::MessageChannel> engine_;
     std::unique_ptr<SessionActivityTap> tap_;
     // tap_ を包み、映像の窓を閉じたときにプレビューの購読をやめる。relay_

@@ -137,6 +137,8 @@ template <>
 inline constexpr std::string_view kMessageType<SetVideoOutputRunning> = "set_video_output_running";
 template <>
 inline constexpr std::string_view kMessageType<TestVideoOutput> = "test_video_output";
+template <>
+inline constexpr std::string_view kMessageType<CreateDiagnosticReport> = "create_diagnostic_report";
 // エンジンから UI へ。
 template <>
 inline constexpr std::string_view kMessageType<MixerSnapshotEvent> = "mixer_snapshot";
@@ -172,6 +174,8 @@ template <>
 inline constexpr std::string_view kMessageType<MediaLibraryUpdated> = "media_library_updated";
 template <>
 inline constexpr std::string_view kMessageType<UpdateUpdated> = "update_updated";
+template <>
+inline constexpr std::string_view kMessageType<DiagnosticsUpdated> = "diagnostics_updated";
 template <>
 inline constexpr std::string_view kMessageType<Ack> = "ack";
 template <>

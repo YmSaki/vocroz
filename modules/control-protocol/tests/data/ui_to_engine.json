@@ -392,6 +392,12 @@
     "expected_revision": 3
   },
   {
+    "type": "create_diagnostic_report",
+    "request_id": "r-50",
+    "entity_id": "diagnostics",
+    "expected_revision": 0
+  },
+  {
     "type": "set_gain",
     "entity_id": "send-1",
     "seq": 7,

@@ -10,12 +10,14 @@ import { act, fireEvent, render, screen, within } from "@testing-library/preact"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeClientEngine } from "../../ipc/fake-engine/fake-client-engine";
+import { kFakeDiagnosticsMs } from "../../ipc/fake-engine/fake-diagnostics";
 import { kFakeUpdateCheckMs } from "../../ipc/fake-engine/fake-update";
 import { ClientStore } from "../../state/client-store";
 import { InviteStore } from "../../state/invite-store";
 import { MeterStore } from "../../state/meter-store";
 import { OptimisticStore } from "../../state/optimistic-store";
 import { ToastStore } from "../../state/toast-store";
+import { DiagnosticsStore } from "../../state/diagnostics-store";
 import { UpdateStore } from "../../state/update-store";
 import { FakeTimers } from "../../utils/fake-timers";
 import { connectNotices } from "../shared/feedback";
@@ -39,10 +41,12 @@ beforeEach(async () => {
   toasts = new ToastStore(timers, () => 0);
   const invites = new InviteStore();
   const updates = new UpdateStore();
+  const diagnostics = new DiagnosticsStore();
   client.subscribe((m) => {
     store.apply(m);
     invites.apply(m);
     updates.apply(m);
+    diagnostics.apply(m);
   });
   render(
     <ClientScreen
@@ -52,6 +56,7 @@ beforeEach(async () => {
       meters={new MeterStore(timers)}
       toasts={toasts}
       updates={updates}
+      diagnostics={diagnostics}
       initialInvite="7KQ2-M9XD"
       invites={invites}
       build={{
@@ -279,5 +284,27 @@ describe("このアプリについて", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
     expect(screen.queryByRole("complementary", { name: "このアプリについて" })).toBeNull();
+  });
+});
+
+describe("診断レポート", () => {
+  it("押すと作成中になり、作り終えたら通知を出して押せる状態に戻る", async () => {
+    connectNotices(client, toasts);
+    const button = screen.getByRole("button", { name: "診断レポートを作る" });
+    fireEvent.click(button);
+    // ACK までは表示を変えない。
+    expect(screen.queryByRole("button", { name: "診断レポートを作成中…" })).toBeNull();
+    await advance(20);
+    const creating = screen.getByRole("button", { name: "診断レポートを作成中…" });
+    expect(creating.hasAttribute("disabled")).toBe(true);
+    expect(engine.diagnostics.info().state).toBe("CREATING");
+    await advance(kFakeDiagnosticsMs);
+    expect(screen.getByRole("button", { name: "診断レポートを作る" })).toBeTruthy();
+    expect(toasts.get().history).toContainEqual(
+      expect.objectContaining({
+        text: "診断レポートを作りました。",
+        hint: "開いたフォルダのファイルをサポートに送ってください。",
+      }),
+    );
   });
 });

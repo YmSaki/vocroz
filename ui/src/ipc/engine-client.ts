@@ -352,6 +352,7 @@ export class EngineClient {
       case "video_preview":
       case "engine_lost":
       case "update_updated":
+      case "diagnostics_updated":
         return;
     }
   }

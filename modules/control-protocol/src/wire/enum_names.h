@@ -381,6 +381,14 @@ struct EnumNames<UpdateCheckResult> {
     }};
 };
 
+template <>
+struct EnumNames<DiagnosticsState> {
+    static constexpr std::array<EnumName<DiagnosticsState>, 2> kTable{{
+        {DiagnosticsState::kIdle, "IDLE"},
+        {DiagnosticsState::kCreating, "CREATING"},
+    }};
+};
+
 /// 対応表が列挙子の宣言順（0, 1, 2, ...）に並んでいるかを確かめる。
 /// 列挙子を追加したのに表を更新し忘れると、途中の抜けはここで、末尾の抜けは往復のテストで見つかる。
 template <typename E>
@@ -428,6 +436,7 @@ static_assert(is_in_declaration_order<VideoOutputKeyLength>());
 static_assert(is_in_declaration_order<VideoOutputResult>());
 static_assert(is_in_declaration_order<UpdateState>());
 static_assert(is_in_declaration_order<UpdateCheckResult>());
+static_assert(is_in_declaration_order<DiagnosticsState>());
 
 /// 列挙子の JSON での名前を返す。
 template <typename E>

@@ -23,6 +23,7 @@
 
 #include "app_config.h"
 #include "app_constants.h"
+#include "diagnostics_service.h"
 #include "dialog_text.h"
 #include "host_mode.h"
 #include "instance_forwarding.h"
@@ -108,6 +109,32 @@ void apply_forward_request(ForwardTargets& targets, const ForwardRequest& reques
     }
 }
 
+/// 2 つの包みを重ねた経路。外側（outer）が内側（inner）を包み、外側から先に破棄する。
+/// 子機モードは包んだ経路を 1 つだけ受け取るので、更新と診断レポートの包みをまとめて渡す。
+class StackedChannel final : public control_protocol::MessageChannel {
+public:
+    StackedChannel(std::unique_ptr<control_protocol::MessageChannel> inner,
+                   std::unique_ptr<control_protocol::MessageChannel> outer)
+        : inner_(std::move(inner)), outer_(std::move(outer)) {}
+    ~StackedChannel() override {
+        outer_.reset();
+        inner_.reset();
+    }
+    StackedChannel(const StackedChannel&) = delete;
+    StackedChannel& operator=(const StackedChannel&) = delete;
+
+    common::Result<void, control_protocol::ChannelError> send(std::string_view message) override {
+        return outer_->send(message);
+    }
+    void set_listener(control_protocol::MessageListener* listener) override {
+        outer_->set_listener(listener);
+    }
+
+private:
+    std::unique_ptr<control_protocol::MessageChannel> inner_;
+    std::unique_ptr<control_protocol::MessageChannel> outer_;
+};
+
 }  // namespace
 
 CompositionRoot::CompositionRoot(LaunchOptions options) : options_(std::move(options)) {}
@@ -180,9 +207,18 @@ int CompositionRoot::run() {
         logger->log(common::LogLevel::kWarning,
                     "pa-updater の場所を決められないため、更新を確認できません");
     }
-    const auto wrap_ui_channel = [&updates](control_protocol::MessageChannel& ui)
+    // 診断レポートの作成も両方のモードで受け持つ。エンジンが止まっても作れるよう、pa-engine では
+    // なくこのプロセスで作る（docs/adr/0061-diagnostic-report-from-ui.md）。更新の包みの外側に置く。
+    auto diagnostics =
+        std::make_unique<DiagnosticsService>(*data_dir, client ? "子機" : "親機", *logger);
+    const auto wrap_ui_channel = [&updates, &diagnostics](control_protocol::MessageChannel& ui)
         -> std::unique_ptr<control_protocol::MessageChannel> {
-        return updates ? updates->attach(ui) : nullptr;
+        auto inner = updates ? updates->attach(ui) : nullptr;
+        auto outer = diagnostics->attach(inner ? *inner : ui);
+        if (!inner) {
+            return outer;
+        }
+        return std::make_unique<StackedChannel>(std::move(inner), std::move(outer));
     };
 
     std::unique_ptr<client::ClientApp> client_app;
@@ -211,7 +247,8 @@ int CompositionRoot::run() {
                                                     .language = language,
                                                     .ui_assets = embedded_ui_assets(),
                                                     .quit = quit_message_loop,
-                                                    .updates = updates.get()},
+                                                    .updates = updates.get(),
+                                                    .diagnostics = diagnostics.get()},
                                      *logger);
         if (!host) {
             win::show_error(startup_failed_text(language));
@@ -231,6 +268,7 @@ int CompositionRoot::run() {
     targets.reset();
     client_app.reset();
     host_mode.reset();
+    diagnostics.reset();
     updates.reset();
     logger->log(common::LogLevel::kInfo, "remote-pa を終了しました");
     return kExitOk;
