@@ -79,7 +79,7 @@ Choose which MIDI source plays an instrument. The source can be a MIDI device co
 
 - Applying a route opens its MIDI device. MIDI devices without a route stay closed.
 - If no MIDI device is connected to the host, "No MIDI devices are connected. Connected devices appear in the list." is shown.
-- If a MIDI device used by a route disappears, "The MIDI device is missing. Notes it was playing on the host were stopped. It reopens when you reconnect it." appears.
+- If a MIDI device used by a route disappears, "The MIDI device is missing. Notes it was playing on the host were stopped." appears with the hint "Reconnect the MIDI device. It reopens automatically when you reconnect it."
 
 ## MIDI Panic
 

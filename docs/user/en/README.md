@@ -50,5 +50,5 @@ Each guide explains the steps, but keep these in mind from the start.
 ## Features under development
 
 The screens also show buttons for features that will arrive in future updates.
-Pressing one only shows the notification ""{feature}" is under development. It will be available in a future update." Nothing else changes.
+Pressing one only shows the notification ""{feature}" is under development. It will be available in a future update." ({feature} is replaced by the feature name). Nothing else changes.
 This guide covers only the features you can use now.
