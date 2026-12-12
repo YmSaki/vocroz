@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <string_view>
 
@@ -31,6 +32,11 @@ inline constexpr std::array<std::wstring_view, 3> kOwnExecutables{
 
 /// Windows Graphics Capture が使える最初の版（Windows 10 1903）の UniversalApiContract の版。
 inline constexpr std::uint16_t kCaptureApiContractVersion = 8;
+
+/// 取り込みの対象（ウィンドウ、モニター）がまだあるかを確かめる間隔。GraphicsCaptureItem の Closed
+/// は、 対象を作ったスレッドにメッセージループがないと届かないことがあるので、自分でも確かめる。
+/// 喪失をプレビューと通知に示すまでの遅れの上限になる。短くすると、モニターの列挙を頻繁に行う。
+inline constexpr std::chrono::milliseconds kTargetCheckInterval{500};
 
 /// QPC の時刻に直すときの、Windows Graphics Capture の時刻（100 ns 単位）の 1 秒の値。
 inline constexpr std::int64_t kHundredNanosecondsPerSecond = 10'000'000;

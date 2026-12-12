@@ -5,6 +5,7 @@
 
 #include "vocroz/video_io/factories.h"
 
+#include <functional>
 #include <utility>
 
 #include "win/d3d11_gpu_device.h"
@@ -20,23 +21,35 @@ namespace {
 using video::VideoIoError;
 using video::VideoSourceKind;
 
-// 対象を探して、取り込みの対象を作る。見つからなければ nullptr。
-winrt::Windows::Graphics::Capture::GraphicsCaptureItem find_item(const video::VideoSource& source) {
+/// 取り込みの対象と、それがまだあるかを確かめる関数。
+struct FoundTarget {
+    winrt::Windows::Graphics::Capture::GraphicsCaptureItem item{nullptr};
+    std::function<bool()> exists;
+};
+
+// 対象を探して、取り込みの対象を作る。見つからなければ item が nullptr。
+FoundTarget find_target(const video::VideoSource& source) {
     switch (source.kind) {
         case VideoSourceKind::kWindow:
             if (const auto window = find_window(source.window_executable, source.window_title)) {
-                return create_capture_item(*window);
+                const HWND handle = *window;
+                return {create_capture_item(handle),
+                        [handle] { return ::IsWindow(handle) != FALSE; }};
             }
-            return nullptr;
+            return {};
         case VideoSourceKind::kDisplay:
             if (const auto monitor = find_display(source.display_device)) {
-                return create_capture_item(*monitor);
+                // HMONITOR は表示の構成が変わると（解像度の変更でも）無効になりうるので、
+                // デバイス名でモニターがまだあるかを確かめる。
+                return {create_capture_item(*monitor), [device = source.display_device] {
+                            return find_display(device).has_value();
+                        }};
             }
-            return nullptr;
+            return {};
         case VideoSourceKind::kStillImage:
-            return nullptr;
+            return {};
     }
-    return nullptr;
+    return {};
 }
 
 }  // namespace
@@ -63,12 +76,13 @@ common::Result<std::unique_ptr<video::FrameSource>, VideoIoError> make_wgc_frame
         return common::make_unexpected(VideoIoError::kUnsupported);
     }
     try {
-        auto item = find_item(source);
-        if (!item) {
+        auto target = find_target(source);
+        if (!target.item) {
             return common::make_unexpected(VideoIoError::kSourceUnavailable);
         }
         return std::unique_ptr<video::FrameSource>(std::make_unique<WgcFrameSource>(
-            std::move(device), std::move(item), source.id, source.capture_cursor, listener));
+            std::move(device), std::move(target.item), source.id, source.capture_cursor,
+            std::move(target.exists), listener));
     } catch (const winrt::hresult_error& error) {
         // 探した後に対象が消えた、取り込みを許されない窓（管理者の窓など）は、対象がないものと
         // して扱う。ドメインはそのソースを LOST にする。
