@@ -49,5 +49,8 @@
 | [0047](0047-win32-support-module.md) | 複数のアダプターが使う Win32 のヘルパーを win32-support に置く | 採用 |
 | [0048](0048-single-instance-forwarding.md) | remote-pa を単一インスタンスにし、2 つ目の起動の招待を既存のウィンドウに渡す | 採用 |
 | [0052](0052-engine-lost-and-unclean-exit.md) | エンジンの停止を画面で知らせ、前回の異常終了を通知する | 採用 |
+| [0054](0054-invite-host-key-fingerprint.md) | 招待に親機の公開鍵の指紋を入れ、子機はランデブーサーバーの応答の鍵と照合する | 採用 |
+| [0055](0055-unrequested-peer-limits.md) | 申請のない接続に、申請までの期限と数の上限を設ける | 採用 |
+| [0056](0056-instrument-and-midi-routing.md) | VSTi の置き場所、MIDI の経路、MIDI 機器の選択、Panic の操作 | 採用 |
 
 仕様書は RPC-SPEC-001（1.2-draft）。2026-11-07 にプロダクトオーナーが「UX を損なわない範囲で実装しやすい方法」を方針として承認した。
