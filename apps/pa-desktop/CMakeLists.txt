@@ -2,7 +2,7 @@
 #
 # remote-pa: 親機の操作卓の画面のホスト。子機モードのため vocroz::client をリンクする
 # （docs/adr/0030-remote-pa-assembly.md）。
-# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、更新の確認と適用の受け持ち、
+# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、映像のプレビューの購読の後始末、更新の確認と適用の受け持ち、
 # ダイアログの文言、子のコマンドライン、単一インスタンスの範囲の名前と引数の受け渡しの手順）は静的ライブラリ remote_pa_core にまとめ、Linux でも単体テストする。
 # コンポジションルートと Windows のアダプター（src/win/）は、Windows で JUCE を使うビルドだけに入れる。
 
@@ -16,6 +16,7 @@ add_library(remote_pa_core STATIC
   src/instance_forwarding.cpp
   src/instance_scope.cpp
   src/launch_options.cpp
+  src/preview_subscription_guard.cpp
   src/session_activity_tap.cpp
   src/update_gate.cpp)
 target_include_directories(remote_pa_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -76,6 +77,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/instance_forwarding_test.cpp
     tests/instance_scope_test.cpp
     tests/launch_options_test.cpp
+    tests/preview_subscription_guard_test.cpp
     tests/session_activity_tap_test.cpp
     tests/update_gate_test.cpp)
   target_link_libraries(remote_pa_tests PRIVATE

@@ -4,7 +4,9 @@
 
 #include "host_mode.h"
 
+#include <cstdint>
 #include <initializer_list>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -65,6 +67,22 @@ private:
     return "pa-engine に接続できませんでした";
 }
 
+/// PreviewSubscriptionGuard の request_id の接頭辞。前の remote-pa が使った request_id とエンジンの
+/// 中で重ならないよう、起動ごとに 64 ビットの乱数を足す（docs/adr/0044-ui-instance-namespace.md）。
+[[nodiscard]] std::string make_preview_guard_prefix() {
+    std::random_device device;
+    const std::uint64_t value = (std::uint64_t{device()} << 32U) | std::uint64_t{device()};
+    constexpr int kHexDigits = 16;
+    constexpr std::uint64_t kNibbleMask = 0xF;
+    std::string hex(kHexDigits, '0');
+    for (int i = 0; i < kHexDigits; ++i) {
+        const auto nibble =
+            static_cast<unsigned>((value >> (4U * static_cast<unsigned>(i))) & kNibbleMask);
+        hex[static_cast<std::size_t>(kHexDigits - 1 - i)] = "0123456789abcdef"[nibble];
+    }
+    return std::string{kPreviewGuardRequestIdPrefix} + "-" + hex;
+}
+
 }  // namespace
 
 /// 接続の手順を一定の間隔で進める JUCE のタイマー（コールバックはメッセージスレッド）。
@@ -117,12 +135,15 @@ HostMode::HostMode(ConstructionKey /*key*/, HostModeConfig config, common::Logge
       connector_(std::move(connector)),
       launcher_(std::move(launcher)),
       attacher_(*connector_, *launcher_, clock_, *this),
+      preview_guard_prefix_(make_preview_guard_prefix()),
       alive_(std::make_shared<HostMode*>(this)) {}
 
 HostMode::~HostMode() {
     // 先に印を消し、メッセージスレッドに積まれた切断の処理が動かないようにする。
     alive_.reset();
     timer_.reset();
+    // エンジンとの経路を外す前に映像の窓を閉じ、プレビューの購読をやめるコマンドを送っておく。
+    close_sub_window(production_ui_);
     detach();
     close_sub_window(routing_ui_);
     close_sub_window(media_ui_);
@@ -157,6 +178,7 @@ void HostMode::open_window() {
     ui_options.on_close_requested = [this] { on_close_requested(); };
     ui_options.on_open_routing = [this] { open_routing_window(); };
     ui_options.on_open_media = [this] { open_media_window(); };
+    ui_options.on_open_production = [this] { open_production_window(); };
     // 画面はエンジンの起動を待たずに開き、起動中であることが見えるようにする。
     web_ui_ = webui::make_juce_web_ui_host(std::move(ui_options));
     windows_.add(web_ui_->channel());
@@ -179,6 +201,19 @@ void HostMode::open_media_window() {
                     SubWindow{media_window_title(config_.language), kMediaWindowWidth,
                               kMediaWindowHeight, kMediaWindowMinWidth, kMediaWindowMinHeight,
                               webui::UiScreen::kMedia, kMediaRequestIdPrefix});
+}
+
+void HostMode::open_production_window() {
+    const bool opening = !production_ui_;
+    open_sub_window(
+        production_ui_,
+        SubWindow{production_window_title(config_.language), kProductionWindowWidth,
+                  kProductionWindowHeight, kProductionWindowMinWidth, kProductionWindowMinHeight,
+                  webui::UiScreen::kProduction, kProductionRequestIdPrefix});
+    // 窓のページが読み込み後に購読する。ここでは、閉じたときにやめられるよう覚えるだけにする。
+    if (opening && preview_guard_) {
+        preview_guard_->set_wanted(true);
+    }
 }
 
 void HostMode::open_sub_window(std::unique_ptr<webui::WebUiHost>& slot, const SubWindow& window) {
@@ -221,18 +256,26 @@ void HostMode::close_sub_window(std::unique_ptr<webui::WebUiHost>& slot) {
     // 先にまとめから外し、パイプの受信スレッドからこの窓へ送らないようにしてから破棄する。
     windows_.remove(slot->channel());
     slot.reset();
+    // 映像の窓のページは、閉じるボタン（ネイティブの枠）やハングでは購読をやめるコマンドを送れない
+    // ので、ここでやめる（docs/adr/0046-video-architecture.md）。
+    if (&slot == &production_ui_ && preview_guard_) {
+        preview_guard_->set_wanted(false);
+    }
 }
 
 void HostMode::on_engine_attached(std::unique_ptr<control_protocol::MessageChannel> channel) {
     engine_ = std::move(channel);
     tap_ = std::make_unique<SessionActivityTap>(*engine_);
+    preview_guard_ = std::make_unique<PreviewSubscriptionGuard>(
+        *tap_, preview_guard_prefix_ + "-" + std::to_string(++preview_guard_generation_),
+        static_cast<bool>(production_ui_));
     relay_ = std::make_unique<control_protocol::ChannelRelay>(
-        ui_side_ ? *ui_side_ : windows_, *tap_,
+        ui_side_ ? *ui_side_ : windows_, *preview_guard_,
         [this](control_protocol::ChannelRelay::Side side) { on_relay_closed(side); });
     // つながる前に UI が送った hello は届いていないので、読み込み直して hello からやり直させる。
     // 再アタッチのときも、UI の表示を新しいスナップショットからやり直すために同じことをする。
     web_ui_->reload();
-    for (const auto* sub : {&routing_ui_, &media_ui_}) {
+    for (const auto* sub : {&routing_ui_, &media_ui_, &production_ui_}) {
         if (*sub) {
             (*sub)->reload();
         }
@@ -303,6 +346,7 @@ void HostMode::on_close_requested() {
 void HostMode::detach() noexcept {
     // 中継を先に止めてから、包みとパイプを破棄する。
     relay_.reset();
+    preview_guard_.reset();
     tap_.reset();
     engine_.reset();
     // つなぎ直すまでセッションの状態がわからないので、更新の適用を止める。
