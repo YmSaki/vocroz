@@ -6,7 +6,7 @@ JUCE の `WebBrowserComponent`（Windows のバックエンドは WebView2）上
 
 ## 開発
 
-Node.js 22 以上が必要です。
+Node.js 22.22.2 以上（22 系）か 24.15 以上が必要です（jsdom 31 と Vitest 5 の動作環境）。CI は 22 系の最新を使います。
 
 ```sh
 cd ui
