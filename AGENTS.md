@@ -67,6 +67,7 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | `remote-pa`（子機モード） | キャプチャ、Opus エンコード、送信と、`webui` でホストする子機の UI | 子機を単一プロセスで完結させ、配布物を 1 つにするため |
 | `pa-updater` | セッション終了後にだけ起動するアップデーター | 本番中に更新処理を実行しないため |
 | `pa-plugin-scanner` | `pa-engine` がプラグインファイル 1 つにつき 1 回起動する、VST3 のスキャン用ヘルパー。結果を標準出力の JSON で返す（`docs/adr/0009-beta-module-layout.md`） | 不良プラグインのクラッシュやハングで `pa-engine` を止めないため |
+| `pa-plugin-host` | `pa-engine` がアウトオブプロセスで動かすプラグインのインスタンス 1 つにつき 1 つ起動する、VST3 の処理のホスト。音声と MIDI は共有メモリと合図、制御は名前付きパイプで受け渡す（`docs/adr/0063-plugin-out-of-process.md`） | 処理中のプラグインのクラッシュやハングで `pa-engine` の音声の処理を止めないため |
 | `pa-video` | `pa-engine` が起動して監視する映像の処理。キャプチャ、GPU 合成、エンコード、録画ファイルの書き出し、映像の外部出力、プレビューの縮小画像（`docs/adr/0046-video-architecture.md`） | 映像の処理の異常終了、ハング、GPU のドライバーの不具合で `pa-engine` の音声の処理を止めないため |
 | `infra/rendezvous` | 招待コードの解決と、NAT 越えのためのアドレス交換 | メディアを中継せず、シグナリングだけを担うため |
 | `vocroz`（起動スタブ） | 現行版の `remote-pa` を選んで起動し、すぐに終了する。ショートカットと `vocroz://` はこれを指す（`docs/adr/0013-installer-and-updater.md`） | 更新でファイルが入れ替わっても、ショートカットとレジストリの登録を変えずに済ませるため |
@@ -88,6 +89,7 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | 送信スレッド | メディアと制御のパケットの暗号化と UDP の送信。子機は 1 本、親機は子機との接続ごとに 1 本（`docs/adr/0030-remote-pa-assembly.md`、`docs/adr/0036-return-monitor.md`） | ブロッキング I/O を含んでよい。オーディオスレッドからはエンコード済みのフレームを、コントロールスレッドからは制御パケットの平文を SPSC キューで受け取る |
 | JUCE のメッセージスレッド（`pa-engine`） | JUCE の MIDI 入力ポートの一覧、開閉、切断の通知と、プラグインのエディターのウィンドウ（`docs/adr/0039-pa-engine-juce-message-thread.md`） | JUCE の API を呼んでよい。コントロールスレッドとは分け、依頼は `MessageManager::callAsync` で受け、結果と通知はコントロールスレッドのキューへ戻す。子機は `remote-pa` の既存のメッセージループを使う |
 | プラグインのスキャンのスレッド（`pa-engine`） | `PluginCatalog` を持ち、ファイルごとにスキャン用ヘルパーを起動してスキャンし、記録を保存する（`docs/adr/0042-plugin-insert.md`） | ブロッキング I/O と子プロセスの待機を含んでよい。使えるプラグインの一覧はコントロールスレッドのキューへ戻す |
+| ホストの処理のスレッド（`pa-plugin-host`） | 共有メモリに届いたブロックをプラグインで処理して返す（`docs/adr/0063-plugin-out-of-process.md`） | 合図を待ってよい。処理は第 9 節のリアルタイム制約に従う。`pa-engine` のオーディオスレッドはこのスレッドを待たない |
 | コントロールスレッド（`pa-video`） | `pa-engine` とのパイプの受信、状態の反映、パイプラインの組み立てと作り直し、`heartbeat`（`docs/adr/0046-video-architecture.md`） | 制約なし |
 | 合成スレッド（`pa-video`） | 出力のフレームの間隔ごとに、各ソースの最新のフレームを Direct3D 11 で合成し、エンコーダーとプレビューへ渡す（`docs/adr/0046-video-architecture.md`） | D3D11 の呼び出し。ほかのスレッドを待たず、待ち行列がいっぱいならフレームを捨てる |
 | エンコードスレッド（`pa-video`） | 映像と音声のエンコード。音声は `pa-engine` の共有メモリのリングから読む（`docs/adr/0046-video-architecture.md`） | Media Foundation の呼び出し。出力は録画と外部出力の待ち行列へ渡す |
@@ -118,6 +120,7 @@ apps/          実行ファイル（エントリポイントとコンポジシ�
   updater/         pa-updater : アップデーター
   launcher/        vocroz     : 現行版の remote-pa を起動する起動スタブ
   plugin-scanner/  pa-plugin-scanner : VST3 のスキャン用ヘルパー（Beta4）
+  plugin-host/     pa-plugin-host : アウトオブプロセスで動かす VST3 の処理のホスト（Beta4）
   pa-video/        pa-video   : 映像の処理（Beta6）
 modules/       ドメインとアダプターのライブラリ（3.3）
 ui/            WebBrowserComponent 上で動く TypeScript のフロントエンド（親機と子機の両方の画面）
@@ -169,7 +172,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | `ipc` | アダプター | 名前付きパイプのクライアントとサーバー（`MessageChannel` の実装）。ACL によるアクセス制御。`pa-video` とのパイプの名前（`video_pipe_name()`、`docs/adr/0046-video-architecture.md`） | メッセージの検証とコマンドの適用（`control-protocol`、`session`） |
 | `webui` | アダプター | JUCE の `WebBrowserComponent` による UI のホスト、`ui/dist` を配信するリソースプロバイダー、ネイティブ関数とイベントのブリッジ（`MessageChannel` の実装）。モードごとのウィンドウ設定の適用。ルーティング画面などの独立したサブウィンドウのホスト（Beta、`docs/adr/0009-beta-module-layout.md`） | メッセージの検証とコマンドの適用（`pa-engine` の `session`、子機ロジック） |
 | `persistence` | アダプター | 設定のアトミックな永続化、ログファイルへの出力、DPAPI による秘密情報の保護 | 設定値の意味づけ（`session`） |
-| `plugin-host` | アダプター | JUCE による VST3 のスキャン、読み込み、処理、状態の保存と復元、エディターのウィンドウ（`PluginProcessor`、`PluginLoader`、`PluginScanner`、`PluginEditorHost` の実装）。`pa-plugin-scanner` との間のメッセージのスキーマ（Beta、`docs/adr/0009-beta-module-layout.md`） | グラフへの組み込みと PDC（`audio-core`）、挿入位置と状態の保存の判断（`session`） |
+| `plugin-host` | アダプター | JUCE による VST3 のスキャン、読み込み、処理、状態の保存と復元、エディターのウィンドウ（`PluginProcessor`、`PluginLoader`、`PluginScanner`、`PluginEditorHost` の実装）。`pa-plugin-scanner` との間のメッセージのスキーマ（Beta、`docs/adr/0009-beta-module-layout.md`）。アウトオブプロセス実行の共有メモリの形と受け渡し（`IsolatedPluginProcessor`、`IsolatedBlockServer`）、名前付きの共有メモリと合図（`SharedBlockMemory`、`BlockSignal` のポートと実装）、`pa-plugin-host` との間の制御メッセージのスキーマ（`docs/adr/0063-plugin-out-of-process.md`） | グラフへの組み込みと PDC（`audio-core`）、挿入位置と状態の保存の判断（`session`） |
 | `media` | アダプター | JUCE による音声ファイルの書き出し（WAV、FLAC）と、読み込みとデコード（`AudioFileWriter`、`AudioFileReader` の実装）（Beta、`docs/adr/0009-beta-module-layout.md`） | リングバッファとオーディオスレッドとの受け渡し（`audio-core`）、録音の状態と失敗の扱い（`session`） |
 | `update` | ドメイン | セマンティックバージョン、更新マニフェストの検証（Ed25519、SHA-256）、更新の適用可否の判断（本番中のブロック）、更新トランザクションのステートマシンとロールバックの判定、現行版のポインターファイルの形式、起動するバージョンの選択。インストール先、起動確認、Authenticode、設定のバックアップのポート | ダウンロードとファイル操作の実装（`apps/updater/src/win/`）、セッションの状態（`session`） |
 | `video` | ドメイン | 映像のソース、レイヤー、シーンの値型と編集の規則、合成の幾何計算、ソースの喪失の扱い、エンジンのサンプルクロックへの写像、フレームを捨てる規則、`pa-video` の中のパイプライン（`VideoPipeline`）。録画と外部出力の音声を渡す共有メモリのリング（`AudioFeedRing`）、`pa-engine` と `pa-video` の間のメッセージ、fragmented MP4 の書き出しと復旧の切り詰め、MPEG-TS の多重化（`src/wire/`）。キャプチャ、合成、エンコード、録画ファイル、外部出力、プレビューのポート（`docs/adr/0046-video-architecture.md`） | キャプチャ、GPU、エンコーダー、ソケットの実装（`video-io`）、コマンドの適用と保存（`session`） |
@@ -228,7 +231,7 @@ cmake/         CMake の共通関数と、外部ライブラリの取得（cmake
 | JUCE | アダプターレイヤーと `apps/`（ドメインの公開ヘッダーに JUCE の型を出さない） |
 | WebView2（`WebBrowserComponent` 経由） | `modules/webui` |
 | GoogleTest | 各モジュールと各アプリの `tests/`、トップレベルの `tests/` |
-| nlohmann/json | `control-protocol`、`persistence`、`plugin-host`（`pa-plugin-scanner` との間のスキャン結果の JSON）、`network`（`network` はランデブーサーバーの招待 API の JSON だけ。`docs/adr/0021-udp-socket-and-nat-traversal.md`）、`video`（`pa-engine` と `pa-video` の間のメッセージだけ。`docs/adr/0046-video-architecture.md`） |
+| nlohmann/json | `control-protocol`、`persistence`、`plugin-host`（`pa-plugin-scanner` との間のスキャン結果の JSON と、`pa-plugin-host` との間の制御メッセージ。`docs/adr/0063-plugin-out-of-process.md`）、`network`（`network` はランデブーサーバーの招待 API の JSON だけ。`docs/adr/0021-udp-socket-and-nat-traversal.md`）、`video`（`pa-engine` と `pa-video` の間のメッセージだけ。`docs/adr/0046-video-architecture.md`） |
 | miniupnpc | `network`（UPnP-IGD による自動ポート開放だけ。Windows のビルドでだけ取得する。`docs/adr/0021-udp-socket-and-nat-traversal.md`） |
 | libsrt、Mbed TLS（libsrt の暗号のバックエンド） | `video-io`（映像の外部出力の SRT の送信だけ。Windows のビルドでだけ取得する。`docs/adr/0046-video-architecture.md`） |
 | Direct3D 11、DXGI、Windows Graphics Capture（C++/WinRT）、Media Foundation、WIC | `video-io`（OS の部品。ドメインの公開ヘッダーに型を出さない。`docs/adr/0046-video-architecture.md`） |
@@ -271,6 +274,8 @@ class CompositionRoot {
 | 子機と親機（UDP） | `transport/src/wire/` | なし（両側で同じコードを使う） |
 | エンジンとランデブーサーバー（HTTP、STUN） | `infra/rendezvous/internal/httpapi/` | `session` と `network` のクライアント実装 |
 | `pa-engine` と `pa-plugin-scanner`（標準出力の JSON） | `plugin-host` | なし（両側で同じコードを使う） |
+| `pa-engine` と `pa-plugin-host`（音声と MIDI の共有メモリ） | `plugin-host/src/wire/isolated_block_layout.h`（`docs/adr/0063-plugin-out-of-process.md`） | なし（両側で同じコードを使う） |
+| `pa-engine` と `pa-plugin-host`（制御メッセージ） | `plugin-host`（`docs/adr/0063-plugin-out-of-process.md`） | なし（両側で同じコードを使う） |
 | エンジンとランデブーサーバー（UDP のランデブーメッセージ） | `infra/rendezvous/internal/udpapi/wire.go` | `session` と `network` のクライアント実装 |
 | 子機と親機の制御メッセージの本文（信頼制御層の上） | `session/src/wire/`（`docs/adr/0022-session-domain.md`） | なし（両側で同じコードを使う） |
 | エンジンと外部の SRTP 受信機（RTP / SRTP） | `transport/src/wire/rtp_header_codec`（RFC 3550、RFC 7587。`docs/adr/0040-srtp-external-output.md`） | 受信機側の実装（標準の RTP / SRTP） |

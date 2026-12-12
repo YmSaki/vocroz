@@ -9,7 +9,7 @@
 | `netsim/` | 障害の設定（`FaultProfile`）と判定（`FaultInjector`）、プロセス内のネットワーク（`SimulatedNetwork`） |
 | `harness/` | transport の部品を製品と同じ順序で組み立てた送信側と受信側、session をつないだ親機と子機（`SimulatedHost`、`SimulatedClient`）、仮想時刻の駆動、遅延計測 |
 | `integration/` | 結合テスト（GoogleTest。`ctest` で動く） |
-| `tools/` | `vocroz-latency`（遅延の見積もり）、`vocroz-udp-fault-proxy`（実ソケットの障害注入、Linux だけ）、`vocroz-av-sync`（A/V 同期の試験パターンと計測。使い方は [docs/testing/av-sync.md](../docs/testing/av-sync.md)）、`vocroz-bad-plugin`（落ちる、固まる、遅延を報告する試験用の VST3。Windows だけ。使い方は [docs/testing/bad-plugin.md](../docs/testing/bad-plugin.md)） |
+| `tools/` | `vocroz-latency`（遅延の見積もり）、`vocroz-udp-fault-proxy`（実ソケットの障害注入、Linux だけ）、`vocroz-av-sync`（A/V 同期の試験パターンと計測。使い方は [docs/testing/av-sync.md](../docs/testing/av-sync.md)）、`vocroz-bad-plugin`（落ちる、固まる、遅延を報告する試験用の VST3。Windows だけ。使い方は [docs/testing/bad-plugin.md](../docs/testing/bad-plugin.md)）、`vocroz-plugin-ipc-latency`（アウトオブプロセスのプラグインの受け渡しの往復と取りこぼしの計測。使い方は [docs/testing/plugin-out-of-process.md](../docs/testing/plugin-out-of-process.md)） |
 | `nat/` | ネットワーク名前空間で NAT を模し、ホールパンチの成否を確かめるスクリプト |
 
 ## 結合テスト
@@ -29,6 +29,7 @@ ctest --test-dir build --output-on-failure -R 'Ensemble|MediaFaults|ControlFault
 | `MediaFaultsTest.DoesNotPlayStaleAudioReleasedAfterStall` | 経路が詰まってまとめて届いた古い音を、遅れて鳴らし続けない | AT-A06 |
 | `MediaFaultsTest.DropsTamperedPacketsAtDecryption` | 改ざんしたパケットをすべて復号の段階で捨て、音に影響しない | AT-A17 |
 | `ControlFaultsTest.DeliversEveryMessageOnceInOrderOverLossyLink` | 欠損 20% の回線でも、制御メッセージがすべて 1 回ずつ送った順に届く | AT-A02、A05 の前提 |
+| `PluginIsolationTest.*` | アウトオブプロセスのプラグインで増える 1 ブロックが PDC に入って合流点でそろい、ホストが止まるとプラグインの経路だけが無音になって失敗の印が立ち、ほかの経路は鳴り続ける | Beta4 のクラッシュ隔離 |
 | `LatencyTest.*` | 端から端までの片道の遅延が、上りと返送モニターの両方で、構成から計算した内訳の範囲に収まる | 合奏の低遅延 |
 | `EnsembleTest.BlocksAudioUntilApproved` | 承認前の子機の音は、子機が送信ミュートを無視して送ってきても出力に出ない。承認した子機の音だけがミックスに入る | AT-A02 |
 | `EnsembleTest.MixesThreeClientsAndAppliesChannelAndMasterMute` | 3 台の音（440、660、880Hz）がそれぞれのストリップを通って独立にミックスされ、チャンネルのミュートはその 1 台だけを、Master のミュートは全体を無音にする | AT-A03 |

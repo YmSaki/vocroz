@@ -13,6 +13,7 @@
 #include "vocroz/audio_core/constants.h"
 #include "vocroz/audio_core/midi_message.h"
 
+#include "detail/midi_budget.h"
 #include "plugin_host_constants.h"
 
 namespace vocroz::plugin_host {
@@ -25,17 +26,6 @@ constexpr std::size_t kMidiEventHeaderBytes = sizeof(juce::int32) + sizeof(juce:
 // 確保なしに積めるようにする。
 constexpr int kMidiBufferBytes =
     static_cast<int>(kMaxMidiEventsPerProcess * (kMidiEventHeaderBytes + 3));
-
-// 上限を超えたブロックで、止める側でないイベントに使える件数を返す。
-// 止める側のイベント（Note Off、サステインのオフ、All Notes Off など）を落とすと音残りになるので、
-// 上限の枠をまず止める側に割り当て、残りを発音側に回す。
-std::size_t non_release_budget(std::span<const audio_core::MidiEvent> events) noexcept
-    VOCROZ_NONBLOCKING {
-    const auto releases = static_cast<std::size_t>(std::count_if(
-        events.begin(), events.end(),
-        [](const audio_core::MidiEvent& event) { return audio_core::is_release_message(event); }));
-    return kMaxMidiEventsPerProcess - std::min(releases, kMaxMidiEventsPerProcess);
-}
 
 }  // namespace
 
@@ -94,12 +84,9 @@ void JucePluginProcessor::fill_midi(std::span<const audio_core::MidiEvent> event
     }
     // 上限を超えたら、確保が起きないように上限の件数までに絞る。並びは元のまま保ち、
     // 同じ位置の Note On と Note Off の順序を入れ替えない。
-    std::size_t release_budget = kMaxMidiEventsPerProcess;
-    std::size_t other_budget = non_release_budget(events);
+    detail::MidiBudget budget(kMaxMidiEventsPerProcess, events);
     for (const audio_core::MidiEvent& event : events) {
-        std::size_t& budget = audio_core::is_release_message(event) ? release_budget : other_budget;
-        if (budget > 0) {
-            --budget;
+        if (budget.admit(event)) {
             add_midi(event);
         }
     }
