@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 本文の右に通知履歴のパネルを並べる枠。本文は残りの幅を使い、縦は画面の残りに収める。 */
+.history-side-by-side {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+.history-side-by-side > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+/* 本文が広くても、パネルは決めた幅を保つ。トーストを空ける幅と合わせるため。 */
+.history-side-by-side > .notification-history {
+    flex-shrink: 0;
+}

@@ -8,10 +8,7 @@
 import { useState } from "preact/hooks";
 import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import type { MeterSample } from "../../components/meter/Meter";
-import {
-  kNotificationHistoryWidthPx,
-  NotificationHistory,
-} from "../../components/toast/NotificationHistory";
+import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { PlannedButton } from "../../components/planned-button/PlannedButton";
 import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { t, type MessageKey } from "../../i18n/i18n";
@@ -27,6 +24,7 @@ import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
 import { notifyPlanned } from "../shared/feedback";
+import { NotificationHistoryLayer } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -88,7 +86,6 @@ export function MixerScreen({
   writeClipboard = defaultWriteClipboard,
 }: MixerScreenProps) {
   const state = useStore(store);
-  const toastState = useStore(toasts);
   const links = useStore(linkStats);
   const pluginInfo = useStore(plugins).info;
   const gain = useContinuousGain(client, optimistic);
@@ -300,7 +297,7 @@ export function MixerScreen({
           />
         ) : null}
         {historyOpen ? (
-          <NotificationHistory items={toastState.history} onClose={() => setHistoryOpen(false)} />
+          <NotificationHistoryLayer toasts={toasts} onClose={() => setHistoryOpen(false)} />
         ) : null}
         <MasterStripView
           master={master}

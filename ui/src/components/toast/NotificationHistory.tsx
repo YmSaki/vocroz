@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // 通知履歴のパネル（Presentational Component）。
 // トーストからあふれた通知や消えた通知を後から確認するための、非モーダルのパネル。
+// 中身はこの窓の UI が表示した通知の控えで、エンジンの状態ではない。エンジンの状態と取り違えて
+// 「いまも続いている」と読まれないよう、パネルの中にそのことと件数の上限を書いておく。
 
 import { t } from "../../i18n/i18n";
 import type { ToastItem } from "./ToastStack";
@@ -16,6 +18,8 @@ export interface HistoryItem extends ToastItem {
 export interface NotificationHistoryProps {
   /** 通知履歴。新しい順。 */
   items: readonly HistoryItem[];
+  /** 残す件数の上限。利用者に古い通知が消える理由を示すために表示する。 */
+  limit: number;
   /** 閉じるボタンが押されたとき。 */
   onClose: () => void;
 }
@@ -29,7 +33,7 @@ function formatTime(epochMs: number): string {
 }
 
 /** 通知履歴のパネル。 */
-export function NotificationHistory({ items, onClose }: NotificationHistoryProps) {
+export function NotificationHistory({ items, limit, onClose }: NotificationHistoryProps) {
   return (
     <aside
       class="notification-history"
@@ -42,6 +46,7 @@ export function NotificationHistory({ items, onClose }: NotificationHistoryProps
           {t("common.close")}
         </button>
       </header>
+      <p class="notification-history__scope">{t("history.scope", { max: limit })}</p>
       {items.length === 0 ? (
         <p class="notification-history__empty">{t("history.empty")}</p>
       ) : (

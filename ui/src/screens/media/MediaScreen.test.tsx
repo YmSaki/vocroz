@@ -2,7 +2,7 @@
 // メディア画面。録音は録る対象を選んでから始められ、録音中は設定を変えられない。失敗と欠落は画面に示し、
 // ライブの音声は止めない。プレイヤーは一覧のファイルだけを読み込み、読み込んだだけでは鳴らさない
 // （初期ミュート）。表示はエンジンから届いた状態で変わる（エンジン主権）。
-import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen, within } from "@testing-library/preact";
 import { beforeEach, describe, expect, it } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeMixerEngine } from "../../ipc/fake-engine/fake-mixer-engine";
@@ -186,4 +186,30 @@ describe("プレイヤー", () => {
 it("閉じるボタンで窓を閉じる", () => {
   fireEvent.click(button("閉じる"));
   expect(closed).toBe(1);
+});
+
+describe("通知履歴", () => {
+  it("あふれた通知も窓のパネルで見返せ、パネルを開いたままでも画面を操作できる", async () => {
+    for (let i = 1; i <= 4; i++) act(() => void toasts.push("info", `通知 ${i}`));
+    expect(screen.queryByText("通知 1")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "通知履歴" }));
+    const panel = screen.getByRole("complementary", { name: "通知履歴" });
+    // 時刻の表記は実行環境のタイムゾーンで変わるので、本文だけを比べる。
+    expect(
+      within(panel)
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("span")?.textContent),
+    ).toEqual(["通知 4", "通知 3", "通知 2", "通知 1"]);
+    expect(panel.textContent).toContain("エンジンの状態ではない");
+    expect(screen.getByRole("button", { name: "通知履歴" }).ariaPressed).toBe("true");
+
+    // パネルは本文を覆わないので、窓の閉じるボタン（見出しの先頭）を押せる。
+    const [closeWindow] = screen.getAllByRole("button", { name: "閉じる" });
+    if (closeWindow === undefined) throw new Error("窓の閉じるボタンがない");
+    fireEvent.click(closeWindow);
+    expect(closed).toBe(1);
+    fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("complementary", { name: "通知履歴" })).toBeNull();
+  });
 });

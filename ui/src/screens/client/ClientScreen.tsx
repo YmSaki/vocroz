@@ -17,10 +17,7 @@ import { kSendLevelScale } from "../../components/fader/fader-scale";
 import { Meter, type MeterSample } from "../../components/meter/Meter";
 import { MuteButton } from "../../components/mute-button/MuteButton";
 import { UpdateControl } from "../../components/update-control/UpdateControl";
-import {
-  kNotificationHistoryWidthPx,
-  NotificationHistory,
-} from "../../components/toast/NotificationHistory";
+import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type { ClientStore } from "../../state/client-store";
@@ -31,6 +28,7 @@ import type { ToastStore } from "../../state/toast-store";
 import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { errorText } from "../shared/feedback";
+import { NotificationHistoryLayer } from "../shared/NotificationHistoryLayer";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -73,7 +71,6 @@ export function ClientScreen({
   invites,
 }: ClientScreenProps) {
   const state = useStore(store);
-  const toastState = useStore(toasts);
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
   const updates = useUpdate(client, updateStore, toasts);
@@ -372,7 +369,7 @@ export function ClientScreen({
           </section>
         </main>
         {historyOpen ? (
-          <NotificationHistory items={toastState.history} onClose={() => setHistoryOpen(false)} />
+          <NotificationHistoryLayer toasts={toasts} onClose={() => setHistoryOpen(false)} />
         ) : null}
       </div>
       <ToastLayer toasts={toasts} rightInset={historyOpen ? kNotificationHistoryWidthPx : 0} />

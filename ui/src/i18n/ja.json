@@ -109,6 +109,7 @@
   "toast.update_after_session": "更新版 {version} はセッションの終了後に適用できます。",
   "history.title": "通知履歴",
   "history.empty": "通知はありません。",
+  "history.scope": "この窓で表示した通知の控えです。エンジンの状態ではないため、窓を閉じると消えます。新しい順に {max} 件まで残します。",
   "error.unknown": "不明なエラー（{code}）",
   "error.TIMEOUT": "エンジンから応答がありません",
   "error.REJECTED": "親機が参加を承認しませんでした",

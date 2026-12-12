@@ -109,6 +109,7 @@
   "toast.update_after_session": "Version {version} can be installed after the session ends.",
   "history.title": "Notifications",
   "history.empty": "No notifications.",
+  "history.scope": "A record of the notifications shown in this window. It is not the engine's state, so it is cleared when the window closes. Keeps the latest {max}.",
   "error.unknown": "Unknown error ({code})",
   "error.TIMEOUT": "No response from the engine",
   "error.REJECTED": "The host did not accept the request",
