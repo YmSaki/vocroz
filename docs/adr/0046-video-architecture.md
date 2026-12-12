@@ -151,6 +151,7 @@ Beta6 の製作 WP（V2〜V8、Issue #137〜#143）は並行して進めるの�
 - プレビューは、`pa-video` が合成の結果を縮小して JPEG（WIC のエンコーダー）にし、`pa-engine` を通して UI に送る。
   - 大きさは 480×270、最大 10 fps。JPEG の大きさが `kMaxPreviewJpegBytes`（40 KiB）を超えたら画質を下げて作り直す。Base64 にしてもイベントが `kMaxMessageBytes`（64 KiB）に収まるようにするため。
   - プレビューは UI が購読しているときだけ作る（`set_video_preview`）。Production Editor の窓が開いたら購読し、閉じたら外す。
+    - 購読はエンジンの状態で、UI の再接続では外れない。ページは窓を閉じるときに購読を外すが、窓の閉じるボタンやページのハングではページの処理が走らないことがある。そこで `remote-pa`（親機モード）の `PreviewSubscriptionGuard`（`apps/pa-desktop/src/preview_subscription_guard`）が、エンジン側のチャンネルを包んで `video_updated` の revision を覚え、Production Editor の窓を閉じたときに自分で `set_video_preview`（`enabled: false`）を 1 回送る。エンジンにつなぎ直したときに窓が開いていなければ、前の接続で残った購読も同じく外す。request_id の接頭辞は `pvg`（起動ごとの乱数と接続ごとの番号を足す）で、どの窓の応答とも重ならない。
   - `pa-engine` は最新の 1 枚だけを持ち、UI への送信が詰まっていれば古いものを捨てる。イベント（`video_preview`）は `ChannelGroup` ですべての窓に届くが、Production Editor の窓以外は無視する。
   - UI は Canvas に描く（`createImageBitmap`）。DOM を毎フレーム書き換えない（AGENTS.md 第 12 節）。
   - プレビューを WebView に直接映す方法（`pa-video` の窓を埋め込む、共有テクスチャを WebView2 に渡す）は採らない。プロセスをまたいだ窓の埋め込みは、片方のハングがもう片方の窓に及ぶため。プレビューは確認用で、番組の映像の画質と遅延は録画と外部出力で決まる。
@@ -163,6 +164,8 @@ Beta6 の製作 WP（V2〜V8、Issue #137〜#143）は並行して進めるの�
   - 番組のシーンは起動時に保存したものを戻す。保存がなければ黒い画面のシーンにする。
 - 離散の操作（ソースとレイヤーの追加と削除、Z-order、シーンの切り替え）は revision を進め、UI は ACK を待って表示する。レイヤーの位置、大きさ、クロップ、不透明度のドラッグは `set_gain` と同じく seq で後勝ちにし、revision を進めない（ADR-0026 のレベルの扱いと同じ。ドラッグで REVISION_CONFLICT を起こさないため）。
 - シーン、ソース、レイヤー、映像の設定は、`session` の設定の永続化のポートで保存する（ADR-0033 と同じ）。
+- 映像のプロセスが自動の再起動の上限を超えて `FAILED` になったら、Production Editor の「映像の処理を起動し直す」で `restart_video_process`（entity は `video`）を送り、`VideoProcessControl::restart` で起動し直す。プロセスの状態は観測値なので revision を進めない。
+- 取り込む対象（ウィンドウ、画面、静止画のファイル）の一覧を返すコマンドはまだないので、V6 の画面では対象を識別子（実行ファイル名とタイトル、画面のデバイス名、メディアフォルダからのパス）で入力する。一覧から選ぶ操作は「開発中」のトースト通知だけを出す。
 
 ### 新しいモジュールと実行ファイル
 
