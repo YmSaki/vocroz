@@ -150,7 +150,9 @@ TEST_F(RecordingMuxerTest, PutsLateAudioIntoNextFragmentAndSplitsAtDiscontinuity
     muxer_.add_audio(audio_frame(kStart + 8192));
     add(video_frame(kStart + 6 * kFrame, true));
     finish();
-    const auto* audio = timeline().find(kFmp4SoundHandler);
+    // find() は読み取った結果の中を指すので、結果を変数に持ってから探す。
+    const auto t = timeline();
+    const auto* audio = t.find(kFmp4SoundHandler);
     ASSERT_NE(audio, nullptr);
     ASSERT_EQ(audio->samples.size(), 3U);
     EXPECT_EQ(audio->samples[1].decode_time, 1024U);
