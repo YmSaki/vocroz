@@ -5,13 +5,14 @@
   VOCROZ のインストーラー（WiX Burn バンドル）。配布するのはこの 1 つの exe だけ。
   - WebView2 Evergreen Runtime が未導入なら、ユーザー単位で導入する（削除はしない）
   - VOCROZ の MSI（Package.wxs）を導入する
-  - アンインストールでは、設定とログを保持するか、すべて削除するかを画面で選ぶ
+  - アンインストールでは、設定とログを保持するか、すべて削除するかを画面で選び、確認の画面を経て削除する
+  - 画面と MSI の言語は Windows の表示言語に合わせる。日本語なら日本語、それ以外は英語
   構成は docs/adr/0013-installer-and-updater.md のとおり。
 
   ビルド時の変数:
     VocrozVersion   x.y.z
   バインドパス:
-    msi             Package.wxs から作った vocroz.msi のあるフォルダ
+    msi             Package.wxs から作った vocroz.ja-jp.msi と vocroz.en-us.msi のあるフォルダ
     redist          MicrosoftEdgeWebview2Setup.exe（Evergreen Bootstrapper）のあるフォルダ
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -26,14 +27,20 @@
       <bal:WixStandardBootstrapperApplication
           Theme="hyperlinkLicense"
           ThemeFile="$(sys.SOURCEFILEDIR)theme\VocrozTheme.xml"
-          LocalizationFile="$(sys.SOURCEFILEDIR)theme\VocrozTheme.wxl"
+          LocalizationFile="$(sys.SOURCEFILEDIR)theme\VocrozTheme.en-us.wxl"
           LicenseUrl="https://www.gnu.org/licenses/agpl-3.0.html"
           SuppressOptionsUI="yes"
           LaunchTarget="[LocalAppDataFolder]Programs\VOCROZ\vocroz.exe" />
+      <!--
+        LocalizationFile（英語）は既定の thm.wxl になる。WixStdBA は利用者の表示言語の LCID の
+        フォルダ（1041\thm.wxl）を先に探し、なければ既定を使うので、日本語の Windows だけが日本語になる。
+      -->
+      <Payload Name="1041\thm.wxl" SourceFile="$(sys.SOURCEFILEDIR)theme\VocrozTheme.ja-jp.wxl" />
     </BootstrapperApplication>
 
     <!-- アンインストールの画面のチェックボックス（VocrozTheme.xml の DeleteUserData）。既定は保持。 -->
     <Variable Name="DeleteUserData" Type="numeric" Value="0" />
+
 
     <!--
       WebView2 の導入状況。Microsoft の配布ガイドに従い、マシン単位とユーザー単位の両方の
@@ -56,9 +63,27 @@
                   InstallArguments="/silent /install"
                   DetectCondition="(WebView2MachineVersion AND WebView2MachineVersion &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2UserVersion AND WebView2UserVersion &lt;&gt; &quot;0.0.0.0&quot;)" />
 
-      <MsiPackage Id="VocrozMsi" SourceFile="!(bindpath.msi)\vocroz.msi">
+      <!--
+        言語ごとの MSI のうち、表示言語（UserUILanguageID）に合う方だけを入れる。日本語の LCID 1041 は、
+        WixStdBA が画面の言語を選ぶ 1041\thm.wxl と同じ値で、どちらも利用者の表示言語で決まるので、
+        画面と MSI（ショートカット名など）の言語がそろう。InstallCondition が偽になった MSI は、
+        入っていれば Burn が削除するので、表示言語を変えて修復しても両方が残ることはない。
+        MsiProperty は 2 つの MSI で同じにする。
+          VOCROZ_INSTALL_DIR、VOCROZ_PURGE_DIR  アンインストールで削除するフォルダ（Package.wxs）
+          VOCROZ_BUNDLE_UI_LEVEL  バンドルの表示の段階。全画面のときだけ、稼働中のセッションの
+                                  終了をモーダルで確かめられる（vocroz-uninstall-actions.dll）
+      -->
+      <MsiPackage Id="VocrozMsiJa" SourceFile="!(bindpath.msi)\vocroz.ja-jp.msi"
+                  InstallCondition="UserUILanguageID = 1041">
         <MsiProperty Name="VOCROZ_INSTALL_DIR" Value="[LocalAppDataFolder]Programs\VOCROZ\" />
         <MsiProperty Name="VOCROZ_PURGE_DIR" Value="[LocalAppDataFolder]VOCROZ\" Condition="DeleteUserData = 1" />
+        <MsiProperty Name="VOCROZ_BUNDLE_UI_LEVEL" Value="[WixBundleUILevel]" />
+      </MsiPackage>
+      <MsiPackage Id="VocrozMsiEn" SourceFile="!(bindpath.msi)\vocroz.en-us.msi"
+                  InstallCondition="NOT (UserUILanguageID = 1041)">
+        <MsiProperty Name="VOCROZ_INSTALL_DIR" Value="[LocalAppDataFolder]Programs\VOCROZ\" />
+        <MsiProperty Name="VOCROZ_PURGE_DIR" Value="[LocalAppDataFolder]VOCROZ\" Condition="DeleteUserData = 1" />
+        <MsiProperty Name="VOCROZ_BUNDLE_UI_LEVEL" Value="[WixBundleUILevel]" />
       </MsiPackage>
     </Chain>
   </Bundle>

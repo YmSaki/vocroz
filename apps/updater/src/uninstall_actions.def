@@ -1,0 +1,7 @@
+; SPDX-License-Identifier: AGPL-3.0-only
+;
+; vocroz-uninstall-actions.dll の公開する関数。MSI は CustomAction の DllEntry の名前で探すので、
+; 呼び出し規約による名前の装飾が付かないように .def で名前を固定する。
+LIBRARY vocroz-uninstall-actions
+EXPORTS
+    VocrozConfirmUninstall

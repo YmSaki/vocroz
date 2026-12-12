@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-only
+
+  MSI（Package.wxs）の文字列（英語）。build.ps1 が -culture en-US でこのファイルを使い、
+  vocroz.en-us.msi を作る。キーを足すときは、日本語の Package.ja-jp.wxl にも同じキーを足す。
+  画面の呼び名は UI（ui/src/i18n/en.json）に合わせ、子機を performer と呼ぶ。
+-->
+<WixLocalization Culture="en-US" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="DowngradeErrorMessage" Value="A newer version of VOCROZ is already installed." />
+  <String Id="HostShortcutName" Value="VOCROZ (host)" />
+  <String Id="HostShortcutDescription" Value="Starts VOCROZ as the host" />
+  <String Id="ClientShortcutName" Value="VOCROZ (performer)" />
+  <String Id="ClientShortcutDescription" Value="Starts VOCROZ as a performer" />
+  <String Id="SessionActivePrompt" Value="A VOCROZ session is active.&#xA;&#xA;If you continue, VOCROZ will be closed, and audio input, output and connections with participants will stop. End the session and uninstall?" />
+</WixLocalization>

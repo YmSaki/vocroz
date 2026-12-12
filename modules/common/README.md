@@ -54,3 +54,5 @@ target_link_libraries(session_tests PRIVATE vocroz::session vocroz::common_fakes
 ## 依存してよいモジュール
 
 なし。
+
+MSVC では、MSI のカスタムアクション（`apps/updater` の `vocroz-uninstall-actions.dll`）のために、`data_folder.cpp` だけを静的な CRT で作った `vocroz_common_static_crt` も作ります（`docs/adr/0013-installer-and-updater.md`）。

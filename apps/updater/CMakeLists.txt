@@ -50,6 +50,35 @@ if(WIN32)
   target_link_libraries(pa_updater PRIVATE winhttp wintrust crypt32 shell32 ole32)
 endif()
 
+# vocroz-uninstall-actions.dll: アンインストールの前に、セッションの稼働中なら利用者に終了を確かめる
+# MSI のカスタムアクション（docs/adr/0013-installer-and-updater.md）。セッションの判定は pa-updater と
+# 同じアダプター（src/win/mutex_session_monitor）を使う。MSI のバイナリとして埋め込まれ、VC++ ランタイムの
+# ない環境でも msiexec に読み込まれるので、CRT を静的にリンクし、モジュールも静的な CRT の版をリンクする。
+# 利用者の PC には置かないので、既定の install には入れず、installer/build.ps1 がコンポーネントを指定して取り出す。
+if(MSVC)
+  add_library(vocroz_uninstall_actions SHARED
+    src/uninstall_actions.cpp
+    src/uninstall_actions.def
+    src/win/install_dir_process_stopper.cpp
+    src/win/known_paths.cpp
+    src/win/msi_session.cpp
+    src/win/msi_uninstall_prompt.cpp
+    src/win/mutex_session_monitor.cpp
+    src/win/win32_text.cpp)
+  set_target_properties(vocroz_uninstall_actions PROPERTIES
+    OUTPUT_NAME vocroz-uninstall-actions
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  target_include_directories(vocroz_uninstall_actions PRIVATE src)
+  target_compile_definitions(vocroz_uninstall_actions PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+  target_link_libraries(vocroz_uninstall_actions PRIVATE
+    vocroz_update_static_crt vocroz_common_static_crt msi shell32 ole32)
+  vocroz_set_warnings(vocroz_uninstall_actions)
+  install(FILES $<TARGET_FILE:vocroz_uninstall_actions>
+    DESTINATION .
+    COMPONENT uninstall_actions
+    EXCLUDE_FROM_ALL)
+endif()
+
 if(VOCROZ_BUILD_TESTS)
   # FileSettingsBackup は std::filesystem だけを使うので、Linux の CI でも単体テストする。
   vocroz_add_unit_test(pa_updater_tests

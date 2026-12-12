@@ -12,6 +12,7 @@ add_library(vocroz_update STATIC
   src/launch_selection.cpp
   src/session_lock.cpp
   src/update_monitor.cpp
+  src/uninstall_guard.cpp
   src/state/update_state_machine.cpp
   src/wire/manifest_codec.cpp
   src/wire/install_pointer_codec.cpp
@@ -43,7 +44,8 @@ if(VOCROZ_BUILD_TESTS)
     tests/install_pointer_test.cpp
     tests/launch_selection_test.cpp
     tests/session_lock_test.cpp
-    tests/update_monitor_test.cpp)
+    tests/update_monitor_test.cpp
+    tests/uninstall_guard_test.cpp)
   # 遷移表は src/ の非公開ヘッダーなので、テストからだけ src/ を参照する。
   # テストで署名を作るために libsodium を直接使う。
   target_include_directories(update_tests PRIVATE src tests)
@@ -58,4 +60,20 @@ if(VOCROZ_BUILD_FUZZERS)
   target_link_libraries(update_manifest_fuzz PRIVATE vocroz::update sodium)
   vocroz_add_fuzzer(update_install_pointer_fuzz tests/fuzz/install_pointer_fuzz.cpp)
   target_link_libraries(update_install_pointer_fuzz PRIVATE vocroz::update)
+endif()
+
+# MSI のカスタムアクション（apps/updater の vocroz-uninstall-actions.dll）は、VC++ ランタイムの
+# ない環境でも msiexec に読み込まれるので、CRT を静的にリンクする。/MD の vocroz_update とは
+# 一緒にリンクできないため、その DLL が使う部分だけを静的な CRT で作り直す。
+if(MSVC)
+  add_library(vocroz_update_static_crt STATIC
+    src/session_lock.cpp
+    src/uninstall_guard.cpp
+    src/detail/text_utils.cpp)
+  target_include_directories(vocroz_update_static_crt
+    PUBLIC include
+    PRIVATE src)
+  set_target_properties(vocroz_update_static_crt PROPERTIES
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  vocroz_set_warnings(vocroz_update_static_crt)
 endif()
