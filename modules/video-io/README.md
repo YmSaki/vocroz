@@ -96,4 +96,4 @@ Windows Graphics Capture を使えない環境（デスクトップのないセ�
   `.invalid` の名前での `kResolveFailed`、listener が閉じたときの `kConnectionFailed`、ログに passphrase と宛先が出ないことを確かめます
 
 ハードウェアのエンコーダー、AAC の先頭の遅れの実際の値、空き容量の不足は CI で確かめられないので、
-`docs/testing/beta6-video.md` の V7 の手順で実機で確かめます。実際の受信側（OBS、ffmpeg）での受信と、回線の断と遅れは V8 の手順で確かめます。
+`docs/testing/beta6-video.md` の B6-01、B6-16〜B6-19 の手順で実機で確かめます。実際の受信側（OBS、ffmpeg）での受信と、回線の断と遅れは B6-20〜B6-23 の手順で確かめます。
