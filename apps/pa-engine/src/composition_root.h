@@ -191,6 +191,10 @@ private:
     // 挿入のプラグインの読み込み。engine_plugin_rack_ があればそれを、なければ（JUCE を使わない
     // ビルド）no_plugin_rack_ を session に渡す。グラフ（mixer_）が持つプラグインの処理は
     // engine_plugin_rack_ に手放したことを知らせるので、mixer_ より前に宣言する（後に破棄する）。
+    // アウトオブプロセスのプラグインの共有メモリと合図の名前の乱数。JUCE のメッセージスレッドの
+    // ローダーだけが使うので、コントロールスレッドの random_ とは分ける。ローダーは
+    // engine_plugin_rack_ が持つので、それより前に宣言する（後に破棄する）。
+    CryptoSecureRandom plugin_name_random_;
     NoPluginRack no_plugin_rack_;
     std::unique_ptr<EnginePluginRack> engine_plugin_rack_;
     session::PluginRack* plugin_rack_ = &no_plugin_rack_;

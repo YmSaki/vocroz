@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 namespace vocroz::plugin_host {
 
@@ -35,5 +36,10 @@ inline constexpr std::size_t kMaxHelperOutputBytes = 64U * 1024U * 1024U;
 /// 数系統ぶんと通常のイベントが収まる大きさにする（1 件 9 バイトで約 74 KB）。
 /// 超えたブロックは、止める側のイベントを優先して上限までに絞る。
 inline constexpr std::size_t kMaxMidiEventsPerProcess = 8192;
+
+/// pa-engine と pa-plugin-host の間の制御メッセージのスキーマのバージョン。フィールドの意味を
+/// 変えたら上げる。両方とも同じ配布物に入るので通常は食い違わないが、更新の途中などで食い違ったら
+/// 古い形を推測で読まずに不正として扱う。
+inline constexpr int kHostMessageVersion = 1;
 
 }  // namespace vocroz::plugin_host

@@ -647,8 +647,20 @@ void CompositionRoot::start_juce() {
     juce_thread_.start();
     engine_plugin_rack_ = std::make_unique<EnginePluginRack>(EnginePluginRack::Ports{
         [this](EnginePluginRack::Task task) { return juce_thread_.post(std::move(task)); },
-        [] { return plugin_host::make_vst3_plugin_loader(); },
-        [] { return plugin_host::make_juce_plugin_editor_host(); },
+        // プラグインは既定でアウトオブプロセス（インスタンスごとの pa-plugin-host）で動かし、
+        // 処理中に落ちても止まっても pa-engine の音声を止めない
+        // （docs/adr/0063-plugin-out-of-process.md）。ホストは pa-engine.exe と同じフォルダに置く。
+        [this] {
+            const auto host = win::executable_directory().value_or(std::filesystem::path{}) /
+                              L"pa-plugin-host.exe";
+            return plugin_host::make_isolated_plugin_loader(
+                plugin_host::make_host_launcher(host, {"--serve"}), plugin_name_random_);
+        },
+        // ホストの中のエディターはホストで開き、それ以外はこのプロセスのウィンドウで開く。
+        [] {
+            return plugin_host::make_isolating_editor_host(
+                plugin_host::make_juce_plugin_editor_host());
+        },
         [this](const std::string& insert_id, session::PluginLoadTicket ticket,
                EnginePluginRack::LoadResult result) {
             // メッセージスレッドから呼ばれるので、コントロールスレッドへ移して session に渡す。
