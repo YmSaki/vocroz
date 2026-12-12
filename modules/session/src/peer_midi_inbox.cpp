@@ -100,15 +100,22 @@ void PeerMidiInbox::unbind(Strip& strip) {
 void PeerMidiInbox::on_midi_message(PeerHandle peer, std::span<const std::uint8_t> message) {
     // 受信時刻は、デコードやロックの待ちを含めないよう最初に読む。
     const common::Clock::TimePoint arrival = clock_.now();
-    const auto events = wire::decode_midi(message);
+    const auto decoded = wire::decode_midi(message);
     const std::lock_guard lock(mutex_);
     const auto it = peers_.find(peer);
-    if (!events || it == peers_.end() || !it->second->accepting) {
+    if (!decoded || it == peers_.end() || !it->second->accepting) {
         rejected_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     Strip& entry = *it->second;
-    for (const wire::PeerMidiEvent& event : events.value()) {
+    if (decoded.value().panic) {
+        // 子機が送信ミュートにしたか、MIDI
+        // 機器を替えたか抜かれた。この子機の発音中のノートを止める。
+        // 受け付けは続ける（解除の後に弾いた音はそのまま鳴らす）。
+        entry.queue->request_panic();
+        return;
+    }
+    for (const wire::PeerMidiEvent& event : decoded.value().events) {
         audio_core::TimestampedMidiMessage queued;
         queued.timestamp = entry.timeline.map(event.sender_time_us, arrival);
         queued.data = event.data;

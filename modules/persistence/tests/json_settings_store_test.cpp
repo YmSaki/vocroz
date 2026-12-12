@@ -22,6 +22,7 @@
 #include "fakes/fake_media_library.h"
 #include "fakes/fake_media_player_control.h"
 #include "fakes/fake_midi_input_control.h"
+#include "fakes/fake_midi_send_control.h"
 #include "fakes/fake_mixer_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_peer_link.h"
@@ -323,11 +324,13 @@ TEST_F(SettingsCorruptionStartupTest, ClientStartsWithSendMutedWhenSettingsAreCo
     session::FakeHostLink link;
     session::FakeRendezvousClient rendezvous;
     session::FakeOutputDeviceControl client_outputs;
+    session::FakeMidiSendControl midi;
     session::ClientSession client{
-        {ui_, capture, link, client_outputs, rendezvous, store_, clock_, logger_}};
+        {ui_, capture, link, client_outputs, midi, rendezvous, store_, clock_, logger_}};
     client.start();
 
     EXPECT_TRUE(capture.send_muted());
+    EXPECT_TRUE(midi.muted());
 }
 
 }  // namespace

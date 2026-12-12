@@ -10,6 +10,8 @@
 // - オーディオスレッド: WASAPI のキャプチャのスレッド（CaptureProcessor）
 // - 送信スレッド: ClientRuntime が持つ SenderThread
 // - ネットワーク受信スレッド: Winsock のソケットの受信スレッド（ReceiveRouter と HostReceivePath）
+// - MIDI の受信スレッド: JUCE の MIDI 入力のスレッド（ClientMidiSender に積み、MidiFlushTrigger で
+//   メッセージスレッドを起こす）
 // - 返送の出力デバイスのスレッド: WASAPI の出力のスレッド（ReturnPlayer）
 // - HTTPS の作業用スレッド: HttpsRendezvousClient（結果は InviteInbox へ）
 #pragma once
@@ -17,6 +19,7 @@
 #include <memory>
 
 #include "vocroz/audio_core/ports/audio_device_catalog.h"
+#include "vocroz/audio_core/ports/midi_device_catalog.h"
 #include "vocroz/client/client_app.h"
 #include "vocroz/common/ports/logger.h"
 #include "vocroz/common/steady_clock.h"
@@ -69,6 +72,7 @@ public:
 
 private:
     class PollTimer;
+    class MidiFlushTrigger;
 
     [[nodiscard]] common::Result<void, ClientAppError> start();
     void make_rendezvous_client();
@@ -82,6 +86,7 @@ private:
     transport::CryptoRandomSource random_;
     std::unique_ptr<session::SettingsStore> settings_;
     std::unique_ptr<audio_core::AudioDeviceCatalog> devices_;
+    std::unique_ptr<audio_core::MidiDeviceCatalog> midi_devices_;
     win::WasapiInputDeviceOpener inputs_;
     win::WasapiLoopbackOpener app_audio_;
     win::WasapiOutputDeviceOpener outputs_;
@@ -106,6 +111,9 @@ private:
     std::unique_ptr<webui::WebUiHost> web_ui_;
     // 画面の経路を remote-pa が包んだもの（更新の受け持ち）。なければ画面の経路を直接使う。
     std::unique_ptr<control_protocol::MessageChannel> ui_channel_;
+    // MIDI の受信スレッドから起こす仕組みは ClientRuntime より先に作り、後に破棄する
+    // （ClientRuntime が MIDI の入力を止めるまで、受信スレッドが起こしうるため）。
+    std::unique_ptr<MidiFlushTrigger> midi_flush_;
     std::unique_ptr<ClientRuntime> runtime_;
     // poll() のタイマーは最後に作り、最初に止める。
     std::unique_ptr<PollTimer> timer_;

@@ -2,7 +2,8 @@
 //
 // 子機のセッション管理のテスト。
 // 初期ミュート、招待の解決から接続まで、再接続トークンによる同じストリップへの復帰、
-// 入力デバイスの欠落、返送の出力デバイスの選択と抜去を、ポートのフェイクで OS なしに確かめる。
+// 入力デバイスの欠落、返送の出力デバイスと MIDI 機器の選択と抜去を、ポートのフェイクで OS
+// なしに確かめる。
 
 #include "vocroz/session/client_session.h"
 
@@ -18,6 +19,7 @@
 #include "fakes/fake_clock.h"
 #include "fakes/fake_host_link.h"
 #include "fakes/fake_logger.h"
+#include "fakes/fake_midi_send_control.h"
 #include "fakes/fake_output_device_control.h"
 #include "fakes/fake_rendezvous_client.h"
 #include "fakes/fake_settings_store.h"
@@ -57,8 +59,8 @@ protected:
 
     ClientSession& session() {
         if (!session_) {
-            session_.emplace(ClientSession::Ports{ui_, capture_, link_, outputs_, rendezvous_,
-                                                  settings_, clock_, logger_});
+            session_.emplace(ClientSession::Ports{ui_, capture_, link_, outputs_, midi_,
+                                                  rendezvous_, settings_, clock_, logger_});
             session_->start();
         }
         return *session_;
@@ -150,6 +152,7 @@ protected:
     FakeCaptureControl capture_;
     FakeHostLink link_;
     FakeOutputDeviceControl outputs_;
+    FakeMidiSendControl midi_;
     FakeRendezvousClient rendezvous_;
     FakeSettingsStore settings_;
     common::FakeClock clock_;
@@ -841,6 +844,186 @@ TEST_F(ClientSessionTest, ReselectingTheLostReturnOutputOpensItAgain) {
     ASSERT_TRUE(command(cp::SelectOutput{"spk-1"}));
     EXPECT_EQ(outputs_.opened(), "spk-1");
     EXPECT_FALSE(session().snapshot().output_missing);
+}
+
+// --- 親機へ送る MIDI 機器 ---
+
+int notice_count(const FakeUiEventSink& ui, const std::string& code) {
+    int count = 0;
+    for (const auto& m : ui.messages()) {
+        if (const auto* n = std::get_if<cp::Notice>(&m); n && n->code == code) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+TEST_F(ClientSessionTest, StartsWithoutMidiInputAndMidiSendMuted) {
+    midi_.add("kb-1", "Keyboard");
+    session();
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_TRUE(midi_.muted());
+    EXPECT_EQ(session().snapshot().midi_inputs.size(), 1U);
+    EXPECT_FALSE(session().snapshot().selected_midi_input_id);
+    EXPECT_FALSE(session().snapshot().midi_input_missing);
+}
+
+TEST_F(ClientSessionTest, OpensTheSavedMidiInputAtStartButKeepsItMuted) {
+    // 初期ミュート: 保存した機器は開くが、送信ミュートを解くまで MIDI は送らない。
+    midi_.add("kb-1", "Keyboard");
+    settings_.client() = ClientSettings{};
+    settings_.client()->midi_input_id = "kb-1";
+    session();
+    EXPECT_EQ(midi_.opened(), "kb-1");
+    EXPECT_TRUE(midi_.muted());
+    EXPECT_EQ(session().snapshot().selected_midi_input_id, "kb-1");
+    EXPECT_FALSE(session().snapshot().midi_input_missing);
+}
+
+TEST_F(ClientSessionTest, SavedMidiInputThatIsGoneStaysSelectedAsMissing) {
+    midi_.add("kb-2", "Pads");
+    settings_.client() = ClientSettings{};
+    settings_.client()->midi_input_id = "kb-1";
+    session();
+    // ほかの機器へは切り替えない。
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_EQ(session().snapshot().selected_midi_input_id, "kb-1");
+    EXPECT_TRUE(session().snapshot().midi_input_missing);
+}
+
+TEST_F(ClientSessionTest, MidiFollowsTheSendMute) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    // 機器を選んでも送信ミュートは変わらない。
+    EXPECT_TRUE(midi_.muted());
+    EXPECT_TRUE(session().snapshot().send_muted);
+    ASSERT_TRUE(command(cp::SetSendMute{false}));
+    EXPECT_FALSE(midi_.muted());
+    ASSERT_TRUE(command(cp::SetSendMute{true}));
+    EXPECT_TRUE(midi_.muted());
+}
+
+TEST_F(ClientSessionTest, JoiningAgainMutesMidi) {
+    // 初期ミュート: 新しく参加するときは、MIDI も送信ミュートから始める。
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    ASSERT_TRUE(command(cp::SetSendMute{false}));
+    ASSERT_TRUE(command(cp::Join{invite_text()}));
+    EXPECT_TRUE(midi_.muted());
+    EXPECT_EQ(midi_.opened(), "kb-1");
+}
+
+TEST_F(ClientSessionTest, SelectMidiInputOpensTheDeviceAndSavesIt) {
+    midi_.add("kb-1", "Keyboard");
+    midi_.add("kb-2", "Pads");
+    const auto before = session().snapshot().revision;
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-2"}));
+    EXPECT_EQ(midi_.opened(), "kb-2");
+    // 前の機器を閉じてから開く（閉じるときに親機の音を止める）。
+    EXPECT_EQ(midi_.close_count(), 1);
+    EXPECT_EQ(session().snapshot().selected_midi_input_id, "kb-2");
+    EXPECT_GT(session().snapshot().revision, before);
+    EXPECT_EQ(settings_.client()->midi_input_id, "kb-2");
+}
+
+TEST_F(ClientSessionTest, SelectingTheSameMidiInputDoesNotReopenIt) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    // 開き直すと演奏中の音が止まるので、同じ機器は開き直さない。
+    EXPECT_EQ(midi_.open_count(), 1);
+}
+
+TEST_F(ClientSessionTest, SelectMidiInputNoneClosesTheDevice) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    ASSERT_TRUE(command(cp::SelectMidiInput{std::nullopt}));
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_FALSE(session().snapshot().selected_midi_input_id);
+    EXPECT_FALSE(session().snapshot().midi_input_missing);
+    EXPECT_FALSE(settings_.client()->midi_input_id);
+}
+
+TEST_F(ClientSessionTest, SelectMidiInputThatCannotOpenIsRejectedWithoutFallback) {
+    midi_.add("kb-1", "Keyboard");
+    midi_.add("kb-2", "Pads");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    midi_.fail_opens(true);
+    EXPECT_FALSE(command(cp::SelectMidiInput{"kb-2"}));
+    EXPECT_EQ(last_reject_, ErrorCode::kDeviceUnavailable);
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_EQ(session().snapshot().selected_midi_input_id, "kb-2");
+    EXPECT_TRUE(session().snapshot().midi_input_missing);
+    // 保存した選択は、開けた機器のまま残す。
+    EXPECT_EQ(settings_.client()->midi_input_id, "kb-1");
+}
+
+TEST_F(ClientSessionTest, LostMidiInputKeepsTheIdAndWarnsOnce) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    const auto revision = session().snapshot().revision;
+    session().on_midi_input_lost();
+    midi_.remove("kb-1");
+    session().refresh_midi_inputs();
+    session().on_midi_input_lost();
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_EQ(session().snapshot().selected_midi_input_id, "kb-1");
+    EXPECT_TRUE(session().snapshot().midi_input_missing);
+    EXPECT_TRUE(session().snapshot().midi_inputs.empty());
+    // 観測値なので revision は進めない。
+    EXPECT_EQ(session().snapshot().revision, revision);
+    EXPECT_EQ(notice_count(ui_, "midi_input_lost"), 1);
+}
+
+TEST_F(ClientSessionTest, MidiInputRemovedFromListBeforeLossNoticeIsClosed) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    midi_.remove("kb-1");
+    session().refresh_midi_inputs();
+    EXPECT_FALSE(midi_.opened());
+    EXPECT_TRUE(session().snapshot().midi_input_missing);
+    EXPECT_EQ(notice_count(ui_, "midi_input_lost"), 1);
+}
+
+TEST_F(ClientSessionTest, RepluggedMidiInputIsReopenedWithoutChangingTheSendMute) {
+    midi_.add("kb-1", "Keyboard");
+    ASSERT_TRUE(command(cp::SelectMidiInput{"kb-1"}));
+    ASSERT_TRUE(command(cp::SetSendMute{false}));
+    session().on_midi_input_lost();
+    midi_.remove("kb-1");
+    session().refresh_midi_inputs();
+    midi_.add("kb-2", "Pads");
+    session().refresh_midi_inputs();
+    // ほかの機器へは切り替えない。
+    EXPECT_FALSE(midi_.opened());
+    midi_.add("kb-1", "Keyboard");
+    session().refresh_midi_inputs();
+    EXPECT_EQ(midi_.opened(), "kb-1");
+    EXPECT_FALSE(session().snapshot().midi_input_missing);
+    EXPECT_FALSE(midi_.muted());
+}
+
+TEST_F(ClientSessionTest, MidiInputThatCannotBeOpenedIsNotRetriedUntilTheListChanges) {
+    // ほかのアプリが使っている機器を、数え直しのたびに開こうとしない。
+    midi_.add("kb-1", "Keyboard");
+    midi_.fail_opens(true);
+    settings_.client() = ClientSettings{};
+    settings_.client()->midi_input_id = "kb-1";
+    session();
+    EXPECT_TRUE(session().snapshot().midi_input_missing);
+    const int opens = midi_.open_count();
+    session().refresh_midi_inputs();
+    session().refresh_midi_inputs();
+    EXPECT_EQ(midi_.open_count(), opens);
+}
+
+TEST_F(ClientSessionTest, MidiInputListIsTrimmedForTheUi) {
+    midi_.add("", "No id");
+    midi_.add("kb-1", "Keyboard");
+    session();
+    ASSERT_EQ(session().snapshot().midi_inputs.size(), 1U);
+    EXPECT_EQ(session().snapshot().midi_inputs[0].id, "kb-1");
 }
 
 }  // namespace

@@ -10,6 +10,11 @@
 // 桁あふれで一周する）と、チャンネルメッセージ（1〜3 バイト、長さはステータスバイトで決まる）。
 // ランニングステータス、SysEx、システムメッセージは受け付けない。不正なイベントを 1 件でも含む
 // メッセージは全体を捨てる。一部だけ通すと、Note On だけが届いて Note Off を落とすことがあるため。
+//
+// 種別には、本文のない Panic もある（docs/adr/0059-client-midi-send.md）。子機が送信ミュートにした
+// とき、MIDI 機器を替えたとき、抜かれたときに送り、親機はその子機のキューに Panic を求める。
+// MIDI イベントと同じレーンで送るので、先に送った Note On より後に必ず処理される（制御レーンの
+// 送信ミュートの通知では、レーンの間の順序が決まらず、Panic の後に古い Note On が届きうる）。
 #pragma once
 
 #include <array>
@@ -33,17 +38,33 @@ struct PeerMidiEvent {
     friend bool operator==(const PeerMidiEvent&, const PeerMidiEvent&) = default;
 };
 
+/// MIDI レーンのメッセージ 1 つ。
+struct PeerMidiMessage {
+    /// MIDI イベント（届いた順）。panic が true なら空。
+    std::vector<PeerMidiEvent> events;
+    /// Panic（その子機の発音中のノートとペダルを止める）なら true。
+    bool panic = false;
+
+    friend bool operator==(const PeerMidiMessage&, const PeerMidiMessage&) = default;
+};
+
 /// MIDI のメッセージをエンコードする。
 /// @param events イベント（1 件以上、どれも正しいチャンネルメッセージであること）
 /// @return MIDI レーンのメッセージの本文
 /// スレッド安全性: どのスレッドからも呼び出し可能（状態を持たない）。
 [[nodiscard]] std::vector<std::uint8_t> encode_midi(std::span<const PeerMidiEvent> events);
 
+/// Panic のメッセージをエンコードする。
+/// @return MIDI レーンのメッセージの本文（種別の 1 バイトだけ）
+/// スレッド安全性: どのスレッドからも呼び出し可能（状態を持たない）。
+[[nodiscard]] std::vector<std::uint8_t> encode_midi_panic();
+
 /// 親機が MIDI レーンで受け取ったメッセージをデコードする。
 /// @param bytes メッセージの本文
-/// @return 検証済みのイベント（1 件以上）。種別が違えば kUnknownType、形式が不正なら kMalformed
+/// @return 検証済みのメッセージ（イベントなら 1 件以上、Panic なら本文なし）。種別が違えば
+///         kUnknownType、形式が不正（Panic に本文が付いているものを含む）なら kMalformed
 /// スレッド安全性: どのスレッドからも呼び出し可能（状態を持たない）。
-[[nodiscard]] common::Result<std::vector<PeerMidiEvent>, PeerMessageError> decode_midi(
+[[nodiscard]] common::Result<PeerMidiMessage, PeerMessageError> decode_midi(
     std::span<const std::uint8_t> bytes);
 
 }  // namespace vocroz::session::wire

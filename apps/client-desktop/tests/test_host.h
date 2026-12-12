@@ -98,12 +98,15 @@ public:
     int handshakes = 0;
     /// 受け取ったメディアパケットの数。
     int media_received = 0;
-    /// 子機から受け取った制御メッセージ。
+    /// 子機から受け取った制御メッセージ（制御レーン）。
     std::vector<std::vector<std::uint8_t>> messages;
+    /// 子機から受け取った MIDI レーンのメッセージ。
+    std::vector<std::vector<std::uint8_t>> midi_messages;
 
-    void on_control_message(transport::ControlLane /*lane*/,
+    void on_control_message(transport::ControlLane lane,
                             std::span<const std::uint8_t> message) override {
-        messages.emplace_back(message.begin(), message.end());
+        auto& to = lane == transport::ControlLane::kMidi ? midi_messages : messages;
+        to.emplace_back(message.begin(), message.end());
     }
 
     [[nodiscard]] common::Result<void, transport::TransportError> send_control_packet(

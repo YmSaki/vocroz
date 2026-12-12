@@ -95,17 +95,27 @@ struct SimulatedHost::Peer final : transport::ControlMessageListener, transport:
 
     void on_control_message(transport::ControlLane lane,
                             std::span<const std::uint8_t> message) override {
-        if (lane == transport::ControlLane::kControl && !closed) {
-            host.session_->on_peer_message(handle, message);
+        if (closed) {
+            return;
         }
+        if (lane == transport::ControlLane::kMidi) {
+            // pa-engine と同じく、信頼制御層を持つスレッドで受け口へ渡す。承認と途絶の判断は
+            // 受け口が持つ。
+            host.midi_inbox_.on_midi_message(handle, message);
+            return;
+        }
+        host.session_->on_peer_message(handle, message);
     }
 
     void on_peer_timed_out() override {
+        // 途絶の時点で発音中のノートを止める（pa-engine の HostPeerLinks と同じ）。
+        host.midi_inbox_.suspend(handle);
         const auto peer = handle;
         host.defer([this_host = &host, peer] { this_host->session_->on_peer_timeout(peer); });
     }
 
     void on_peer_resumed() override {
+        host.midi_inbox_.resume(handle);
         const auto peer = handle;
         host.defer([this_host = &host, peer] { this_host->session_->on_peer_resumed(peer); });
     }
@@ -288,6 +298,8 @@ void SimulatedHost::admit(session::PeerHandle peer,
         next.push_back(std::move(route));
     }
     found->routes = std::move(next);
+    // 子機の MIDI は 1 系統なので、先頭のストリップのキューに結び付ける（pa-engine と同じ）。
+    midi_inbox_.admit(peer, found->routes.front().strip_id);
     if (first_admission) {
         // 製品では再生側の準備（ミキサーへの組み込み）が済んでから知らせる。ここでは次の step()
         // で知らせる。
@@ -316,6 +328,7 @@ void SimulatedHost::close(session::PeerHandle peer) {
     // の最後に行う。
     if (Peer* const found = find(peer)) {
         found->closed = true;
+        midi_inbox_.close(peer);
     }
 }
 

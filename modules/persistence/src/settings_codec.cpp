@@ -819,6 +819,7 @@ std::string encode_client_settings(const session::ClientSettings& settings) {
     root["send_level_db"] = settings.send_level_db;
     root["input_channels"] = settings.input_channels;
     root["output_device_id"] = optional_to_json(settings.output_device_id);
+    root["midi_input_id"] = optional_to_json(settings.midi_input_id);
     return dump(root);
 }
 
@@ -856,6 +857,15 @@ std::optional<session::ClientSettings> decode_client_settings_with(
             return std::nullopt;
         }
         settings.output_device_id = std::move(*output_device_id);
+    }
+    // 子機の MIDI の前のバージョンのファイルには midi_input_id がない。「MIDI なし」として読む。
+    // 型の違う値は、output_device_id と同じく壊れたファイルとして扱う。
+    if (root->contains("midi_input_id")) {
+        auto midi_input_id = read_optional_string(*root, "midi_input_id");
+        if (!midi_input_id) {
+            return std::nullopt;
+        }
+        settings.midi_input_id = std::move(*midi_input_id);
     }
     return settings;
 }

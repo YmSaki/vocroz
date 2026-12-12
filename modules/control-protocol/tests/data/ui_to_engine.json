@@ -244,6 +244,20 @@
     "enabled": true
   },
   {
+    "type": "select_midi_input",
+    "request_id": "r-midi-1",
+    "entity_id": "client",
+    "expected_revision": 5,
+    "device_id": "\\\\?\\usb#vid_0499&pid_1234#midi-keyboard"
+  },
+  {
+    "type": "select_midi_input",
+    "request_id": "r-midi-2",
+    "entity_id": "client",
+    "expected_revision": 6,
+    "device_id": null
+  },
+  {
     "type": "set_latency_target",
     "request_id": "r-29",
     "entity_id": "session",

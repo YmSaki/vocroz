@@ -53,6 +53,10 @@ function initialSnapshot(): ClientSnapshot {
     // 返送は出演者が出力デバイスを選んだときだけ鳴らす。
     selected_output_id: null,
     output_missing: false,
+    midi_inputs: [{ id: "midi-in:keyboard-usb", name: "USB MIDI Keyboard" }],
+    // MIDI は出演者が機器を選んだときだけ送る。送るかどうかは送信ミュートに従う。
+    selected_midi_input_id: null,
+    midi_input_missing: false,
   };
 }
 
@@ -93,6 +97,20 @@ export class FakeClientEngine extends FakeEngineBase {
       false,
     );
     this.emit({ type: "notice", severity: "warning", code: "return_output_lost", params: {} });
+  }
+
+  /** 選択中の MIDI 機器の抜去を再現する。選択は残し、別の機器へは切り替えない。 */
+  simulateMidiInputMissing(): void {
+    if (this.state.selected_midi_input_id === null) return;
+    const lost = this.state.selected_midi_input_id;
+    this.update(
+      {
+        midi_input_missing: true,
+        midi_inputs: this.state.midi_inputs.filter((device) => device.id !== lost),
+      },
+      false,
+    );
+    this.emit({ type: "notice", severity: "warning", code: "midi_input_lost", params: {} });
   }
 
   /** 2 つ目の起動（招待 URL を開き直したなど）から招待が渡されたことを再現する。 */
@@ -147,6 +165,7 @@ export class FakeClientEngine extends FakeEngineBase {
       case "set_input_channels":
       case "set_app_audio":
       case "select_output":
+      case "select_midi_input":
       case "set_return_mute":
       case "create_session":
       case "end_session":
@@ -217,6 +236,16 @@ export class FakeClientEngine extends FakeEngineBase {
         this.ack(
           command,
           this.update({ selected_output_id: command.device_id, output_missing: false }),
+        );
+        return;
+      case "select_midi_input":
+        // MIDI 機器を選んでも送信は始めない（send_muted はそのまま）。
+        this.ack(
+          command,
+          this.update({
+            selected_midi_input_id: command.device_id,
+            midi_input_missing: false,
+          }),
         );
         return;
       case "create_session":

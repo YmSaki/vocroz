@@ -40,6 +40,11 @@ public:
     /// 制御メッセージを 1 つ、信頼性ありで送る。
     /// @param message session がエンコードした制御メッセージ
     virtual void send(std::span<const std::uint8_t> message) = 0;
+    /// MIDI のメッセージを 1 つ、信頼制御層の MIDI レーンで送る。制御メッセージの再送待ちで
+    /// 遅れないよう、制御メッセージとは別のレーンにする（docs/adr/0029-midi-and-vsti.md）。
+    /// @param message ClientMidiSender がエンコードした MIDI レーンのメッセージ
+    /// @return 送信に回せたら true。接続がないか、送信待ちが上限に達していれば false
+    [[nodiscard]] virtual bool send_midi(std::span<const std::uint8_t> message) = 0;
 
     /// 親機から通知された返送モニターのミュートを、返送の受信側（世代番号による判定）へ渡す。
     /// @param muted 通知されたミュート状態

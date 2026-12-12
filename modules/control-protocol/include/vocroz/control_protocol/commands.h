@@ -83,7 +83,17 @@ struct SelectInput {
     friend bool operator==(const SelectInput&, const SelectInput&) = default;
 };
 
+/// MIDI 機器を選ぶ（子機）。選んでも送信ミュートは変わらない（MIDI もマイクと同じ送信ミュートに
+/// 従う）。対象は子機の entity。開けなければ DEVICE_UNAVAILABLE で拒否し、ほかの機器へは
+/// 切り替えない（docs/adr/0059-client-midi-send.md）。
+struct SelectMidiInput {
+    /// MIDI 入力ポートの永続 ID（MidiDevice::id）。std::nullopt は「MIDI なし」。
+    std::optional<std::string> device_id;
+    friend bool operator==(const SelectMidiInput&, const SelectMidiInput&) = default;
+};
+
 /// 送信ミュートを切り替える（子機）。対象は子機の entity。
+/// マイク、アプリ音声、MIDI に共通で、ミュート中はどれも送らない。
 struct SetSendMute {
     bool muted = true;
     friend bool operator==(const SetSendMute&, const SetSendMute&) = default;
@@ -419,7 +429,7 @@ using DiscreteCommandBody = std::variant<
     SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
     SetProgramScene, SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording,
     CheckUpdate, ApplyUpdate, SetVideoOutputConfig, SetVideoOutputPassphrase, SetVideoOutputRunning,
-    TestVideoOutput>;
+    TestVideoOutput, SelectMidiInput>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

@@ -3,7 +3,8 @@
 // 子機のセッション管理の実装。
 // 状態の遷移は src/state/client_state_machine の遷移表に従い、ここでは遷移に伴う副作用だけを行う。
 // revision
-// はコマンドで変えた値（参加、退出、入力の選択と構成、送信ミュート、返送の出力の選択）でだけ進め、
+// はコマンドで変えた値（参加、退出、入力の選択と構成、送信ミュート、返送の出力と MIDI 機器の選択）
+// でだけ進め、
 // 接続の進行や入力の欠落のような観測値では進めない（docs/adr/0015-control-protocol-messages.md）。
 
 #include "vocroz/session/client_session.h"
@@ -15,6 +16,7 @@
 #include <utility>
 #include <variant>
 
+#include "detail/midi_device_utils.h"
 #include "detail/revision_utils.h"
 #include "detail/text_utils.h"
 #include "detail/token_utils.h"
@@ -82,6 +84,14 @@ public:
         if (settings_.output_device_id) {
             // 起動時に開けなくても、ほかのデバイスへは切り替えず、選び直すのを待つ。
             open_return_output(*settings_.output_device_id);
+        }
+        // 初期ミュート: 保存した MIDI 機器は開くが、送信ミュートを解くまで MIDI は送らない
+        // （docs/adr/0059-client-midi-send.md）。
+        ports_.midi.set_midi_send_muted(true);
+        snapshot_.midi_inputs = detail::limit_midi_devices(ports_.midi.list_midi_inputs());
+        if (settings_.midi_input_id) {
+            // 起動時に開けなくても、ほかの機器へは切り替えず、一覧に戻るか選び直すのを待つ。
+            open_midi_input(*settings_.midi_input_id);
         }
     }
 
@@ -269,6 +279,46 @@ public:
         begin_send_segment();
     }
 
+    void refresh_midi_inputs() {
+        auto devices = detail::limit_midi_devices(ports_.midi.list_midi_inputs());
+        if (devices == snapshot_.midi_inputs) {
+            // 変わっていなければ、UI へ同じ状態を送り直さず、開けなかった機器も開き直さない
+            // （ほかのアプリが使っている機器を毎回開こうとしない）。
+            return;
+        }
+        snapshot_.midi_inputs = std::move(devices);
+        bool lost = false;
+        if (snapshot_.selected_midi_input_id) {
+            const bool listed = midi_input_listed(*snapshot_.selected_midi_input_id);
+            if (snapshot_.midi_input_missing && listed) {
+                // 挿し直された。出演者が選んだ同じ機器を開き直す（ほかの機器へは切り替えない）。
+                // 送るかどうかは送信ミュートのまま。
+                open_midi_input(*snapshot_.selected_midi_input_id);
+            } else if (!snapshot_.midi_input_missing && !listed) {
+                // 抜去の通知より先に一覧から消えた。閉じて親機の発音中の音を止める。
+                ports_.midi.close_midi_input();
+                snapshot_.midi_input_missing = true;
+                lost = true;
+            }
+        }
+        // 観測値なので revision は進めない。
+        publish();
+        if (lost) {
+            notice(cp::NoticeSeverity::kWarning, "midi_input_lost");
+        }
+    }
+
+    void on_midi_input_lost() {
+        if (!snapshot_.selected_midi_input_id || snapshot_.midi_input_missing) {
+            return;
+        }
+        // ID は残し、同じ機器が一覧に戻ったら開き直す。閉じるときに親機の発音中の音を止める。
+        ports_.midi.close_midi_input();
+        snapshot_.midi_input_missing = true;
+        publish();
+        notice(cp::NoticeSeverity::kWarning, "midi_input_lost");
+    }
+
     void on_output_device_lost() {
         // 抜けたデバイスの後始末。閉じるのは冪等なので、状態にかかわらず閉じておく。
         ports_.outputs.close_output();
@@ -345,6 +395,8 @@ private:
                     return set_app_audio(body.enabled);
                 } else if constexpr (std::is_same_v<B, cp::SelectOutput>) {
                     return select_output(body.device_id);
+                } else if constexpr (std::is_same_v<B, cp::SelectMidiInput>) {
+                    return select_midi_input(body.device_id);
                 } else {
                     return common::make_unexpected(ErrorCode::kInvalidState);
                 }
@@ -454,6 +506,49 @@ private:
         return snapshot_.revision;
     }
 
+    CommandResult select_midi_input(const std::optional<std::string>& device_id) {
+        snapshot_.midi_inputs = detail::limit_midi_devices(ports_.midi.list_midi_inputs());
+        if (snapshot_.selected_midi_input_id == device_id && !snapshot_.midi_input_missing) {
+            // 開き直すと演奏中の音が止まるので何もしない。一覧だけは新しくなっているので知らせる。
+            publish();
+            return snapshot_.revision;
+        }
+        bool opened = true;
+        if (device_id) {
+            opened = open_midi_input(*device_id);
+        } else {
+            ports_.midi.close_midi_input();
+            snapshot_.selected_midi_input_id.reset();
+            snapshot_.midi_input_missing = false;
+        }
+        if (opened) {
+            settings_.midi_input_id = device_id;
+            save_settings();
+        }
+        // 開けなかったときも、前の機器は閉じて状態が変わっているので revision を進めて知らせる。
+        detail::bump_revision(snapshot_.revision);
+        publish();
+        if (!opened) {
+            log(common::LogLevel::kWarning, "MIDI 機器を開けませんでした");
+            return common::make_unexpected(ErrorCode::kDeviceUnavailable);
+        }
+        return snapshot_.revision;
+    }
+
+    // 親機へ送る MIDI 入力デバイスを開く。開けなければ、選んだ ID を残して「MIDI なし」の表示にする
+    // （ほかの機器へは切り替えない）。前の機器はポートが閉じるときに Panic を送る。
+    bool open_midi_input(const std::string& device_id) {
+        snapshot_.selected_midi_input_id = device_id;
+        const bool opened = ports_.midi.open_midi_input(device_id);
+        snapshot_.midi_input_missing = !opened;
+        return opened;
+    }
+
+    [[nodiscard]] bool midi_input_listed(const std::string& device_id) const {
+        return std::ranges::any_of(snapshot_.midi_inputs,
+                                   [&](const cp::MidiDevice& d) { return d.id == device_id; });
+    }
+
     // 返送の出力デバイスを開く。2 つのデバイスから同時に返送を鳴らさないよう、必ず閉じてから開く。
     // 開けなければ、選んだ ID を残して「出力なし」の表示にする（ほかのデバイスへは切り替えない）。
     bool open_return_output(const std::string& device_id) {
@@ -489,6 +584,7 @@ private:
             }
             snapshot_.send_muted = muted;
             ports_.capture.set_send_muted(muted, epoch_);
+            ports_.midi.set_midi_send_muted(muted);
             if (link_usable()) {
                 send(wire::SendMuteReport{muted, epoch_});
             }
@@ -657,6 +753,7 @@ private:
         if (!snapshot_.send_muted) {
             snapshot_.send_muted = true;
             ports_.capture.set_send_muted(true, epoch_);
+            ports_.midi.set_midi_send_muted(true);
         }
     }
 
@@ -793,6 +890,14 @@ void ClientSession::on_capture_restarted() {
 
 void ClientSession::on_output_device_lost() {
     impl_->on_output_device_lost();
+}
+
+void ClientSession::refresh_midi_inputs() {
+    impl_->refresh_midi_inputs();
+}
+
+void ClientSession::on_midi_input_lost() {
+    impl_->on_midi_input_lost();
 }
 
 void ClientSession::tick() {

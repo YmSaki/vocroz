@@ -131,6 +131,10 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   join: keysOf<UiMessageOf<"join">>({ ...kDiscreteKeys, invite: true }),
   leave: keysOf<UiMessageOf<"leave">>(kDiscreteKeys),
   select_input: keysOf<UiMessageOf<"select_input">>({ ...kDiscreteKeys, device_id: true }),
+  select_midi_input: keysOf<UiMessageOf<"select_midi_input">>({
+    ...kDiscreteKeys,
+    device_id: true,
+  }),
   select_output: keysOf<UiMessageOf<"select_output">>({ ...kDiscreteKeys, device_id: true }),
   set_send_mute: keysOf<UiMessageOf<"set_send_mute">>({ ...kDiscreteKeys, muted: true }),
   set_input_channels: keysOf<UiMessageOf<"set_input_channels">>({
@@ -507,6 +511,9 @@ const kClientKeys = keysOf<ClientSnapshot>({
   output_devices: true,
   selected_output_id: true,
   output_missing: true,
+  midi_inputs: true,
+  selected_midi_input_id: true,
+  midi_input_missing: true,
 });
 const kVideoCanvasKeys = keysOf<VideoCanvas>({ width: true, height: true, fps: true });
 const kVideoInfoKeys = keysOf<VideoInfo>({

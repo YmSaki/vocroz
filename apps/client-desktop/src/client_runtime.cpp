@@ -54,10 +54,16 @@ ClientRuntime::ClientRuntime(ConstructionKey /*key*/, Ports ports, const Config&
                                         .logger = ports.logger,
                                         .listener = *this},
                   config.rendezvous_host, config.rendezvous_port),
+      midi_sender_(connection_, ports.midi_wakeup),
+      midi_(ClientMidi::Ports{.catalog = ports.midi_devices,
+                              .open = ports.midi_inputs,
+                              .sender = midi_sender_,
+                              .logger = ports.logger}),
       session_(session::ClientSession::Ports{.ui = ui_,
                                              .capture = capture_,
                                              .link = connection_,
                                              .outputs = return_outputs_,
+                                             .midi = midi_,
                                              .rendezvous = ports.rendezvous,
                                              .settings = ports.settings,
                                              .clock = ports.clock,
@@ -89,6 +95,12 @@ void ClientRuntime::poll() {
             session_.on_invite_resolved(code, result);
         });
     connection_.poll();
+    // 起こされて送るのが基本だが、起こせなかったときと、送れなかった Panic の送り直しのために
+    // 周期でも送る。接続の要求を反映した後に送り、捨てる接続へは送らない。
+    midi_sender_.flush();
+    if (midi_.take_device_lost()) {
+        session_.on_midi_input_lost();
+    }
     capture_.flush_params();
     if (capture_.take_app_audio_reopened()) {
         session_.on_capture_restarted();
@@ -115,8 +127,14 @@ void ClientRuntime::poll() {
     }
     if (now >= next_input_scan_) {
         rescan_input_devices();
+        // MIDI 機器も同じ間隔で数え直す。JUCE も新しい機器の接続を知らせないため。
+        session_.refresh_midi_inputs();
         next_input_scan_ = now + kInputDeviceScanInterval;
     }
+}
+
+void ClientRuntime::flush_midi() {
+    midi_sender_.flush();
 }
 
 bool ClientRuntime::in_session() const {

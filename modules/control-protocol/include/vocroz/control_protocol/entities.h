@@ -37,7 +37,7 @@ struct OutputDevice {
     friend bool operator==(const OutputDevice&, const OutputDevice&) = default;
 };
 
-/// 親機で選べる MIDI 入力デバイス（MIDI の経路のソースにする）。
+/// MIDI 入力デバイス。親機では MIDI の経路のソースに、子機では親機へ送る MIDI の入力に選ぶ。
 struct MidiDevice {
     /// ポートの永続 ID。抜き差しや再起動をまたいで同じポートを指す。
     std::string id;
@@ -509,6 +509,14 @@ struct ClientSnapshot {
     std::optional<std::string> selected_output_id;
     /// 選択中の出力デバイスが抜去されて、返送を鳴らしていない。ほかのデバイスへは切り替えない。
     bool output_missing = false;
+    /// 今つながっている MIDI 入力デバイス（kMaxMidiDevices 件まで）。子機が周期的に列挙し直す。
+    std::vector<MidiDevice> midi_inputs;
+    /// 親機へ送る MIDI 入力デバイスの ID。std::nullopt は「MIDI なし」。保存し、次の起動でも開く。
+    /// 送るかどうかは send_muted に従う（docs/adr/0059-client-midi-send.md）。
+    std::optional<std::string> selected_midi_input_id;
+    /// 選択中の MIDI 入力デバイスが抜去されたか開けず、MIDI を送っていない。ほかのデバイスへは
+    /// 切り替えず、同じデバイスが一覧に戻ったら開き直す。
+    bool midi_input_missing = false;
 
     friend bool operator==(const ClientSnapshot&, const ClientSnapshot&) = default;
 };

@@ -134,6 +134,12 @@ public:
         return now_samples_;
     }
 
+    /// 仮想時刻の時計。親機と子機が使うものと同じ（MIDI のタイムスタンプを写す audio-core の
+    /// Mixer に渡す）。
+    [[nodiscard]] const common::Clock& clock() const noexcept {
+        return clock_;
+    }
+
     /// ネットワーク。
     [[nodiscard]] netsim::SimulatedNetwork& network() noexcept {
         return network_;

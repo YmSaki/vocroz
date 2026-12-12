@@ -4,6 +4,8 @@
 
 #include "wire/midi_message_codec.h"
 
+#include <utility>
+
 #include "vocroz/audio_core/midi_message.h"
 
 namespace vocroz::session::wire {
@@ -12,6 +14,8 @@ namespace {
 // MIDI レーンのメッセージの種別。制御レーンの種別とは別の名前空間だが、レーンを取り違えたときに
 // 制御メッセージとして解釈されないよう、制御レーンの子機発（0x0_）と親機発（0x8_）のどちらでもない値にする。
 constexpr std::uint8_t kMidiEvents = 0x40;
+// Panic。MIDI イベントの種別の隣の値にし、制御レーンの種別の範囲を避ける理由は同じ。
+constexpr std::uint8_t kMidiPanic = 0x41;
 constexpr std::size_t kTimeBytes = 4;
 
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -41,9 +45,21 @@ std::vector<std::uint8_t> encode_midi(std::span<const PeerMidiEvent> events) {
     return out;
 }
 
-common::Result<std::vector<PeerMidiEvent>, PeerMessageError> decode_midi(
-    std::span<const std::uint8_t> bytes) {
-    if (bytes.empty() || bytes[0] != kMidiEvents) {
+std::vector<std::uint8_t> encode_midi_panic() {
+    return {kMidiPanic};
+}
+
+common::Result<PeerMidiMessage, PeerMessageError> decode_midi(std::span<const std::uint8_t> bytes) {
+    if (bytes.empty()) {
+        return common::make_unexpected(PeerMessageError::kUnknownType);
+    }
+    if (bytes[0] == kMidiPanic) {
+        if (bytes.size() != 1) {
+            return common::make_unexpected(PeerMessageError::kMalformed);
+        }
+        return PeerMidiMessage{.events = {}, .panic = true};
+    }
+    if (bytes[0] != kMidiEvents) {
         return common::make_unexpected(PeerMessageError::kUnknownType);
     }
     std::vector<PeerMidiEvent> events;
@@ -69,7 +85,7 @@ common::Result<std::vector<PeerMidiEvent>, PeerMessageError> decode_midi(
     if (events.empty()) {
         return common::make_unexpected(PeerMessageError::kMalformed);
     }
-    return events;
+    return PeerMidiMessage{.events = std::move(events), .panic = false};
 }
 
 }  // namespace vocroz::session::wire
