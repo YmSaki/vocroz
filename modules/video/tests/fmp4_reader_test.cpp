@@ -146,5 +146,15 @@ TEST(Fmp4ReaderTest, TimelineContinuesDecodeTimesAcrossFragments) {
     EXPECT_EQ(timeline.value().find(0x12345678), nullptr);
 }
 
+TEST(Fmp4ReaderTest, MemoryReadAtAcceptsEmptyReadsInsideTheBytes) {
+    const std::vector<std::uint8_t> bytes{1, 2, 3};
+    const auto read_at = make_memory_read_at(bytes);
+    EXPECT_TRUE(read_at(0, {}));
+    EXPECT_TRUE(read_at(3, {}));
+    EXPECT_FALSE(read_at(4, {}));
+    // 何もない入力からの 0 バイトの読み取りも、ポインターに触れずに成功する。
+    EXPECT_TRUE(make_memory_read_at({})(0, {}));
+}
+
 }  // namespace
 }  // namespace vocroz::video
