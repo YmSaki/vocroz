@@ -30,5 +30,10 @@ inline constexpr std::string_view kInitLangKey = "lang";
 inline constexpr std::string_view kInitJoinKey = "join";
 inline constexpr std::string_view kInitScreenKey = "screen";
 inline constexpr std::string_view kInitRequestPrefixKey = "request_prefix";
+// 「このアプリについて」に表示するバージョンと、AGPL の対応するソースの入手先
+// （docs/adr/0062-third-party-notices-and-release.md）。どの窓にも同じ値を渡す。
+inline constexpr std::string_view kInitVersionKey = "version";
+inline constexpr std::string_view kInitSourceUrlKey = "source_url";
+inline constexpr std::string_view kInitSourceRevisionKey = "source_revision";
 
 }  // namespace vocroz::webui

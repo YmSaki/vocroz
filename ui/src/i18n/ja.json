@@ -561,5 +561,17 @@
   "video_output.passphrase_set": "passphrase を設定",
   "video_output.passphrase_show": "表示",
   "video_output.passphrase_hide": "隠す",
-  "video_output.result_note": "受信側で映像が出ているかどうかは、受信側の表示で確かめてください。"
+  "video_output.result_note": "受信側で映像が出ているかどうかは、受信側の表示で確かめてください。",
+  "status.about": "このアプリについて",
+  "about.title": "このアプリについて",
+  "about.version": "バージョン",
+  "about.license": "ライセンス",
+  "about.license_text": "VOCROZ は GNU Affero General Public License v3.0（AGPL-3.0-only）で提供しています。ライセンス文はインストール先の LICENSE.txt にあります。",
+  "about.source": "ソースコード",
+  "about.source_hint": "このバージョンのソースコードは、この URL のリポジトリと、各リリースに添付したソースコードから入手できます。",
+  "about.revision": "リビジョン",
+  "about.unknown": "（不明）",
+  "about.third_party": "第三者のソフトウェアのライセンス",
+  "about.notices_loading": "ライセンス文を読み込んでいます…",
+  "about.notices_failed": "ライセンス文を読み込めませんでした。インストール先の THIRD-PARTY-NOTICES.txt を参照してください。"
 }

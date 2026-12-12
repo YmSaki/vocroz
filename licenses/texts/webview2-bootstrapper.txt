@@ -1,0 +1,11 @@
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+The VOCROZ installer contains the Microsoft Edge WebView2 Evergreen
+Bootstrapper (MicrosoftEdgeWebview2Setup.exe), redistributed unmodified as
+Microsoft permits for installing the WebView2 Runtime:
+https://developer.microsoft.com/microsoft-edge/webview2/
+
+The Bootstrapper and the WebView2 Runtime it installs are separate programs
+from VOCROZ. They are licensed by Microsoft under their own terms, not under
+the license of VOCROZ. The installer only runs the Bootstrapper when the
+WebView2 Runtime is not already installed, and never removes the Runtime.

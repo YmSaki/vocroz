@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 「このアプリについて」のパネル。通知履歴のパネルと同じく、右端から開く非モーダルのパネル。 */
+
+.about-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--color-panel);
+    border-left: 1px solid var(--color-border);
+    transition:
+        opacity var(--duration-enter) var(--ease-out),
+        transform var(--duration-enter) var(--ease-out);
+}
+
+@starting-style {
+    .about-panel {
+        opacity: 0;
+        transform: translateX(var(--enter-shift));
+    }
+}
+
+.about-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.about-panel__header h2 {
+    margin: 0;
+    font-size: 14px;
+}
+
+.about-panel__close {
+    font: inherit;
+    font-size: 12px;
+    color: var(--color-text);
+    background: var(--color-button);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.about-panel__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding: 8px 12px;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.about-panel__facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0;
+}
+
+.about-panel__facts dt {
+    color: var(--color-text-dim);
+}
+
+.about-panel__facts dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.about-panel__url {
+    box-sizing: border-box;
+    width: 100%;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-field);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    padding: 2px 4px;
+}
+
+.about-panel__hint {
+    margin: 2px 0 0;
+    color: var(--color-text-dim);
+}
+
+.about-panel__revision {
+    font-family: ui-monospace, monospace;
+}
+
+.about-panel__body h3 {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+
+.about-panel__notices {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 8px;
+    overflow: auto;
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    white-space: pre-wrap;
+    user-select: text;
+    background: var(--color-field);
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+}
+
+.about-panel__status {
+    margin: 0;
+    color: var(--color-text-dim);
+}

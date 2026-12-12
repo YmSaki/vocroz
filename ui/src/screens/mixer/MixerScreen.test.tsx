@@ -77,6 +77,12 @@ beforeEach(async () => {
         openedProduction += 1;
       }}
       writeClipboard={() => Promise.resolve()}
+      build={{
+        version: "0.1.0",
+        sourceUrl: "https://example.invalid/vocroz",
+        sourceRevision: undefined,
+      }}
+      loadNotices={() => Promise.resolve("Preact 10.29.8\nMIT License")}
     />,
   );
   client.hello();
@@ -406,5 +412,23 @@ describe("MIDI と音源", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     // 失敗の通知は出さない。
     expect(toasts.get().history.filter((t) => t.severity !== "info")).toHaveLength(0);
+  });
+});
+
+describe("このアプリについて", () => {
+  it("ボタンでバージョンとソースの入手先と第三者のライセンス文を非モーダルのパネルに出し、閉じられる", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "このアプリについて" }));
+    await act(async () => {});
+    const panel = screen.getByRole("complementary", { name: "このアプリについて" });
+    expect(panel.textContent).toContain("0.1.0");
+    expect(within(panel).getByRole("textbox", { name: "ソースコード" })).toHaveProperty(
+      "value",
+      "https://example.invalid/vocroz",
+    );
+    expect(panel.textContent).toContain("MIT License");
+    // 非モーダル: ダイアログを出さず、ほかの操作を塞がない。
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("complementary", { name: "このアプリについて" })).toBeNull();
   });
 });

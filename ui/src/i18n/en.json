@@ -561,5 +561,17 @@
   "video_output.passphrase_set": "Set passphrase",
   "video_output.passphrase_show": "Show",
   "video_output.passphrase_hide": "Hide",
-  "video_output.result_note": "Check on the receiver whether the video is shown."
+  "video_output.result_note": "Check on the receiver whether the video is shown.",
+  "status.about": "About",
+  "about.title": "About VOCROZ",
+  "about.version": "Version",
+  "about.license": "License",
+  "about.license_text": "VOCROZ is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only). The license text is in LICENSE.txt in the installation folder.",
+  "about.source": "Source code",
+  "about.source_hint": "The source code of this version is available from the repository at this URL and from the source archives attached to each release.",
+  "about.revision": "Revision",
+  "about.unknown": "(unknown)",
+  "about.third_party": "Third-party software licenses",
+  "about.notices_loading": "Loading license texts…",
+  "about.notices_failed": "Could not load the license texts. See THIRD-PARTY-NOTICES.txt in the installation folder."
 }

@@ -10,6 +10,12 @@
 //	    パッケージの SHA-256 とサイズを計算し、署名したマニフェストを標準出力に書く。
 //	    有効期限は既定で 30 日後。期限が来る前に、同じ内容で署名し直したマニフェストを置く
 //	    （docs/adr/0057-update-manifest-expiry.md）。
+//	go run . notices [-root <リポジトリのルート>] [-check]
+//	    第三者のコンポーネントの一覧（licenses/components.json）をリポジトリの依存と照合し、
+//	    ライセンス文をまとめた licenses/THIRD-PARTY-NOTICES.txt を書く。-check では書かずに、
+//	    照合の結果と生成物が最新かだけを確かめる（docs/adr/0062-third-party-notices-and-release.md）。
+//	go run . sbom -version <版> -source-url <URL> [-revision <コミット>] [-out <ファイル>] [-root <ルート>]
+//	    同じ一覧から、配布物の SBOM（CycloneDX 1.6 の JSON）を書く。
 package main
 
 import (
@@ -44,6 +50,14 @@ func main() {
 		err = runKeygen(os.Args[2:])
 	case "sign":
 		err = runSign(os.Args[2:])
+	case "notices":
+		fs := flag.NewFlagSet("notices", flag.ExitOnError)
+		root := fs.String("root", "../..", "リポジトリのルート")
+		check := fs.Bool("check", false, "書かずに、一覧の照合と生成物が最新かだけを確かめる")
+		_ = fs.Parse(os.Args[2:])
+		err = runNotices(*root, *check)
+	case "sbom":
+		err = runSbom(os.Args[2:])
 	default:
 		usage()
 	}
@@ -54,7 +68,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>] [-valid-days <n> | -expires <YYYY-MM-DDTHH:MM:SSZ>]")
+	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>] [-valid-days <n> | -expires <YYYY-MM-DDTHH:MM:SSZ>] | release notices [-root <dir>] [-check] | release sbom -version <v> -source-url <url> [-revision <sha>] [-out <file>]")
 	os.Exit(2)
 }
 

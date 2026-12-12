@@ -7,12 +7,31 @@
 // docs/adr/0043-recording-and-media-player.md、docs/adr/0046-video-architecture.md）。
 // remote-pa は起動引数（--mode、--lang、--join）を検証してからここに渡す（docs/adr/0007-launch-interface.md）。
 // ブラウザでの開発時は、同じ名前の URL のクエリ（?mode=client&lang=en&join=...）で指定する。
+// 「このアプリについて」に出すバージョンとソースの入手先も、ネイティブ側がビルド時の値を渡す
+// （docs/adr/0062-third-party-notices-and-release.md）。
 
 /** 画面のモード。起動ごとに固定し、起動中には切り替えない。 */
 export type UiMode = "host" | "client";
 
 /** 窓に表示する画面。 */
 export type UiScreen = "main" | "routing" | "media" | "production";
+
+/** 実行ファイルのビルド時の情報。ブラウザでの開発時はどれも undefined。 */
+export interface BuildInfo {
+  /** 製品のバージョン。 */
+  version: string | undefined;
+  /** AGPL の対応するソースの入手先の URL。 */
+  sourceUrl: string | undefined;
+  /** 実行ファイルを作ったソースのリビジョン。手元のビルドでは undefined。 */
+  sourceRevision: string | undefined;
+}
+
+/** ビルド時の情報が分からないとき（ブラウザでの開発時やテスト）の値。 */
+export const kUnknownBuild: BuildInfo = {
+  version: undefined,
+  sourceUrl: undefined,
+  sourceRevision: undefined,
+};
 
 /** 起動時の設定。 */
 export interface LaunchConfig {
@@ -25,6 +44,8 @@ export interface LaunchConfig {
   screen: UiScreen;
   /** コマンドの request_id の接頭辞。同じエンジンにつながる窓ごとに違う値をネイティブ側が渡す。 */
   requestPrefix: string | undefined;
+  /** 「このアプリについて」に出すビルド時の情報。 */
+  build: BuildInfo;
 }
 
 /**
@@ -60,5 +81,10 @@ export function readLaunchConfig(
     invite: pick("join"),
     screen: screenOf(pick("screen")),
     requestPrefix: pick("request_prefix"),
+    build: {
+      version: pick("version"),
+      sourceUrl: pick("source_url"),
+      sourceRevision: pick("source_revision"),
+    },
   };
 }
