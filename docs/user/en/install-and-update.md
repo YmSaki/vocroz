@@ -36,17 +36,17 @@ Performers can also start the client by opening the invite URL from the host ([J
 VOCROZ checks for a new version when it starts and every 24 hours after that.
 To check yourself, press "Check for updates" in the status bar at the top of the host screen, or in the header at the top of the client screen.
 
-When a new version is found, the notification "Version {version} is available. It can be installed after the session ends." appears and the button changes to "Update and restart".
+When a new version is found, the notification "Version {version} is available." appears with the hint "Apply it after the session ends. It is never applied during a session." and the button changes to "Update and restart".
 
 - VOCROZ never updates by itself during a show. On the host, end the session first; on the client, leave first. Then press "Update and restart".
 - If you press it during a session, you only get the notification "Version {version} can be installed after the session ends." The sound does not stop.
 - After you press "Update and restart", "Updating…" is shown. When the update is done, VOCROZ starts again in the same mode.
 - If the update fails, or the new version does not start correctly, VOCROZ goes back to the previous version and settings automatically.
 
-| Notification | Meaning |
-| --- | --- |
-| VOCROZ is up to date. | There is no update |
-| Could not check for updates. Check your network connection. | The check failed. Check your internet connection and press "Check for updates" again |
+| Notification | Hint | Meaning |
+| --- | --- | --- |
+| VOCROZ is up to date. | No action is needed. | There is no update |
+| Could not check for updates. | Check your network connection, then check again. | The check failed. Check your internet connection and press "Check for updates" again |
 
 ## Uninstalling
 

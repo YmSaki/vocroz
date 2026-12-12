@@ -14,7 +14,7 @@ The report is a single text file with the settings, logs, and a summary of the s
 3. When it is ready, "The diagnostic report was created." appears with the hint "Send the file in the opened folder to support.", and File Explorer opens the folder with the file selected.
 4. Send the selected file (`vocroz-diagnostic-<date and time>.txt`) to support.
 
-If it could not be created, "Could not create the diagnostic report." appears. As the hint says, check the free disk space and try again.
+If it could not be created, "Could not create the diagnostic report." appears with the hint "Check the free disk space and try again.". As the hint says, check the free disk space, then press "Create diagnostic report" again.
 
 ## What is included and what is masked
 

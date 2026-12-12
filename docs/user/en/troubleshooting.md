@@ -4,7 +4,7 @@
 
 ## Cannot connect
 
-If the client shows "Cannot reach the host. Check the network and firewall settings", or a strip on the host shows "Failed", check the following in order.
+If the client shows "Cannot reach the host" (with the hint "Check the network and firewall settings. If it still fails, open a UDP port on the host's router, or try over IPv6 or a different network."), or a strip on the host shows "Failed", check the following in order.
 
 VOCROZ connects by having both the host and the client send to each other (UDP hole punching). If the router on the host side supports automatic port opening, VOCROZ uses that too.
 Audio does not pass through a server; it goes directly between the host and the client.

@@ -32,7 +32,7 @@ From top to bottom: the status bar, the toolbar, the input channels, and the Mas
 | "External output" | Opens the audio external output (SRTP) panel ([Audio external output](external-output.md)) |
 | "Create diagnostic report" | Creates a report for support ([Diagnostic report](diagnostic-report.md)) |
 
-"Virtual audio device" and "VST effects" are features under development. Pressing them only shows an "under development" notification.
+"Virtual audio device" and "VST effects" are features under development. Pressing them only shows a notification that the feature is under development.
 To insert a plugin on a channel, use the routing window ([Plugins, VSTi, and MIDI](plugins-and-midi.md)).
 
 ## Channel strips

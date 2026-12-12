@@ -39,7 +39,7 @@ Settings can be changed only while sending is stopped.
 
 ## When something goes wrong
 
-| Notification | What to do |
-| --- | --- |
-| Could not start the external output. Check the destination and the key. | Check the destination, port, and key |
-| The bus used by the external output was removed, so the external output was stopped. | Removing the bus in routing stops it. Choose the bus to send again |
+| Notification | Hint | Notes |
+| --- | --- | --- |
+| Could not start the external output. | Check the destination and the key, then start again. | Check the destination, port, and key |
+| The bus used by the external output was removed, so the external output was stopped. | Choose the bus to send again, then restart the external output. | Removing the bus in routing stops it |

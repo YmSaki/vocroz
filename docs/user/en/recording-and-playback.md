@@ -23,13 +23,13 @@ You can record channels, buses, and the Master at the same time, each to its own
 
 Problems with recording never stop the live audio.
 
-| Shown | Meaning and what to do |
-| --- | --- |
-| {file}: the disk could not keep up, so {ms} ms were filled with silence. | The disk fell behind and part of the recording is silent. Reduce the load from other apps or record to a faster disk |
-| There is not enough free space in the folder to record. | Free up space in the folder |
-| Could not write the recording files. | Check that the folder is writable |
-| Could not create the folder. Check the folder location. | Check the folder path |
-| Recording stopped because the files could no longer be written. Live audio keeps playing. | Writing failed during recording. The files up to that point remain |
+| Shown | Hint | Meaning and what to do |
+| --- | --- | --- |
+| {file}: the disk could not keep up, so {ms} ms were filled with silence. | (none) | The disk fell behind and part of the recording is silent. Reduce the load from other apps or record to a faster disk |
+| There is not enough free space in the folder to record. | (none) | Free up space in the folder |
+| Could not write the recording files. | (none) | Check that the folder is writable |
+| Could not create the folder. Check the folder location. | (none) | Check the folder path |
+| Recording stopped because the files could no longer be written. Live audio keeps playing. | Check the free space and write permission of the destination, then start recording again. | Writing failed during recording. The files up to that point remain |
 
 ## Player
 
@@ -45,10 +45,10 @@ You can play audio files such as background music or sound effects to the Master
 - "Remove file" unloads the file.
 - When the list is empty, "There are no playable audio files in the folder." is shown.
 
-| Shown | Meaning and what to do |
-| --- | --- |
-| The file was not found. Refresh the list. | The file was moved or deleted. Press "Refresh" |
-| The file format is not supported or the file is damaged. | Use another file |
-| Could not read the file. | Check that the file can be opened |
-| Playback was paused because the file could no longer be read. | The file could not be read during playback |
-| Playback was paused because the bus it was playing to was removed. | Choose another destination |
+| Shown | Hint | Meaning and what to do |
+| --- | --- | --- |
+| The file was not found. Refresh the list. | (none) | The file was moved or deleted. Press "Refresh" |
+| The file format is not supported or the file is damaged. | (none) | Use another file |
+| Could not read the file. | (none) | Check that the file can be opened |
+| Playback was paused because the file could no longer be read. | Check that the file has not been moved or deleted, then load it again. | The file could not be read during playback |
+| Playback was paused because the bus it was playing to was removed. | Choose the bus to play to again, then resume playback. | The bus it was playing to was removed |

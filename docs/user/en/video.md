@@ -17,7 +17,7 @@ Closing the window does not stop video or audio.
 | Output | Resolution and frame rate (1920×1080 or 1280×720, 30 fps or 60 fps). Cannot be changed while video output is connecting or sending |
 | "Video output" | Opens the video output (SRT) section |
 
-"Recording" is a feature under development. Pressing it only shows an "under development" notification.
+"Recording" is a feature under development. Pressing it only shows a notification that the feature is under development.
 
 ## 1. Add sources
 
@@ -44,7 +44,7 @@ Source states:
 | Lost | The display was disconnected or the window closed. VOCROZ does not switch to another display or window |
 | Not supported on this PC | This target cannot be captured on this PC |
 
-When a source is lost, "Lost the video source "{name}". It has not been switched to anything else. Please choose the target again." appears.
+When a source is lost, "Lost the video source "{name}". It has not been switched to anything else." appears with the hint "Choose the target again."
 Use "Change target" to enter the target again and press "Apply".
 
 Deleting a source also removes its layers from every scene. VOCROZ asks you to confirm first.
@@ -108,7 +108,7 @@ Check on the receiver whether the video is shown.
 
 ## Video notifications
 
-| Notification | What to do |
-| --- | --- |
-| Video processing stopped repeatedly, so video has been turned off. Audio continues. You can restart video from the video screen. | Press "Restart video" |
-| The layer position was not applied by the engine, so the display has been restored. | Move it again |
+| Notification | Hint | Notes |
+| --- | --- | --- |
+| Video processing stopped repeatedly, so video has been turned off. Audio continues. | Restart video from the video screen. | Press "Restart video" |
+| The layer position was not applied by the engine, so the display has been restored. | (none) | Move it again |
