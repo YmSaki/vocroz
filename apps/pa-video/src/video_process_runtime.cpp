@@ -4,6 +4,7 @@
 
 #include "video_process_runtime.h"
 
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -36,6 +37,29 @@ void VideoProcessRuntime::tick() {
     maintain_renderer();
     ports_.pipeline.release_retired();
     send_reports();
+    if (ports_.clock.now() >= next_frame_stats_log_) {
+        next_frame_stats_log_ = ports_.clock.now() + kFrameStatsLogInterval;
+        log_frame_stats();
+    }
+}
+
+void VideoProcessRuntime::log_frame_stats() {
+    const video::PipelineStats stats = ports_.pipeline.stats();
+    const std::uint64_t skipped = stats.skipped - logged_stats_.skipped;
+    const std::uint64_t dropped = stats.encoder_dropped - logged_stats_.encoder_dropped;
+    if (skipped == 0 && dropped == 0) {
+        return;
+    }
+    logged_stats_ = stats;
+    // 前回の行からの増分と、起動からの累計を 1 行に並べる。試験では、この行の時刻と pa-engine の
+    // XRUN の行を突き合わせて、映像を捨てている間に音が途切れていないかを読む。
+    ports_.logger.log(common::LogLevel::kInfo,
+                      "映像のフレームを捨てました: 合成の遅れで飛ばした周期 " +
+                          std::to_string(skipped) + "、エンコーダーに渡せずに捨てたフレーム " +
+                          std::to_string(dropped) + "（起動から: 合成 " +
+                          std::to_string(stats.composed) + "、飛ばした周期 " +
+                          std::to_string(stats.skipped) + "、捨てたフレーム " +
+                          std::to_string(stats.encoder_dropped) + "）");
 }
 
 void VideoProcessRuntime::apply_inbox() {

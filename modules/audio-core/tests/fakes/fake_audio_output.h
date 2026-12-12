@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "vocroz/audio_core/ports/audio_output.h"
@@ -39,6 +40,15 @@ public:
 
     [[nodiscard]] std::size_t channel_count() const noexcept override {
         return channel_count_;
+    }
+
+    [[nodiscard]] std::uint64_t xrun_count() const noexcept override {
+        return xrun_count_;
+    }
+
+    /// デバイスのバッファが空になったことを模擬し、XRUN の累計を count だけ増やす。
+    void simulate_xruns(std::uint64_t count) noexcept {
+        xrun_count_ += count;
     }
 
     /// 1 回のコールバックを呼び、書き込まれたサンプルを返す。開始していなければ空を返す。
@@ -77,6 +87,7 @@ private:
     AudioRenderCallback* callback_ = nullptr;
     AudioDeviceListener* listener_ = nullptr;
     bool lost_ = false;
+    std::uint64_t xrun_count_ = 0;
 };
 
 }  // namespace vocroz::audio_core

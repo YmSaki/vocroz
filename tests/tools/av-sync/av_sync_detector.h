@@ -25,6 +25,8 @@ struct AvSyncDetectorSettings {
 struct AvSyncReport {
     /// 対応づけた組ごとのずれ（音声 − 映像）。映像の時刻の順
     std::vector<double> offsets_ms;
+    /// 対応づけた組ごとの光の時刻。offsets_ms と同じ順
+    std::vector<double> video_ms;
     /// 対応する音がなかった光
     std::size_t unmatched_video = 0;
     /// 対応する光がなかった音

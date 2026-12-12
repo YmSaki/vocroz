@@ -573,6 +573,8 @@ void CompositionRoot::on_tick() {
         // 受信しているストリップがなくても空の一覧を送る。UI は届いた一覧で置き換えるので、
         // 子機が抜けたストリップの古い値が残らない。
         ui_publisher_->publish(control_protocol::LinkStats{peer_links_->read_link_stats()});
+        // XRUN のログも同じ 1 秒ごとにまとめる。音切れが続いてもログが埋まらないように。
+        outputs_->report_xruns();
     }
 
     if (idle_timer_.should_exit(now, ui_publisher_->is_ui_connected(), session_exists_)) {

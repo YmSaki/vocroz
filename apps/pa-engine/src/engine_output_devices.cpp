@@ -4,6 +4,7 @@
 
 #include "engine_output_devices.h"
 
+#include <string>
 #include <utility>
 
 namespace vocroz::engine {
@@ -55,6 +56,7 @@ common::Result<std::string, cp::ErrorCode> EngineOutputDevices::open_output(
         return common::make_unexpected(cp::ErrorCode::kDeviceUnavailable);
     }
     output_ = std::move(output).value();
+    reported_xruns_ = 0;
     // 表示名は一覧から引く。一覧に見つからなくても開けたのだから、ID を名前の代わりにする。
     for (const auto& device : list_outputs()) {
         if (device.id == device_id) {
@@ -67,8 +69,28 @@ common::Result<std::string, cp::ErrorCode> EngineOutputDevices::open_output(
 void EngineOutputDevices::close_output() {
     if (output_) {
         output_->stop();
+        // 止めた後の累計を残す。最後の報告の後に増えた分と、開いていた間の合計を、試験の記録から
+        // ログの 1 行で読めるようにするため。
+        report_xruns();
+        logger_.log(common::LogLevel::kInfo, "出力デバイスを閉じました（開いていた間の XRUN: " +
+                                                 std::to_string(output_->xrun_count()) + " 回）");
         output_.reset();
     }
+}
+
+void EngineOutputDevices::report_xruns() {
+    if (!output_) {
+        return;
+    }
+    const std::uint64_t total = output_->xrun_count();
+    if (total <= reported_xruns_) {
+        return;
+    }
+    const std::uint64_t added = total - reported_xruns_;
+    reported_xruns_ = total;
+    logger_.log(common::LogLevel::kWarning,
+                "出力デバイスで XRUN（音切れ）を " + std::to_string(added) +
+                    " 回検出しました（開いてから " + std::to_string(total) + " 回）");
 }
 
 }  // namespace vocroz::engine

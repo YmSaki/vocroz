@@ -30,4 +30,8 @@ std::size_t WasapiAudioOutput::channel_count() const noexcept {
     return stream_.channel_count();
 }
 
+std::uint64_t WasapiAudioOutput::xrun_count() const noexcept {
+    return pump_.xrun_count();
+}
+
 }  // namespace vocroz::device::win

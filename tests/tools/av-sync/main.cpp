@@ -2,6 +2,7 @@
 //
 // 光とクリックの試験素材を作り、時間差を測ります。
 // 使い方: vocroz-av-sync generate --out-dir DIR / measure --video VIDEO --audio AUDIO [--mp4 FILE]
+//         [--from-s N] [--to-s N]
 #include <charconv>
 #include <iomanip>
 #include <iostream>
@@ -21,8 +22,18 @@ using Options = std::map<std::string_view, std::string_view>;
 int usage() {
     std::cerr << "Usage: vocroz-av-sync generate --out-dir DIR [--seconds N] [--fps N] "
                  "[--interval-ms N] [--audio-offset-ms N]\n"
-              << "       vocroz-av-sync measure --video FILE --audio FILE [--mp4 FILE]\n";
+              << "       vocroz-av-sync measure --video FILE --audio FILE [--mp4 FILE] "
+                 "[--from-s N] [--to-s N]\n";
     return 1;
+}
+// 整数の引数を読みます。全体が整数でなければ失敗します。
+std::optional<int> parse_int(std::string_view value) {
+    int out = 0;
+    const auto end = value.data() + value.size();
+    const auto r = std::from_chars(value.data(), end, out);
+    if (r.ec != std::errc{} || r.ptr != end)
+        return std::nullopt;
+    return out;
 }
 int generate(Options opts) {
     if (!opts.contains("--out-dir"))
@@ -71,9 +82,21 @@ int generate(Options opts) {
 }
 int measure(const Options& opts) {
     const bool with_mp4 = opts.contains("--mp4");
-    if (opts.size() != (with_mp4 ? 3U : 2U) || !opts.contains("--video") ||
-        !opts.contains("--audio"))
+    if (!opts.contains("--video") || !opts.contains("--audio"))
         return usage();
+    AvSyncWindow window;
+    const std::map<std::string_view, std::optional<int>*> edges{{"--from-s", &window.from_s},
+                                                                {"--to-s", &window.to_s}};
+    for (const auto& [key, value] : opts) {
+        if (key == "--video" || key == "--audio" || key == "--mp4")
+            continue;
+        const auto edge = edges.find(key);
+        if (edge == edges.end())
+            return usage();
+        *edge->second = parse_int(value);
+        if (!*edge->second)
+            return usage();
+    }
     std::optional<Mp4MediaTimes> times;
     if (with_mp4) {
         auto read = read_mp4_media_times(opts.at("--mp4"));
@@ -83,8 +106,8 @@ int measure(const Options& opts) {
         }
         times = std::move(read).value();
     }
-    auto result =
-        measure_files(opts.at("--video"), opts.at("--audio"), {}, times ? &*times : nullptr);
+    auto result = measure_files(opts.at("--video"), opts.at("--audio"), {},
+                                times ? &*times : nullptr, window);
     if (!result) {
         std::cerr << (result.error() == AvSyncMeasurementError::kFrameCountMismatch
                           ? "Video frame count differs from recording\n"

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // 出力のストリームで、デバイスのバッファの空きを AudioRenderCallback に書かせる。
+// デバイスのイベントで起きたときにバッファが空になっていた回数を XRUN として数える。
 #pragma once
 
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 
 #include <audioclient.h>
 #include <windows.h>
@@ -31,11 +34,21 @@ public:
     [[nodiscard]] HRESULT pump(IAudioClient& client) noexcept VOCROZ_NONBLOCKING override;
     void release() noexcept override;
 
+    /// デバイスのイベントで起きたとき、書いたサンプルをデバイスがすべて使い切っていた回数
+    /// （XRUN）の累計。生成してからの累計で、ストリームを止めても 0 に戻さない。
+    /// スレッド安全性: どのスレッドからも呼び出し可能。
+    [[nodiscard]] std::uint64_t xrun_count() const noexcept {
+        return xruns_.load(std::memory_order_relaxed);
+    }
+
 private:
     const std::size_t channels_;
     audio_core::AudioRenderCallback* callback_ = nullptr;
     Microsoft::WRL::ComPtr<IAudioRenderClient> render_client_;
     UINT32 buffer_frames_ = 0;
+    // ストリームを始めてから 1 回でもバッファに書いたか。書く前の空のバッファは XRUN ではない。
+    bool primed_ = false;
+    std::atomic<std::uint64_t> xruns_{0};
 };
 
 }  // namespace vocroz::device::win
