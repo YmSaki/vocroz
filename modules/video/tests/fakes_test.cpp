@@ -18,6 +18,7 @@
 #include "fakes/fake_frame_source_listener.h"
 #include "fakes/fake_preview_encoder.h"
 #include "fakes/fake_recording_file.h"
+#include "fakes/fake_recording_storage.h"
 #include "fakes/fake_stream_publisher.h"
 #include "fakes/fake_video_encoder.h"
 
@@ -82,8 +83,19 @@ TEST(FakeEncodersTest, VideoEncoderMarksFirstAndRequestedFramesAsIdr) {
     EXPECT_EQ(encoder.timestamps, (std::vector<std::int64_t>{0, 1600, 3200}));
 
     FakeAudioEncoder audio;
-    const std::array<float, 4> samples{};
-    EXPECT_EQ(static_cast<AudioEncoder&>(audio).encode(samples, 480).value()[0].timestamp, 480);
+    AudioEncoder& audio_port = audio;
+    const std::array<float, 4> samples{0.5F, -0.5F, 0.25F, -0.25F};
+    audio.priming = 64;
+    EXPECT_EQ(audio_port.priming_samples(), 64U);
+    // 最初は先頭の遅れの無音を前に出し、出力の時間軸を遅らせる。
+    const auto first = audio_port.encode(samples, 480).value();
+    ASSERT_EQ(first.size(), 2U);
+    EXPECT_EQ(first[0].timestamp, 416);
+    EXPECT_EQ(first[0].duration, 64U);
+    EXPECT_EQ(first[1].timestamp, 480);
+    EXPECT_EQ(first[1].duration, 2U);
+    EXPECT_EQ(first[1].data.size(), sizeof(samples));
+    EXPECT_EQ(audio_port.encode(samples, 482).value().size(), 1U);
 }
 
 TEST(FakePreviewEncoderTest, FailsWhenJpegExceedsLimit) {
@@ -102,10 +114,35 @@ TEST(FakeRecordingFileTest, WritesTruncatesAndFailsWhenFull) {
     ASSERT_TRUE(port.write(bytes));
     ASSERT_TRUE(port.truncate(2));
     EXPECT_EQ(file.bytes(), (std::vector<std::uint8_t>{1, 2}));
+    EXPECT_EQ(port.size().value(), 2U);
+    std::array<std::uint8_t, 1> one{};
+    ASSERT_TRUE(port.read(1, one));
+    EXPECT_EQ(one[0], 2);
+    EXPECT_FALSE(port.read(2, one));
     file.capacity = 4;
-    EXPECT_EQ(port.write(bytes).error(), VideoIoError::kWriteFailed);
+    EXPECT_EQ(port.write(bytes).error(), VideoIoError::kDiskFull);
+    file.fail_writes = true;
+    EXPECT_EQ(port.write(one).error(), VideoIoError::kWriteFailed);
     ASSERT_TRUE(port.close());
-    EXPECT_TRUE(file.closed);
+    EXPECT_TRUE(file.closed());
+}
+
+TEST(FakeRecordingStorageTest, CreatesWithMarkerAndReopens) {
+    FakeRecordingStorage storage;
+    RecordingStorage& port = storage;
+    auto file = port.create("/m/take/01-Program.mp4");
+    ASSERT_TRUE(file);
+    EXPECT_TRUE(storage.markers.contains("/m/take/01-Program.mp4"));
+    EXPECT_EQ(port.create("/m/take/01-Program.mp4").error(), VideoIoError::kWriteFailed);
+    const std::array<std::uint8_t, 2> bytes{7, 8};
+    ASSERT_TRUE(file.value()->write(bytes));
+    ASSERT_TRUE(file.value()->close());
+    auto reopened = port.open("/m/take/01-Program.mp4");
+    ASSERT_TRUE(reopened);
+    EXPECT_EQ(reopened.value()->size().value(), 2U);
+    ASSERT_TRUE(port.clear_marker("/m/take/01-Program.mp4"));
+    EXPECT_TRUE(storage.markers.empty());
+    EXPECT_FALSE(port.open("/m/other.mp4"));
 }
 
 TEST(FakeStreamPublisherTest, ReturnsBufferFullWithoutSending) {

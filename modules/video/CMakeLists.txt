@@ -4,7 +4,8 @@
 # 編集の規則、合成の幾何計算、ソースの喪失、サンプルクロックへの写像、フレームを捨てる規則と、
 # キャプチャ、合成、エンコード、録画ファイル、外部出力のポートを持つ。
 # pa-engine と pa-video の間で共有する、録画と外部出力の音声のリング（AudioFeedRing）と、
-# 制御のパイプのメッセージ（src/wire/link_message_codec）も持つ。OS の API も GPU も使わない
+# 制御のパイプのメッセージ（src/wire/link_message_codec）と、録画のファイル（fragmented MP4）の
+# 書き出しと読み取り（src/wire/fmp4_writer、fmp4_reader）も持つ。OS の API も GPU も使わない
 # ので、Linux の CI でビルドしてテストし、RealtimeSanitizer の検査も行う。
 # nlohmann/json は pa-engine と pa-video の間のメッセージだけに使い、公開ヘッダーには出さない。
 # ソースの一覧は 1 行に 1 ファイルで書く（並行する WP の追記が衝突しにくいように）。
@@ -15,15 +16,22 @@ add_library(vocroz_video STATIC
   src/composed_frame_queue.cpp
   src/composition_plan.cpp
   src/detail/base64_utils.cpp
+  src/detail/h264_nal_utils.cpp
   src/frame_drop_policy.cpp
   src/production_rules.cpp
   src/program_state.cpp
+  src/recording_muxer.cpp
+  src/recording_paths.cpp
+  src/recording_recovery.cpp
   src/sample_clock_mapper.cpp
   src/source_status.cpp
   src/state/source_state_machine.cpp
   src/video_canvas.cpp
   src/video_pipeline.cpp
   src/video_production.cpp
+  src/video_recorder.cpp
+  src/wire/fmp4_reader.cpp
+  src/wire/fmp4_writer.cpp
   src/wire/link_message_codec.cpp
 )
 add_library(vocroz::video ALIAS vocroz_video)
@@ -50,15 +58,22 @@ if(VOCROZ_BUILD_TESTS)
     tests/composed_frame_queue_test.cpp
     tests/composition_plan_test.cpp
     tests/fakes_test.cpp
+    tests/fmp4_reader_test.cpp
+    tests/fmp4_writer_test.cpp
     tests/frame_drop_policy_test.cpp
+    tests/h264_nal_utils_test.cpp
     tests/link_message_codec_test.cpp
     tests/production_rules_test.cpp
     tests/program_state_test.cpp
+    tests/recording_muxer_test.cpp
+    tests/recording_paths_test.cpp
+    tests/recording_recovery_test.cpp
     tests/sample_clock_mapper_test.cpp
     tests/source_state_machine_test.cpp
     tests/video_canvas_test.cpp
     tests/video_pipeline_test.cpp
     tests/video_production_test.cpp
+    tests/video_recorder_test.cpp
   )
   # 単体テストは src/ の内部の型（状態機械、編集の規則、共有メモリの配置）も直接確かめる。
   target_include_directories(video_tests PRIVATE src)
@@ -73,4 +88,6 @@ endif()
 if(VOCROZ_BUILD_FUZZERS)
   vocroz_add_fuzzer(video_link_codec_fuzz tests/fuzz/link_codec_fuzz.cpp)
   target_link_libraries(video_link_codec_fuzz PRIVATE vocroz::video)
+  vocroz_add_fuzzer(video_fmp4_reader_fuzz tests/fuzz/fmp4_reader_fuzz.cpp)
+  target_link_libraries(video_fmp4_reader_fuzz PRIVATE vocroz::video)
 endif()

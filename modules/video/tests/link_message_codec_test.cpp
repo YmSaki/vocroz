@@ -232,3 +232,72 @@ TEST(LinkMessageCodecTest, RejectsInvalidFields) {
 
 }  // namespace
 }  // namespace vocroz::video
+
+namespace vocroz::video {
+namespace {
+
+constexpr const char* kRecordingPath =
+    R"(C:\Users\演者\Music\VOCROZ\20261212-101500\01-Program.mp4)";
+
+TEST(LinkMessageCodecTest, RoundTripsRecordingMessages) {
+    for (const EngineToVideoMessage& message :
+         {EngineToVideoMessage{VideoRecordingStart{kRecordingPath}},
+          EngineToVideoMessage{VideoRecordingStop{}},
+          EngineToVideoMessage{VideoRecoveryRequest{kRecordingPath}}}) {
+        const auto decoded = decode_engine_to_video(encode_engine_to_video(message));
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded.value(), message);
+    }
+    for (const VideoToEngineMessage& message :
+         {VideoToEngineMessage{
+              VideoRecordingReport{kRecordingPath, RecordingEvent::kStarted, std::nullopt}},
+          VideoToEngineMessage{
+              VideoRecordingReport{kRecordingPath, RecordingEvent::kStopped, std::nullopt}},
+          VideoToEngineMessage{VideoRecordingReport{kRecordingPath, RecordingEvent::kFailed,
+                                                    RecordingFailure::kWriteStalled}},
+          VideoToEngineMessage{VideoRecoveryReport{kRecordingPath, RecoveryOutcome::kTruncated}},
+          VideoToEngineMessage{
+              VideoRecoveryReport{kRecordingPath, RecoveryOutcome::kUnreadable}}}) {
+        const auto decoded = decode_video_to_engine(encode_video_to_engine(message));
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded.value(), message);
+    }
+}
+
+TEST(LinkMessageCodecTest, EncodesRecordingMessages) {
+    EXPECT_EQ(encode_engine_to_video(VideoRecordingStop{}), R"({"type":"stop_recording"})");
+    EXPECT_EQ(
+        encode_video_to_engine(VideoRecordingReport{"/m/t/01-Program.mp4", RecordingEvent::kFailed,
+                                                    RecordingFailure::kDiskFull}),
+        R"({"event":"failed","path":"/m/t/01-Program.mp4","reason":"disk_full","type":"recording"})");
+    EXPECT_EQ(encode_video_to_engine(
+                  VideoRecoveryReport{"/m/t/01-Program.mp4", RecoveryOutcome::kComplete}),
+              R"({"outcome":"complete","path":"/m/t/01-Program.mp4","type":"recovered"})");
+}
+
+TEST(LinkMessageCodecTest, RejectsInvalidRecordingMessages) {
+    for (const char* text : {
+             R"({"type":"start_recording"})",
+             R"({"type":"start_recording","path":""})",
+             R"({"type":"start_recording","path":"C:\\a\\notes.txt"})",
+             R"({"type":"start_recording","path":"/a.mp4","extra":1})",
+             R"({"type":"recover_recording","path":7})",
+             R"({"type":"stop_recording","path":"/a.mp4"})",
+         }) {
+        EXPECT_FALSE(decode_engine_to_video(text)) << text;
+    }
+    for (const char* text : {
+             R"({"type":"recording","path":"/a.mp4","event":"paused"})",
+             R"({"type":"recording","path":"/a.mp4","event":"failed"})",
+             R"({"type":"recording","path":"/a.mp4","event":"failed","reason":"gremlins"})",
+             R"({"type":"recording","path":"/a.mp4","event":"started","reason":"disk_full"})",
+             R"({"type":"recording","path":"/a.wav","event":"started"})",
+             R"({"type":"recovered","path":"/a.mp4","outcome":"maybe"})",
+             R"({"type":"recovered","path":"/a.mp4"})",
+         }) {
+        EXPECT_EQ(decode_video_to_engine(text).error(), LinkDecodeError::kInvalidField) << text;
+    }
+}
+
+}  // namespace
+}  // namespace vocroz::video
