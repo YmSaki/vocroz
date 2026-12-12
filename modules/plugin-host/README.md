@@ -13,6 +13,7 @@ JUCE による VST3 のホストです。レイヤーはアダプターで、`se
 - プラグインのエディターを独立したネイティブウィンドウ（JUCE の `DocumentWindow`）で開く（`session` の `PluginEditorHost` ポート、`make_juce_plugin_editor_host()`）。独自の画面を持たないプラグインはパラメーターの一覧で代え、閉じても処理は続きます（`docs/adr/0041-plugin-editor-and-failure-notice.md`）
 
 - アウトオブプロセス実行の受け渡し（`docs/adr/0063-plugin-out-of-process.md`）。`pa-engine` 側の `IsolatedPluginProcessor`（オーディオスレッドはホストを待たず、1 ブロック遅らせて結果を受け取る。遅延は `latency_samples()` に足して PDC に入る）、ホスト側の `IsolatedBlockServer`、共有メモリの形（`src/wire/isolated_block_layout.h`）、名前付きの共有メモリと合図（`make_shared_block_memory()`、`make_block_signal()`。Windows は Win32、Linux の CI は POSIX の実装）
+- アウトオブプロセス実行の制御（同じ ADR）。`pa-plugin-host` との間の制御メッセージのスキーマ（`host_messages.h`。標準入出力の 1 行 1 JSON）、ホストの起動（`make_host_launcher()`。Windows は CreateProcess とジョブオブジェクト、Linux の CI は posix_spawn）、インスタンスごとにホストを起動して読み込む `PluginLoader`（`make_isolated_plugin_loader()`）、ホストの中のエディターへの振り分け（`make_isolating_editor_host()`）、ホストの中身（`IsolatedHostService`。`pa-plugin-host` はこれに JUCE のローダーとエディターのホストを注入する）
 
 グラフへの組み込みと PDC（`audio-core`）、挿入位置、スキャン結果のキャッシュ、読み込み不可のファイルの記録（`session`）は持ちません。
 
@@ -24,7 +25,8 @@ JUCE による VST3 のホストです。レイヤーはアダプターで、`se
 | `vocroz/plugin_host/constants.h` | `kDefaultScanTimeout`（ヘルパーの制限時間の既定値、30 秒）、アウトオブプロセスの遅れ（`kIsolationDelaySamples`）と失敗の基準 | 不要 |
 | `vocroz/plugin_host/isolated_block_channel.h`、`isolated_plugin_processor.h`、`isolated_block_server.h`、`ports/block_signal.h`、`ports/shared_block_memory.h` | アウトオブプロセスの受け渡し | 不要（Linux の CI でもテスト） |
 | `vocroz/plugin_host/factories.h` | `scan_in_helper()`、`scan_in_process()`、`make_helper_plugin_scanner()`、`make_vst3_plugin_loader()`、`make_juce_plugin_editor_host()` | 必要（`VOCROZ_WITH_JUCE` が ON のときだけ） |
-| `vocroz/plugin_host/factories.h` | `make_shared_block_memory()`、`make_block_signal()` | 不要 |
+| `vocroz/plugin_host/factories.h` | `make_shared_block_memory()`、`make_block_signal()`、`make_host_launcher()`、`make_isolated_plugin_loader()`、`make_isolating_editor_host()` | 不要 |
+| `vocroz/plugin_host/host_messages.h`、`isolated_host_service.h`、`ports/host_process.h` | `pa-plugin-host` との制御メッセージ、ホストの中身、ホストのプロセスのポート | 不要（Linux の CI でもテスト） |
 
 ### 使い方（pa-engine のコントロールスレッド）
 
@@ -71,6 +73,10 @@ editors->close(*plugin.value());  // インスタンスを破棄する前に閉�
 - `juce_helper_plugin_scanner_test`: ヘルパーの失敗の区分の写し方と、`PluginCatalog` と組み合わせて落ちるファイルを記録しながらスキャンを続けること
 - `isolated_plugin_processor_test`、`isolated_block_server_test`、`isolated_block_channel_test`: フェイクの共有メモリと合図で、1 ブロックの遅れ（ブロックの長さが変わっても一定）、間に合わなかったブロックの無音と MIDI の持ち越し、遅れが続いたとき、ホストの喪失、プラグインの失敗、依頼の中身の検査
 - `shared_objects_test`: 共有メモリと合図の実装。Linux では試験用のホスト（`tests/fake_isolated_plugin_host.cpp`）を別プロセスで起動し、受け渡し、異常終了、停止、プラグインの失敗を確かめる
+- `host_messages_test`: 制御メッセージの往復と、壊れた行、版の違い、範囲外の値、名前空間を抜ける名前の拒否
+- `isolated_host_service_test`: フェイクのローダーとエディターのホストで、読み込みと共有メモリのブロックの処理、状態とエディターの依頼、オペレーターがエディターを閉じた知らせ、順序の誤り
+- `isolated_plugin_loader_test`: 試験用のホスト（`tests/fake_plugin_host_service.cpp`。本物と同じ `IsolatedHostService` にフェイクを注入したもの）を本物のランチャーで別プロセスに起動し、読み込みと 1 ブロックの遅延、状態とエディターの依頼、読み込み中と処理中にホストが落ちる、止まるときの失敗を確かめる。Windows の CI でも同じテストを動かす
+- `isolating_editor_host_test`: インプロセスのインスタンスの振り分け
 - `midi_budget_test`、`shared_object_name_test`: 上限を超えた MIDI の絞り方と、共有オブジェクトの名前の規則
 - `juce_plugin_instance_test`: 状態の保存と復元の往復と、プラグインの例外で失敗を返すこと
 

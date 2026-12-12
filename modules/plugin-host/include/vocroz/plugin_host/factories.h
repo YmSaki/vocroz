@@ -11,16 +11,20 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "vocroz/common/result.h"
+#include "vocroz/plugin_host/constants.h"
 #include "vocroz/plugin_host/ports/block_signal.h"
+#include "vocroz/plugin_host/ports/host_process.h"
 #include "vocroz/plugin_host/ports/shared_block_memory.h"
 #include "vocroz/plugin_host/scan_messages.h"
 #include "vocroz/session/ports/plugin_editor_host.h"
 #include "vocroz/session/ports/plugin_loader.h"
 #include "vocroz/session/ports/plugin_scanner.h"
+#include "vocroz/session/ports/secure_random.h"
 
 namespace vocroz::plugin_host {
 
@@ -59,6 +63,51 @@ make_shared_block_memory(std::string_view name, std::size_t bytes, SharedObjectM
 /// スレッド安全性: オーディオスレッド外で呼ぶ。
 [[nodiscard]] common::Result<std::unique_ptr<BlockSignal>, SharedObjectError> make_block_signal(
     std::string_view name, SharedObjectMode mode);
+
+/// ホスト（pa-plugin-host）を起動するランチャーを作る。ホストの標準入力と標準出力は、制御メッセージの
+/// パイプにつなぐ。Windows は CreateProcess とジョブオブジェクト（pa-engine が落ちたらホストも
+/// 終わる）、それ以外は posix_spawn（Linux の CI で試すための実装。製品には含めない）。
+/// @param executable ホストの実行ファイル
+/// @param arguments  プログラム名の後に渡す引数（UTF-8。空白と '"' を含まないこと）
+/// @return ランチャー
+/// スレッド安全性: 返したランチャーは 1 本のスレッドから使う。
+[[nodiscard]] std::unique_ptr<HostLauncher> make_host_launcher(std::filesystem::path executable,
+                                                               std::vector<std::string> arguments);
+
+/// アウトオブプロセスの読み込みの待ち時間。
+struct IsolatedLoaderTimeouts {
+    /// ホストの起動とプラグインの読み込みの返事を待つ上限。
+    std::chrono::milliseconds load = kDefaultIsolatedLoadTimeout;
+    /// 状態の保存と復元、エディターの開閉の返事を待つ上限。
+    std::chrono::milliseconds request = kDefaultIsolatedRequestTimeout;
+    /// 破棄のとき、ホストが自分で終わるのを待つ上限。過ぎたら強制終了する。
+    std::chrono::milliseconds shutdown = kDefaultIsolatedShutdownGrace;
+};
+
+/// プラグインを別プロセスのホストに読み込む PluginLoader を作る（アウトオブプロセス。
+/// docs/adr/0063-plugin-out-of-process.md）。読み込みごとにホストを 1
+/// つ起動し、推測されにくい名前の
+/// 共有メモリと合図でブロックを受け渡す。返したインスタンスの処理は、インプロセスより
+/// kIsolationDelaySamples だけ遅延が大きい。ホストが落ちたら、処理は次のブロックから失敗を返す。
+/// エディターは make_isolating_editor_host() のホストで開く。
+/// @param launcher ホストのランチャー（make_host_launcher()）
+/// @param random   共有メモリと合図の名前の乱数。返したローダーより長く生きること
+/// @param timeouts 待ち時間
+/// @return ローダー
+/// スレッド安全性: 返したローダーとインスタンスは JUCE のメッセージスレッドから使う。
+/// 読み込みと状態の依頼は、返事が届くまでそのスレッドをブロックする。
+[[nodiscard]] std::unique_ptr<session::PluginLoader> make_isolated_plugin_loader(
+    std::unique_ptr<HostLauncher> launcher, session::SecureRandom& random,
+    IsolatedLoaderTimeouts timeouts = {});
+
+/// エディターの依頼を実行モードで振り分ける PluginEditorHost を作る。make_isolated_plugin_loader()
+/// で 読み込んだインスタンスのエディターはホストの中で開き、それ以外は in_process に渡す。
+/// @param in_process このプロセスに読み込んだインスタンスのエディターのホスト
+///                   （make_juce_plugin_editor_host()）。null なら、それらには kNotSupported を返す
+/// @return エディターのホスト
+/// スレッド安全性: 返したホストは JUCE のメッセージスレッドで使う。
+[[nodiscard]] std::unique_ptr<session::PluginEditorHost> make_isolating_editor_host(
+    std::unique_ptr<session::PluginEditorHost> in_process);
 
 /// ヘルパーでのスキャンが失敗した理由。どれも、そのファイルを読み込み不可として記録する理由になる。
 enum class HelperScanError {

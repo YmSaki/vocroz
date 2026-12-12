@@ -39,4 +39,29 @@ inline constexpr std::size_t kIsolatedMaxConsecutiveLateBlocks = 188;
 /// 終了の指示もこの間隔で確かめる。
 inline constexpr std::chrono::milliseconds kIsolatedServePollInterval{100};
 
+/// アウトオブプロセスの読み込みで、ホストの返事を待つ上限の既定値。ホストの起動とプラグインの
+/// 読み込みを含む。大きなサンプルライブラリを持つ VSTi は読み込みに 10 秒を超えることがあるので、
+/// スキャンの制限時間（kDefaultScanTimeout）と同じだけ待つ。
+inline constexpr std::chrono::milliseconds kDefaultIsolatedLoadTimeout = kDefaultScanTimeout;
+
+/// アウトオブプロセスのプラグインの、状態の保存と復元、エディターの開閉の返事を待つ上限の既定値。
+/// 待つのは JUCE のメッセージスレッドで、ほかのエディターや MIDI 入力の処理も止まるので、
+/// 止まったホストに長く付き合わない。状態の保存は普通は数十 ms で済む。
+inline constexpr std::chrono::milliseconds kDefaultIsolatedRequestTimeout{5000};
+
+/// アウトオブプロセスのプラグインを破棄するとき、ホストが自分で終わるのを待つ上限の既定値。
+/// 過ぎたら強制終了する。プラグインの後始末（ファイルを閉じるなど）に余裕を渡しつつ、
+/// メッセージスレッドを長く止めない長さにする。
+inline constexpr std::chrono::milliseconds kDefaultIsolatedShutdownGrace{1000};
+
+/// 制御メッセージで運ぶプラグインの状態の大きさの上限（バイト）。保存する状態の上限
+/// （session::kMaxPluginStateBytes）より大きな状態を持つプラグインもあるので、保存するかどうかは
+/// session に任せ、ここでは不良なホストがメモリを使い尽くさない大きさで止める。
+inline constexpr std::size_t kMaxHostStateBytes = std::size_t{16} * 1024 * 1024;
+
+/// 制御メッセージ 1 行の長さの上限（バイト）。状態は 16 進数の文字列で運ぶので 2 倍になり、
+/// それに記述（文字列の上限 × 5）とフィールド名が収まる余裕を足す。
+inline constexpr std::size_t kMaxHostMessageBytes =
+    kMaxHostStateBytes * 2 + std::size_t{1024} * 1024;
+
 }  // namespace vocroz::plugin_host

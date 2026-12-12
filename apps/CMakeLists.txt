@@ -6,6 +6,7 @@
 #   pa-updater : セッションがないときだけ動く短命の更新プロセス
 #   vocroz     : 現行版の remote-pa を起動する起動スタブ（Windows だけ）
 #   pa-plugin-scanner : pa-engine が起動する VST3 のスキャン用ヘルパー（JUCE があるときだけ）
+#   pa-plugin-host : pa-engine がアウトオブプロセスで動かすプラグインのホスト（Windows で JUCE があるときだけ）
 #   pa-video   : pa-engine が起動して監視する映像の処理（docs/adr/0046-video-architecture.md）
 
 # 実行ファイルを作り、--version のスモークテストを登録する。
@@ -29,6 +30,7 @@ add_subdirectory(pa-engine)
 add_subdirectory(updater)
 add_subdirectory(launcher)
 add_subdirectory(plugin-scanner)
+add_subdirectory(plugin-host)
 
 # VC++ ランタイムを、バージョン別フォルダと起動スタブの隣に同梱する（app-local 配置）。
 # 管理者権限の要る再頒布パッケージを使わず、ユーザー単位の導入のままにするため。
