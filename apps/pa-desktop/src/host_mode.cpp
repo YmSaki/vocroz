@@ -147,7 +147,8 @@ HostMode::~HostMode() {
     detach();
     close_sub_window(routing_ui_);
     close_sub_window(media_ui_);
-    // 更新の受け持ちを windows_ から外してから、窓を破棄する。
+    // 診断レポートと更新の受け持ちを windows_ から外してから、窓を破棄する。
+    diagnostics_side_.reset();
     ui_side_.reset();
     if (web_ui_) {
         windows_.remove(web_ui_->channel());
@@ -184,6 +185,9 @@ void HostMode::open_window() {
     windows_.add(web_ui_->channel());
     if (config_.updates != nullptr) {
         ui_side_ = config_.updates->attach(windows_);
+    }
+    if (config_.diagnostics != nullptr) {
+        diagnostics_side_ = config_.diagnostics->attach(ui_side_ ? *ui_side_ : windows_);
     }
     attacher_.begin();
     timer_ = std::make_unique<AttachTimer>(attacher_);
@@ -270,7 +274,7 @@ void HostMode::on_engine_attached(std::unique_ptr<control_protocol::MessageChann
         *tap_, preview_guard_prefix_ + "-" + std::to_string(++preview_guard_generation_),
         static_cast<bool>(production_ui_));
     relay_ = std::make_unique<control_protocol::ChannelRelay>(
-        ui_side_ ? *ui_side_ : windows_, *preview_guard_,
+        ui_side_channel(), *preview_guard_,
         [this](control_protocol::ChannelRelay::Side side) { on_relay_closed(side); });
     // つながる前に UI が送った hello は届いていないので、読み込み直して hello からやり直させる。
     // 再アタッチのときも、UI の表示を新しいスナップショットからやり直すために同じことをする。
@@ -353,6 +357,16 @@ void HostMode::detach() noexcept {
     if (config_.updates != nullptr) {
         config_.updates->on_engine_detached();
     }
+    if (config_.diagnostics != nullptr) {
+        config_.diagnostics->on_engine_detached();
+    }
+}
+
+control_protocol::MessageChannel& HostMode::ui_side_channel() noexcept {
+    if (diagnostics_side_) {
+        return *diagnostics_side_;
+    }
+    return ui_side_ ? *ui_side_ : windows_;
 }
 
 }  // namespace vocroz::pa_desktop

@@ -320,6 +320,14 @@ enum class UpdateState {
     kApplying,  ///< APPLYING: pa-updater --apply --restart を起動した。remote-pa はこの後終了する
 };
 
+/// 診断レポートの作成の状態（docs/adr/0061-diagnostic-report-from-ui.md）。
+/// 正本は remote-pa が持つ（エンジンが止まったときにも作れるよう、親機モードでも pa-engine には
+/// 持たせない）。
+enum class DiagnosticsState {
+    kIdle,      ///< IDLE: 作っていない
+    kCreating,  ///< CREATING: 作成用のスレッドでレポートを書いている
+};
+
 /// 直前の更新の確認の結果。
 enum class UpdateCheckResult {
     kUpToDate,  ///< UP_TO_DATE: 今の版が最新

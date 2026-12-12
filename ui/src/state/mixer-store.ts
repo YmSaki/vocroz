@@ -103,6 +103,7 @@ export class MixerStore extends Store<MixerState> {
       // プレビューは高頻度の観測値で、ストアには置かず画面が直接 Canvas に描く（V6）。
       case "video_preview":
       case "update_updated":
+      case "diagnostics_updated":
         return;
     }
   }

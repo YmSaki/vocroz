@@ -18,6 +18,7 @@ import type {
   UiToEngineMessage,
 } from "../messages";
 import { FakeEngineBase, type FakeEngineOptions } from "./fake-engine-base";
+import { FakeDiagnostics } from "./fake-diagnostics";
 import { FakeUpdate } from "./fake-update";
 
 const kClientId = "client";
@@ -67,10 +68,13 @@ export class FakeClientEngine extends FakeEngineBase {
   private attempt = 0;
   /** 更新の確認と適用（本物では remote-pa が受け持つ）。 */
   readonly updates: FakeUpdate;
+  /** 診断レポートの作成（本物では remote-pa が受け持つ）。 */
+  readonly diagnostics: FakeDiagnostics;
 
   constructor(options: FakeEngineOptions = {}) {
     super(options);
     this.updates = new FakeUpdate(this.timers, (message) => this.emit(message), null);
+    this.diagnostics = new FakeDiagnostics(this.timers, (message) => this.emit(message));
   }
 
   /** 現在の状態（テストでの確認用）。 */
@@ -133,7 +137,15 @@ export class FakeClientEngine extends FakeEngineBase {
       case "hello":
         this.emit({ type: "client_snapshot", snapshot: this.state });
         this.emit({ type: "update_updated", update: this.updates.info() });
+        this.emit({ type: "diagnostics_updated", diagnostics: this.diagnostics.info() });
         return;
+      case "create_diagnostic_report": {
+        const change = this.diagnostics.apply(message);
+        if (!change.ok) return this.reject(message, change.error);
+        this.ack(message, change.revision);
+        this.emit({ type: "diagnostics_updated", diagnostics: this.diagnostics.info() });
+        return;
+      }
       case "check_update":
       case "apply_update": {
         // 子機は、未接続か失敗のときだけ本番中ではない。

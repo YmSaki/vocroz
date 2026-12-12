@@ -11,10 +11,10 @@ The report is a single text file with the settings, logs, and a summary of the s
    - Host: in the mixer toolbar
    - Client: in the header at the top of the screen
 2. While it is being created, "Creating diagnostic report…" is shown. The sound does not drop out while it is created.
-3. When it is ready, "The diagnostic report was created. Send the file in the opened folder to support." appears, and File Explorer opens the folder with the file selected.
+3. When it is ready, "The diagnostic report was created." appears with the hint "Send the file in the opened folder to support.", and File Explorer opens the folder with the file selected.
 4. Send the selected file (`vocroz-diagnostic-<date and time>.txt`) to support.
 
-If it could not be created, "Could not create the diagnostic report. Check the free disk space and try again." appears.
+If it could not be created, "Could not create the diagnostic report." appears. As the hint says, check the free disk space and try again.
 
 ## What is included and what is masked
 

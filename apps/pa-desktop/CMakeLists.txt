@@ -2,7 +2,7 @@
 #
 # remote-pa: 親機の操作卓の画面のホスト。子機モードのため vocroz::client をリンクする
 # （docs/adr/0030-remote-pa-assembly.md）。
-# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、映像のプレビューの購読の後始末、更新の確認と適用の受け持ち、
+# OS に依存しない部品（起動オプション、エンジンへの接続の手順、セッションの稼働の判定、映像のプレビューの購読の後始末、更新の確認と適用の受け持ち、診断レポートの作成の受け持ち、
 # ダイアログの文言、子のコマンドライン、単一インスタンスの範囲の名前と引数の受け渡しの手順）は静的ライブラリ remote_pa_core にまとめ、Linux でも単体テストする。
 # コンポジションルートと Windows のアダプター（src/win/）は、Windows で JUCE を使うビルドだけに入れる。
 
@@ -12,6 +12,7 @@ configure_file(src/app_config.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/app_con
 add_library(remote_pa_core STATIC
   src/command_line.cpp
   src/dialog_text.cpp
+  src/diagnostics_gate.cpp
   src/engine_attacher.cpp
   src/instance_forwarding.cpp
   src/instance_scope.cpp
@@ -31,9 +32,12 @@ target_link_libraries(remote_pa PRIVATE remote_pa_core vocroz::client)
 if(WIN32 AND VOCROZ_WITH_JUCE)
   target_sources(remote_pa PRIVATE
     src/composition_root.cpp
+    src/diagnostics_service.cpp
     src/host_mode.cpp
     src/update_service.cpp
     src/win/console_output.cpp
+    src/win/win32_file_reveal.cpp
+    src/win/win32_system_info.cpp
     src/win/known_paths.cpp
     src/win/win32_single_instance.cpp
     src/win/win32_dialogs.cpp
@@ -72,6 +76,7 @@ set_tests_properties(remote_pa.unknown_argument PROPERTIES WILL_FAIL TRUE)
 if(VOCROZ_BUILD_TESTS)
   vocroz_add_unit_test(remote_pa_tests
     tests/command_line_test.cpp
+    tests/diagnostics_gate_test.cpp
     tests/dialog_text_test.cpp
     tests/engine_attacher_test.cpp
     tests/instance_forwarding_test.cpp

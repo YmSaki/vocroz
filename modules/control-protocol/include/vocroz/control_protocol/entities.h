@@ -537,4 +537,15 @@ struct UpdateInfo {
     friend bool operator==(const UpdateInfo&, const UpdateInfo&) = default;
 };
 
+/// 診断レポートの作成の状態。entity_id は "diagnostics"。親機モードと子機モードの両方で、
+/// remote-pa が持つ（docs/adr/0061-diagnostic-report-from-ui.md）。
+/// revision は作成を受け付けたときと、作り終えたときに進む。
+struct DiagnosticsInfo {
+    std::string entity_id;
+    Revision revision = 0;
+    DiagnosticsState state = DiagnosticsState::kIdle;
+
+    friend bool operator==(const DiagnosticsInfo&, const DiagnosticsInfo&) = default;
+};
+
 }  // namespace vocroz::control_protocol

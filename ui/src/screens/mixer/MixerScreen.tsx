@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import type { MeterSample } from "../../components/meter/Meter";
 import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { PlannedButton } from "../../components/planned-button/PlannedButton";
+import { DiagnosticsButton } from "../../components/diagnostics-button/DiagnosticsButton";
 import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { t, type MessageKey } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
@@ -22,6 +23,7 @@ import type { MixerStore } from "../../state/mixer-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { PluginStore } from "../../state/plugin-store";
 import type { ToastStore } from "../../state/toast-store";
+import type { DiagnosticsStore } from "../../state/diagnostics-store";
 import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
@@ -31,6 +33,7 @@ import { loadThirdPartyNotices, useThirdPartyNotices } from "../shared/third-par
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
+import { useDiagnostics } from "../shared/use-diagnostics";
 import { useUpdate } from "../shared/use-update";
 import { ApprovalPanel, kApprovalPanelWidthPx } from "./ApprovalPanel";
 import { ChannelStripView } from "./ChannelStripView";
@@ -52,6 +55,8 @@ export interface MixerScreenProps {
   toasts: ToastStore;
   /** 更新の確認と適用の状態（remote-pa が持つ）。 */
   updates: UpdateStore;
+  /** 診断レポートの作成の状態（remote-pa が持つ）。 */
+  diagnostics: DiagnosticsStore;
   /** プラグインの状態。MIDI の Panic の送り先（entity "plugins"）に使う。 */
   plugins: PluginStore;
   /** ルーティング画面を開く。 */
@@ -86,6 +91,7 @@ export function MixerScreen({
   linkStats,
   toasts,
   updates: updateStore,
+  diagnostics: diagnosticsStore,
   plugins,
   onOpenRouting,
   onOpenMedia,
@@ -100,6 +106,7 @@ export function MixerScreen({
   const gain = useContinuousGain(client, optimistic);
   const command = useCommand(client, toasts);
   const updates = useUpdate(client, updateStore, toasts);
+  const diagnostics = useDiagnostics(client, diagnosticsStore, toasts);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -211,6 +218,12 @@ export function MixerScreen({
         >
           {t("feature.external_output")}
         </button>
+        <DiagnosticsButton
+          className="mixer-toolbar__button"
+          diagnostics={diagnostics.diagnostics}
+          pending={diagnostics.pending}
+          onCreate={diagnostics.create}
+        />
         {kMixerPlannedFeatures.map((feature) => (
           <PlannedButton
             key={feature}

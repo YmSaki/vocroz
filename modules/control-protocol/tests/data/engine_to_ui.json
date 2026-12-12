@@ -1563,6 +1563,28 @@
     }
   },
   {
+    "type": "diagnostics_updated",
+    "diagnostics": {
+      "entity_id": "diagnostics",
+      "revision": 0,
+      "state": "IDLE"
+    }
+  },
+  {
+    "type": "diagnostics_updated",
+    "diagnostics": {
+      "entity_id": "diagnostics",
+      "revision": 1,
+      "state": "CREATING"
+    }
+  },
+  {
+    "type": "notice",
+    "severity": "info",
+    "code": "diagnostic_report_created",
+    "params": {}
+  },
+  {
     "type": "notice",
     "severity": "info",
     "code": "update_available",

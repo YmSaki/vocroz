@@ -192,6 +192,9 @@ export type UpdateState = "IDLE" | "CHECKING" | "APPLYING";
 /** 直前の更新の確認の結果。 */
 export type UpdateCheckResult = "UP_TO_DATE" | "AVAILABLE" | "REJECTED" | "FAILED";
 
+/** 診断レポートの作成の状態（docs/adr/0061-diagnostic-report-from-ui.md）。 */
+export type DiagnosticsState = "IDLE" | "CREATING";
+
 // ---------------------------------------------------------------------------
 // 親機モードと子機モードに共通の状態
 // ---------------------------------------------------------------------------
@@ -209,6 +212,18 @@ export interface UpdateInfo {
   available_version: string | null;
   /** 直前の確認の結果。まだ確認していなければ null。 */
   last_check: UpdateCheckResult | null;
+}
+
+/**
+ * 診断レポートの作成の状態。entity_id は "diagnostics"。
+ * pa-engine ではなく remote-pa が持ち、親機モードと子機モードの両方で diagnostics_updated で届く
+ * （docs/adr/0061-diagnostic-report-from-ui.md）。スナップショットには含まれない。
+ * 作り終えたら notice（diagnostic_report_created か diagnostic_report_failed）も届く。
+ */
+export interface DiagnosticsInfo {
+  entity_id: string;
+  revision: number;
+  state: DiagnosticsState;
 }
 
 // ---------------------------------------------------------------------------
@@ -838,7 +853,12 @@ export type DiscreteCommandBody =
    */
   | { type: "set_video_output_running"; running: boolean }
   /** entity_id は "video_output"。止めている間だけ行える。結果は last_result と notice で届く。 */
-  | { type: "test_video_output" };
+  | { type: "test_video_output" }
+  /**
+   * entity_id は "diagnostics"。診断レポートを作り、置いた場所をエクスプローラーで開く。
+   * 作成中は INVALID_STATE で拒否される。
+   */
+  | { type: "create_diagnostic_report" };
 
 /** 離散コマンド。 */
 export type DiscreteCommand = DiscreteCommandBase & DiscreteCommandBody;
@@ -1022,6 +1042,7 @@ export type EngineToUiMessage =
   | { type: "video_scene_removed"; entity_id: string }
   | VideoLayerGeometryAckMessage
   | { type: "update_updated"; update: UpdateInfo }
+  | { type: "diagnostics_updated"; diagnostics: DiagnosticsInfo }
   | AckMessage
   | RejectMessage
   | GainAckMessage

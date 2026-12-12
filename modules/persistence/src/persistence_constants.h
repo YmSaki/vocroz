@@ -43,6 +43,23 @@ inline constexpr std::string_view kCrashDumpExtension = ".dmp";
 /// （docs/adr/0008-runtime-behavior.md の「最新の 5 件だけを残す」）。件数はプロセスごとに数える。
 inline constexpr std::size_t kCrashDumpsKeptAtStartup = 4;
 
+/// 診断レポートを置くサブフォルダの名前（--data-dir の下）。
+/// docs/adr/0061-diagnostic-report-from-ui.md。
+inline constexpr std::string_view kDiagnosticsDirectoryName = "diagnostics";
+
+/// 診断レポートのファイル名の接頭辞と拡張子。間に作成の日時（UTC の YYYYMMDD-HHMMSS）を入れ、
+/// 名前の順が作成の順になるようにする（古いものをファイルの時刻を読まずに選ぶため）。
+inline constexpr std::string_view kDiagnosticReportPrefix = "vocroz-diagnostic-";
+inline constexpr std::string_view kDiagnosticReportExtension = ".txt";
+
+/// 残す診断レポートの数。1 件は最大で 8 MiB ほどなので、作り直しを繰り返してもデータフォルダが
+/// 膨らみ続けないようにする。直前に作ったものを送り忘れても残るよう、1 件より多く残す。
+inline constexpr std::size_t kDiagnosticReportsKept = 5;
+
+/// 診断レポートに一覧で載せるクラッシュダンプの数の上限。ダンプはプロセスごとに 5 件まで残すので、
+/// pa-engine、remote-pa の親機モードと子機モード、pa-video の分が収まる数にする。
+inline constexpr std::size_t kMaxReportCrashDumps = 20;
+
 /// 書き込み途中の一時ファイルに付ける拡張子。
 inline constexpr std::string_view kTemporarySuffix = ".tmp";
 

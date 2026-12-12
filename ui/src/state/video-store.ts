@@ -101,6 +101,7 @@ export class VideoStore extends Store<VideoState> {
       // ドラッグの適用は、続いて届く video_scene_updated で表示に出る。
       case "video_layer_geometry_ack":
       case "update_updated":
+      case "diagnostics_updated":
       case "ack":
       case "reject":
       case "gain_ack":

@@ -418,6 +418,15 @@ struct ApplyUpdate {
     friend bool operator==(const ApplyUpdate&, const ApplyUpdate&) = default;
 };
 
+/// 診断レポートを作り、置いた場所をエクスプローラーで開く。対象は "diagnostics"。
+/// 親機モードと子機モードの両方で使える。remote-pa が受け取り、pa-engine と子機ロジックには
+/// 渡さない。作成中なら INVALID_STATE で拒否する。受け付けたら Ack を返し、作成用のスレッドで
+/// 作る。結果は DiagnosticsUpdated と通知（notice）で知らせる
+/// （docs/adr/0061-diagnostic-report-from-ui.md）。
+struct CreateDiagnosticReport {
+    friend bool operator==(const CreateDiagnosticReport&, const CreateDiagnosticReport&) = default;
+};
+
 /// 離散コマンドの種類ごとの本体。
 using DiscreteCommandBody = std::variant<
     CreateSession, EndSession, SetChannelMute, SetMasterMute, ApproveParticipant, RejectParticipant,
@@ -429,7 +438,7 @@ using DiscreteCommandBody = std::variant<
     SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
     SetProgramScene, SetVideoCanvas, SetVideoPreview, RestartVideoProcess, SetVideoRecording,
     CheckUpdate, ApplyUpdate, SetVideoOutputConfig, SetVideoOutputPassphrase, SetVideoOutputRunning,
-    TestVideoOutput, SelectMidiInput>;
+    TestVideoOutput, SelectMidiInput, CreateDiagnosticReport>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

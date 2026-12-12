@@ -9,7 +9,7 @@
 - `session::PluginCatalogStore` の実装。プラグインのスキャンの記録を `<data-dir>/plugin-catalog.json` にアトミックに保存する。スキャンし直せば作り直せるので、バックアップは取らない
 - `common::Logger` の実装。`<data-dir>/logs` のファイルに 1 件 1 行で書き、大きさでローテーションする（既定 10MB × 5）
 - ログと診断レポートの秘密情報（鍵、トークン、招待コード）と個人情報（グローバルな IP アドレス、ユーザー名、セッション名、バスと出力の名前）の伏せ字
-- マスキング済みの診断レポートの書き出し
+- マスキング済みの診断レポートの書き出し。`<data-dir>/diagnostics` に作成の日時の名前で書き、最新の 5 件だけを残す。クラッシュダンプは名前と大きさの一覧だけを入れ、中身は入れない（`docs/adr/0061-diagnostic-report-from-ui.md`）
 - `session::SecretStore` の実装。秘密情報（静的秘密鍵、SRTP 外部出力の鍵、映像の外部出力の SRT の passphrase）を DPAPI で暗号化して `<data-dir>/secrets` に保存する（Windows だけ）。映像の外部出力の宛先などの設定は親機の設定の `video_output` の欄に置き、passphrase は設定ファイルに書かない
 - クラッシュダンプ。未処理の例外で `<data-dir>/crash/<プロセス名>-YYYYMMDD-HHMMSS-<pid>.dmp` に最小限のミニダンプ（`MiniDumpWithDataSegs`）を書き、プロセス名ごとに最新の 5 件だけを残す（Windows だけ。`docs/adr/0008-runtime-behavior.md`）。`pa-engine` と `remote-pa`（親機モードと子機モード）が同じ規則で使う
 
@@ -19,11 +19,11 @@
 
 | ヘッダー | 内容 |
 | --- | --- |
-| `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()`、`crash_dump_directory()` |
+| `vocroz/persistence/factories.h` | `make_json_settings_store()`、`make_json_plugin_catalog_store()`、`make_rotating_file_logger()`、`make_dpapi_secret_store()`（Windows だけ）、`log_directory()`、`crash_dump_directory()`、`diagnostic_report_directory()` |
 | `vocroz/persistence/log_options.h` | `LogOptions`（ログの出力先、ファイル名、重要度、上限） |
 | `vocroz/persistence/crash_dump_handler.h` | `install_minidump_crash_handler()`（Windows だけ）。置き場所は `factories.h` の `crash_dump_directory()` |
 | `vocroz/persistence/crash_dump_names.h` | `crash_dump_file_prefix()`、`is_crash_dump_name()`（ダンプのファイル名の規則。`pa-engine` の前回の異常終了の判定も使う。`docs/adr/0052-engine-lost-and-unclean-exit.md`） |
-| `vocroz/persistence/diagnostic_report.h` | `write_diagnostic_report()`、`DiagnosticReportInput`、`DiagnosticReportError` |
+| `vocroz/persistence/diagnostic_report.h` | `write_diagnostic_report()`、`create_diagnostic_report()`、`DiagnosticReportInput`、`DiagnosticReportError` |
 | `vocroz/persistence/constants.h` | 設定ファイルの名前（`kHostSettingsFileName`、`kClientSettingsFileName`、`kSettingsFileNames`）。`pa-updater` が更新の前に退避する |
 
 ## ソースの構成

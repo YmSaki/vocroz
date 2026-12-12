@@ -52,6 +52,7 @@ export class ClientStore extends Store<ClientViewState> {
       case "video_preview":
       case "engine_lost":
       case "update_updated":
+      case "diagnostics_updated":
         return;
     }
   }

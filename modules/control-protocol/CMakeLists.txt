@@ -7,6 +7,7 @@ add_library(vocroz_control_protocol STATIC
   src/channel_group.cpp
   src/channel_relay.cpp
   src/json_codec.cpp
+  src/state_names.cpp
   src/wire/command_codec.cpp
   src/wire/entity_codec.cpp
   src/wire/event_codec.cpp
@@ -33,7 +34,8 @@ if(VOCROZ_BUILD_TESTS)
     tests/channel_relay_test.cpp
     tests/json_codec_test.cpp
     tests/json_codec_examples_test.cpp
-    tests/listener_slot_test.cpp)
+    tests/listener_slot_test.cpp
+    tests/state_names_test.cpp)
   target_link_libraries(control_protocol_tests PRIVATE
     vocroz::control_protocol
     vocroz::control_protocol_fakes

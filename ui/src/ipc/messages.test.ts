@@ -92,6 +92,8 @@ import type {
   VideoSourceStatus,
   UpdateCheckResult,
   UpdateInfo,
+  DiagnosticsInfo,
+  DiagnosticsState,
   UpdateState,
 } from "./messages";
 
@@ -230,6 +232,7 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
     running: true,
   }),
   test_video_output: keysOf<UiMessageOf<"test_video_output">>(kDiscreteKeys),
+  create_diagnostic_report: keysOf<UiMessageOf<"create_diagnostic_report">>(kDiscreteKeys),
 };
 
 /** エンジンから UI への種別ごとのフィールド。 */
@@ -286,6 +289,10 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
     origin: true,
   }),
   update_updated: keysOf<EngineMessageOf<"update_updated">>({ type: true, update: true }),
+  diagnostics_updated: keysOf<EngineMessageOf<"diagnostics_updated">>({
+    type: true,
+    diagnostics: true,
+  }),
   ack: keysOf<EngineMessageOf<"ack">>({ type: true, request_id: true, applied_revision: true }),
   reject: keysOf<EngineMessageOf<"reject">>({ type: true, request_id: true, error_code: true }),
   gain_ack: keysOf<EngineMessageOf<"gain_ack">>({
@@ -582,6 +589,7 @@ const kUpdateKeys = keysOf<UpdateInfo>({
   available_version: true,
   last_check: true,
 });
+const kDiagnosticsKeys = keysOf<DiagnosticsInfo>({ entity_id: true, revision: true, state: true });
 const kInputDeviceKeys = keysOf<InputDevice>({ id: true, name: true });
 const kOutputDeviceKeys = keysOf<OutputDevice>({ id: true, name: true });
 const kLinkStatKeys = keysOf<LinkStat>({
@@ -770,6 +778,8 @@ const kUpdateCheckResults: Record<UpdateCheckResult, true> = {
   REJECTED: true,
   FAILED: true,
 };
+
+const kDiagnosticsStates: Record<DiagnosticsState, true> = { IDLE: true, CREATING: true };
 
 /** JSON の例に現れた状態の値を集める。 */
 class Seen {
@@ -1003,6 +1013,10 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
       seen.add(kUpdateStates, message.update.state);
       seen.add(kUpdateCheckResults, message.update.last_check);
       return;
+    case "diagnostics_updated":
+      expectKeys(message.diagnostics, kDiagnosticsKeys);
+      seen.add(kDiagnosticsStates, message.diagnostics.state);
+      return;
     case "plugin_catalog_page":
       for (const entry of message.plugins) expectKeys(entry, kPluginEntryKeys);
       return;
@@ -1117,6 +1131,7 @@ describe("messages", () => {
       kVideoOutputResults,
       kUpdateStates,
       kUpdateCheckResults,
+      kDiagnosticsStates,
     ]) {
       expect(seen.coversAll(table)).toBe(true);
     }

@@ -159,6 +159,15 @@ struct UpdateUpdated {
     friend bool operator==(const UpdateUpdated&, const UpdateUpdated&) = default;
 };
 
+/// 診断レポートの作成の状態が変わった（diagnostics_updated）。remote-pa が送る。
+/// UI の hello を受けたときにも、スナップショットとは別にこのイベントで今の状態を送る。
+/// 作り終えたら notice（code は diagnostic_report_created か diagnostic_report_failed）も送る
+/// （docs/adr/0061-diagnostic-report-from-ui.md）。
+struct DiagnosticsUpdated {
+    DiagnosticsInfo diagnostics;
+    friend bool operator==(const DiagnosticsUpdated&, const DiagnosticsUpdated&) = default;
+};
+
 /// 離散コマンドを適用した（ack）。
 struct Ack {
     std::string request_id;
@@ -307,6 +316,6 @@ using EngineToUiMessage =
                  Reject, GainAck, Meters, LinkStats, Notice, InviteReceived, VideoUpdated,
                  VideoSourceUpdated, VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved,
                  VideoLayerGeometryAck, VideoProcessUpdated, VideoRecorderUpdated, VideoPreview,
-                 EngineLost, VideoOutputUpdated>;
+                 EngineLost, VideoOutputUpdated, DiagnosticsUpdated>;
 
 }  // namespace vocroz::control_protocol

@@ -15,4 +15,10 @@ namespace vocroz::persistence::detail {
 /// @return 書式化した時刻
 [[nodiscard]] std::string format_utc_timestamp(std::chrono::system_clock::time_point time);
 
+/// ファイル名に入れる UTC の時刻を秒まで書く。例: 20261108-044452
+/// 名前の順が時刻の順になり、Windows のファイル名に使えない文字（:）を含まない形にする。
+/// @param time 時刻
+/// @return 書式化した時刻
+[[nodiscard]] std::string format_utc_file_stamp(std::chrono::system_clock::time_point time);
+
 }  // namespace vocroz::persistence::detail

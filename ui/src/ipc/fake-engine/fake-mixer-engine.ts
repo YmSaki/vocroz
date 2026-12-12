@@ -23,6 +23,7 @@ import { FakeExternalOutput, kFakeExternalOutputTestMs } from "./fake-external-o
 import { FakeMedia } from "./fake-media";
 import { FakePlugins, type PluginSlot } from "./fake-plugins";
 import { FakeRouting } from "./fake-routing";
+import { FakeDiagnostics } from "./fake-diagnostics";
 import { FakeUpdate } from "./fake-update";
 import { FakeVideo, isVideoCommand } from "./fake-video";
 import { isVideoOutputCommand } from "./fake-video-output";
@@ -184,6 +185,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   private stopped = false;
   /** 更新の確認と適用（本物では remote-pa が受け持つ）。 */
   readonly updates: FakeUpdate;
+  /** 診断レポートの作成（本物では remote-pa が受け持つ）。 */
+  readonly diagnostics: FakeDiagnostics;
   /** 映像（Production Editor の相手）。デモではソースとシーンを置いておく。 */
   readonly video: FakeVideo;
 
@@ -194,6 +197,7 @@ export class FakeMixerEngine extends FakeEngineBase {
     this.nextIndex = 9;
     // デモでは更新が見つかっている状態から始め、セッション中の適用の拒否を確かめられるようにする。
     this.video = new FakeVideo((message) => this.emit(message), this.timers, scenario === "demo");
+    this.diagnostics = new FakeDiagnostics(this.timers, (message) => this.emit(message));
     this.updates = new FakeUpdate(
       this.timers,
       (message) => this.emit(message),
@@ -352,6 +356,13 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "hello":
         this.sendFullState();
         return;
+      case "create_diagnostic_report": {
+        const change = this.diagnostics.apply(message);
+        if (!change.ok) return this.reject(message, change.error);
+        this.ack(message, change.revision);
+        this.emit({ type: "diagnostics_updated", diagnostics: this.diagnostics.info() });
+        return;
+      }
       case "check_update":
       case "apply_update": {
         const change = this.updates.apply(message, this.state.session.state !== "IDLE");
@@ -458,6 +469,7 @@ export class FakeMixerEngine extends FakeEngineBase {
     this.video.sendAll();
     // 本物では remote-pa が hello に応えて送る。
     this.emit({ type: "update_updated", update: this.updates.info() });
+    this.emit({ type: "diagnostics_updated", diagnostics: this.diagnostics.info() });
   }
 
   private applyGain(message: SetGainCommand): void {
