@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <string>
 
+#include "vocroz/update/system_wall_clock.h"
+
 #include "launch_options.h"
 #include "win/file_install_layout.h"
 #include "win/file_settings_backup.h"
@@ -51,6 +53,7 @@ private:
     win::ProcessHealthChecker health_checker_;
     win::MutexSessionMonitor session_monitor_;
     win::WinHttpUpdateSource update_source_;
+    update::SystemWallClock wall_clock_;
 };
 
 }  // namespace vocroz::updater

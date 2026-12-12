@@ -27,7 +27,8 @@ struct SignedManifestText {
 [[nodiscard]] std::optional<SignedManifestText> split_signed_manifest(std::string_view text);
 
 /// 署名を確かめた後の本文を、検証済みのマニフェストに変換する。
-/// キーは format、product、version、url、sha256、size、publisher の順に 1 回ずつ並ぶ。
+/// キーは format、product、version、url、sha256、size、publisher、expires の順に 1 回ずつ並ぶ。
+/// expires は "YYYY-MM-DDTHH:MM:SSZ"（UTC、秒まで）の 1 通りの表記だけを受け付ける。
 /// 順序を固定するのは、同じ内容に複数の表記を許さず、署名する側と読む側の解釈を一致させるため。
 /// @return 検証済みのマニフェストか、拒否の理由。
 [[nodiscard]] ManifestResult decode_manifest_body(std::string_view body);

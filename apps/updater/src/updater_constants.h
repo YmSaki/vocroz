@@ -44,7 +44,7 @@ inline constexpr std::string_view kStagedManifestFileName = "manifest.txt";
 /// 設定ファイルの名前は persistence の公開ヘッダー（vocroz/persistence/constants.h）から取る。
 inline constexpr std::string_view kSettingsBackupDirName = "settings-backup";
 
-/// マニフェストの大きさの上限。7 行の短いテキストなので 16 KiB で十分に余裕がある。
+/// マニフェストの大きさの上限。9 行の短いテキストなので 16 KiB で十分に余裕がある。
 inline constexpr std::uint64_t kMaxManifestSize = 16 * 1024;
 
 }  // namespace vocroz::updater

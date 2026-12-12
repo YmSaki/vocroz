@@ -12,11 +12,13 @@
 namespace vocroz::update {
 
 UpdateChecker::UpdateChecker(ManifestVerifier verifier, SemanticVersion running_version,
-                             ports::UpdateSource& source, ports::StagedPackage& package)
+                             ports::UpdateSource& source, ports::StagedPackage& package,
+                             const ports::WallClock& clock)
     : verifier_(std::move(verifier)),
       running_version_(std::move(running_version)),
       source_(source),
-      package_(package) {}
+      package_(package),
+      clock_(clock) {}
 
 CheckOutcome UpdateChecker::check() {
     const auto text = source_.fetch_manifest();
@@ -28,6 +30,11 @@ CheckOutcome UpdateChecker::check() {
         return CheckOutcome::kRejected;
     }
     const auto& manifest = std::get<UpdateManifest>(verified);
+    // 版の比較より先に期限を見る。freeze 攻撃で配られるのは現在と同じか古い版の正規の
+    // マニフェストなので、後で見ると「最新」と判断してしまう。
+    if (clock_.now() >= manifest.expires) {
+        return CheckOutcome::kExpired;
+    }
     // 古い版や同じ版のマニフェストは、配信側の更新漏れか巻き戻しの攻撃なので、ダウンロードしない。
     if (!(running_version_ < manifest.version)) {
         return CheckOutcome::kUpToDate;

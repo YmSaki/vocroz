@@ -6,7 +6,10 @@
 //	    Ed25519 の鍵を作り、秘密鍵（シード）を 16 進数でファイルに書き、公開鍵を表示する。
 //	    公開鍵は CMake の VOCROZ_UPDATE_PUBLIC_KEY に渡す。秘密鍵はリポジトリに置かない。
 //	go run . sign -key <秘密鍵のファイル> -version <版> -url <URL> -package <ZIP> [-publisher <発行者>]
+//	    [-valid-days <日数> | -expires <UTC の日時>]
 //	    パッケージの SHA-256 とサイズを計算し、署名したマニフェストを標準出力に書く。
+//	    有効期限は既定で 30 日後。期限が来る前に、同じ内容で署名し直したマニフェストを置く
+//	    （docs/adr/0057-update-manifest-expiry.md）。
 package main
 
 import (
@@ -19,7 +22,17 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 )
+
+// defaultValidDays は有効期限の既定の日数。期限までは過去の正規のマニフェストで更新を
+// 止められるので短いほど安全だが、署名し直しを忘れると全員が更新を確認できなくなる。
+// 月に 1 回の署名し直しで間に合う長さにする。
+const defaultValidDays = 30
+
+// maxValidDays は有効期限の上限の日数。長い期限で署名すると freeze 攻撃を防ぐ意味が
+// なくなるので、誤って長くしないように上限を設ける。
+const maxValidDays = 90
 
 func main() {
 	if len(os.Args) < 2 {
@@ -41,7 +54,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>]")
+	fmt.Fprintln(os.Stderr, "usage: release keygen -out <file> | release sign -key <file> -version <v> -url <url> -package <zip> [-publisher <name>] [-valid-days <n> | -expires <YYYY-MM-DDTHH:MM:SSZ>]")
 	os.Exit(2)
 }
 
@@ -76,9 +89,21 @@ func runSign(args []string) error {
 	url := fs.String("url", "", "パッケージの HTTPS の URL")
 	packagePath := fs.String("package", "", "パッケージ（ZIP）のファイル")
 	publisher := fs.String("publisher", "", "Authenticode の発行者。空なら検証しない")
+	validDays := fs.Int("valid-days", defaultValidDays, "今から何日後を有効期限にするか")
+	expiresText := fs.String("expires", "", "有効期限を UTC の日時（YYYY-MM-DDTHH:MM:SSZ）で直接指定する。過去の日時も指定できる（期限切れの確認用）")
 	_ = fs.Parse(args)
 	if *keyPath == "" || *version == "" || *url == "" || *packagePath == "" {
 		return fmt.Errorf("-key、-version、-url、-package を指定してください")
+	}
+	validDaysSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "valid-days" {
+			validDaysSet = true
+		}
+	})
+	expires, err := resolveExpires(time.Now(), *validDays, validDaysSet, *expiresText)
+	if err != nil {
+		return err
 	}
 	key, err := loadKey(*keyPath)
 	if err != nil {
@@ -88,12 +113,35 @@ func runSign(args []string) error {
 	if err != nil {
 		return err
 	}
-	body, err := Manifest{Version: *version, URL: *url, SHA256: digest, Size: size, Publisher: *publisher}.Body()
+	body, err := Manifest{Version: *version, URL: *url, SHA256: digest, Size: size, Publisher: *publisher, Expires: expires}.Body()
 	if err != nil {
 		return err
 	}
 	fmt.Print(Sign(body, key))
 	return nil
+}
+
+// resolveExpires は -valid-days と -expires から有効期限を決める。
+// now を引数で受け取るのは、テストで時刻を固定するため。
+func resolveExpires(now time.Time, validDays int, validDaysSet bool, expiresText string) (time.Time, error) {
+	limit := now.Add(maxValidDays * 24 * time.Hour)
+	if expiresText != "" {
+		if validDaysSet {
+			return time.Time{}, fmt.Errorf("-valid-days と -expires は同時に指定できません")
+		}
+		expires, err := time.Parse(expiresLayout, expiresText)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("-expires は YYYY-MM-DDTHH:MM:SSZ の形で指定します: %w", err)
+		}
+		if expires.After(limit) {
+			return time.Time{}, fmt.Errorf("-expires は %d 日後までにします", maxValidDays)
+		}
+		return expires, nil
+	}
+	if validDays < 1 || validDays > maxValidDays {
+		return time.Time{}, fmt.Errorf("-valid-days は 1 から %d までにします", maxValidDays)
+	}
+	return now.Add(time.Duration(validDays) * 24 * time.Hour), nil
 }
 
 func loadKey(path string) (ed25519.PrivateKey, error) {

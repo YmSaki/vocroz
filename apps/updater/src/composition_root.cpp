@@ -70,7 +70,8 @@ int CompositionRoot::run_check() {
         // 配信先を埋め込んでいないビルド（開発用）は、更新を確認しない。
         return kExitOk;
     }
-    update::UpdateChecker checker{make_verifier(), running_version(), update_source_, package_};
+    update::UpdateChecker checker{make_verifier(), running_version(), update_source_, package_,
+                                  wall_clock_};
     switch (checker.check()) {
         case update::CheckOutcome::kUpToDate:
             return kExitOk;
@@ -80,6 +81,11 @@ int CompositionRoot::run_check() {
         case update::CheckOutcome::kRejected:
             std::cerr << "update rejected: signature or hash mismatch\n";
             return kExitRejected;
+        case update::CheckOutcome::kExpired:
+            // 更新を確認できなかった扱い（終了コード 1）。remote-pa は知っている版を残し、
+            // 次回の確認で再び試す。PC の時計が大きく進んでいる場合もここに来る。
+            std::cerr << "update check failed: manifest expired\n";
+            return kExitFatal;
         case update::CheckOutcome::kUnavailable:
             break;
     }

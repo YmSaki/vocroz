@@ -29,7 +29,7 @@ enum class ManifestError {
     kUnsupportedFormat,
     /// product が VOCROZ ではない。
     kWrongProduct,
-    /// version、sha256、size のいずれかの形式が正しくない。
+    /// version、sha256、size、expires のいずれかの形式が正しくない。
     kInvalidField,
     /// url が https:// ではない。
     kInsecureUrl,
@@ -41,6 +41,9 @@ enum class ManifestError {
 using ManifestResult = std::variant<UpdateManifest, ManifestError>;
 
 /// 署名付きの更新マニフェストを検証する。
+/// 有効期限（UpdateManifest::expires）は読むだけで、期限切れかどうかは判断しない。判断は
+/// 時刻を持つ UpdateChecker が行う。--apply でステージング済みのマニフェストを読み直すときに、
+/// 確認から適用までに期限が過ぎても適用できるようにするため。
 class ManifestVerifier {
 public:
     /// @param public_key 埋め込まれた公開鍵。std::nullopt なら verify() は常に kNoPublicKey

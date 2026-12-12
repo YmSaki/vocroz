@@ -69,6 +69,17 @@ TEST_F(UpdateApplierTest, AppliesVerifiedUpdateAndSwitchesPointer) {
     EXPECT_EQ(backup_.restore_calls, 0);
 }
 
+TEST_F(UpdateApplierTest, AppliesStagedManifestEvenAfterItsExpiry) {
+    // 期限は --check のときに確かめ済み。本番が続いて適用が遅れても、確認済みの更新を適用できる
+    // ように、--apply では期限を見ない（docs/adr/0057-update-manifest-expiry.md）。
+    const std::string text = testing::sign_manifest(
+        testing::manifest_body(to_string(kNext), testing::sha256_hex(package_.bytes),
+                               package_.bytes.size(), "", "https://example.invalid/pkg.zip",
+                               "2000-01-01T00:00:00Z"),
+        key_);
+    EXPECT_EQ(apply(text), ApplyOutcome::kApplied);
+}
+
 TEST_F(UpdateApplierTest, BlocksDuringSessionWithoutTouchingAnything) {
     session_.active = true;
     EXPECT_EQ(apply(manifest()), ApplyOutcome::kBlockedBySession);
