@@ -18,8 +18,32 @@ InsertFailure failure_of(PluginLoadError error) noexcept {
             return InsertFailure::kInstantiateFailed;
         case PluginLoadError::kUnsupportedLayout:
             return InsertFailure::kUnsupportedLayout;
+        case PluginLoadError::kHostLost:
+            return InsertFailure::kHostLost;
+        case PluginLoadError::kNotResponding:
+            return InsertFailure::kNotResponding;
     }
     return InsertFailure::kInstantiateFailed;
+}
+
+// 処理中の失敗の区分を、挿入が失敗した理由にする。
+InsertFailure failure_of(audio_core::PluginProcessStatus reason) noexcept {
+    switch (reason) {
+        case audio_core::PluginProcessStatus::kOk:
+        case audio_core::PluginProcessStatus::kFailed:
+            return InsertFailure::kProcessingFailed;
+        case audio_core::PluginProcessStatus::kHostLost:
+            return InsertFailure::kHostLost;
+        case audio_core::PluginProcessStatus::kNotResponding:
+            return InsertFailure::kNotResponding;
+    }
+    return InsertFailure::kProcessingFailed;
+}
+
+PluginExecution execution_of(const std::string& plugin_id, std::span<const std::string> trusted) {
+    return std::find(trusted.begin(), trusted.end(), plugin_id) != trusted.end()
+               ? PluginExecution::kInProcess
+               : PluginExecution::kIsolated;
 }
 
 }  // namespace
@@ -28,7 +52,8 @@ PluginInsertBook::PluginInsertBook(PluginRack& rack) : rack_(rack) {}
 
 void PluginInsertBook::reconcile(std::span<const control_protocol::RoutingInsert> inserts,
                                  std::span<const PluginDescription> plugins,
-                                 std::span<const SavedPluginState> saved) {
+                                 std::span<const SavedPluginState> saved,
+                                 std::span<const std::string> trusted) {
     // なくなった挿入と、プラグインを替えた挿入を先に手放す。同じ entity_id で読み込み直す前に
     // 破棄を依頼しておく（PluginRack の契約）。
     for (auto it = slots_.begin(); it != slots_.end();) {
@@ -48,25 +73,71 @@ void PluginInsertBook::reconcile(std::span<const control_protocol::RoutingInsert
         }
         InsertSlot slot;
         slot.plugin_id = insert.plugin_id;
-        const auto description = std::find_if(
-            plugins.begin(), plugins.end(),
-            [&](const PluginDescription& d) { return d.identifier == insert.plugin_id; });
-        if (description == plugins.end()) {
-            // 検証は一覧にあるプラグインだけを通すが、適用の後で一覧が変わることがある。
-            slot.state = InsertLoadState::kFailed;
-            slot.failure = InsertFailure::kNotFound;
-        } else {
-            slot.ticket = next_ticket_++;
-            // プラグインを替えた挿入には、前のプラグインの状態を渡さない。形式が違うため。
-            const auto state =
-                std::find_if(saved.begin(), saved.end(), [&](const SavedPluginState& s) {
-                    return s.insert_id == insert.entity_id && s.plugin_id == insert.plugin_id;
-                });
-            rack_.load(insert.entity_id, slot.ticket, *description,
-                       state == saved.end() ? std::span<const std::uint8_t>{}
-                                            : std::span<const std::uint8_t>{state->state});
-        }
+        request(insert.entity_id, slot, plugins, saved, trusted, false);
         slots_.emplace(insert.entity_id, std::move(slot));
+    }
+}
+
+bool PluginInsertBook::reload(const std::string& insert_id,
+                              std::span<const PluginDescription> plugins,
+                              std::span<const SavedPluginState> saved,
+                              std::span<const std::string> trusted) {
+    const auto it = slots_.find(insert_id);
+    if (it == slots_.end()) {
+        return false;
+    }
+    request(insert_id, it->second, plugins, saved, trusted, true);
+    return true;
+}
+
+std::vector<std::string> PluginInsertBook::reload_plugin(const std::string& plugin_id,
+                                                         std::span<const PluginDescription> plugins,
+                                                         std::span<const SavedPluginState> saved,
+                                                         std::span<const std::string> trusted) {
+    std::vector<std::string> reloaded;
+    for (auto& [id, slot] : slots_) {
+        if (slot.plugin_id == plugin_id) {
+            request(id, slot, plugins, saved, trusted, true);
+            reloaded.push_back(id);
+        }
+    }
+    return reloaded;
+}
+
+void PluginInsertBook::request(const std::string& insert_id, InsertSlot& slot,
+                               std::span<const PluginDescription> plugins,
+                               std::span<const SavedPluginState> saved,
+                               std::span<const std::string> trusted, bool reload) {
+    // 前のインスタンスの処理と失敗の印は使わない。新しいインスタンスには新しい印を作る
+    // （PluginFault は一度立てたら下ろさないため）。
+    slot.processor.reset();
+    slot.fault.reset();
+    slot.failure.reset();
+    const auto description =
+        std::find_if(plugins.begin(), plugins.end(),
+                     [&](const PluginDescription& d) { return d.identifier == slot.plugin_id; });
+    if (description == plugins.end()) {
+        // 検証は一覧にあるプラグインだけを通すが、適用の後で一覧が変わることがある。
+        if (reload) {
+            rack_.release(insert_id);
+        }
+        slot.state = InsertLoadState::kFailed;
+        slot.failure = InsertFailure::kNotFound;
+        return;
+    }
+    slot.state = InsertLoadState::kLoading;
+    slot.ticket = next_ticket_++;
+    // プラグインを替えた挿入には、前のプラグインの状態を渡さない。形式が違うため。
+    const auto state = std::find_if(saved.begin(), saved.end(), [&](const SavedPluginState& s) {
+        return s.insert_id == insert_id && s.plugin_id == slot.plugin_id;
+    });
+    const auto bytes = state == saved.end() ? std::span<const std::uint8_t>{}
+                                            : std::span<const std::uint8_t>{state->state};
+    const auto execution = execution_of(slot.plugin_id, trusted);
+    if (reload) {
+        rack_.reload(insert_id, slot.ticket, *description, bytes, execution);
+    } else {
+        rack_.load(insert_id, slot.ticket, *description, bytes, execution);
     }
 }
 
@@ -94,7 +165,7 @@ std::vector<std::string> PluginInsertBook::collect_faults() {
     for (auto& [id, slot] : slots_) {
         if (slot.state == InsertLoadState::kReady && slot.fault->raised()) {
             slot.state = InsertLoadState::kFailed;
-            slot.failure = InsertFailure::kProcessingFailed;
+            slot.failure = failure_of(slot.fault->reason());
             failed.push_back(id);
         }
     }

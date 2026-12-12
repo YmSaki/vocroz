@@ -210,7 +210,9 @@ public:
             }
         }
         if (!ctx.inserts.collect_faults().empty()) {
-            // ノードは失敗の印で既に無音にしている。経路は挿入を外して挿し直すまで戻さない。
+            // ノードは失敗の印で既に無音にしている。経路は読み込み直す（reload_plugin）か、挿入を
+            // 外して挿し直すまで戻さない。失敗の理由（プラグインの失敗、ホストの終了、応答なし）は
+            // 挿入の状態で UI に知らせる（docs/adr/0063-plugin-out-of-process.md）。
             ctx.log(common::LogLevel::kWarning,
                     "挿入のプラグインが処理中に失敗したため、その経路を無音にしました");
             ctx.publish_plugins();

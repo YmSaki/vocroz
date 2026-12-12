@@ -2,6 +2,8 @@
 // ルーティングの構成のうち、プラグインの挿入の編集欄。
 // 挿入はほかの構成と同じくステージングして「適用」で反映する（docs/adr/0042-plugin-insert.md）。
 // 読み込みの状態とエディターはエンジンが適用中の挿入にだけ持つので、適用前の挿入には出さない。
+// 失敗した挿入の読み込み直しと、プラグインの信頼済み（インプロセス）の切り替えは、ステージングを
+// 通さずにエンジンへ直接送る（docs/adr/0063-plugin-out-of-process.md）。
 
 import { useState } from "preact/hooks";
 import { t } from "../../i18n/i18n";
@@ -11,12 +13,12 @@ import type {
   RoutingCheck,
   RoutingConfig,
 } from "../../ipc/messages";
+import { PluginRunControls } from "./PluginRunControls";
 import { pluginLabel, pluginStatusText } from "./plugin-status";
 import type { NodeOption } from "./RoutingEditor";
 import {
   addInsert,
   kRoutingIdPrefix,
-  reloadInsert,
   removeInsert,
   rowClassOf,
   updateInsertPlugin,
@@ -38,6 +40,12 @@ export interface InsertsSectionProps {
   disabled: boolean;
   onChange: (config: RoutingConfig) => void;
   onOpenEditor: (insertId: string) => void;
+  /** プラグインのコマンド（読み込み直し、信頼済みの切り替え）を送れないなら true。 */
+  pluginDisabled: boolean;
+  /** 失敗した挿入を読み込み直す。 */
+  onReload: (insertId: string) => void;
+  /** プラグインを信頼済み（インプロセス）にするか、やめる。 */
+  onSetTrusted: (pluginId: string, trusted: boolean) => void;
 }
 
 /** プラグインの挿入の編集欄。 */
@@ -52,6 +60,9 @@ export function InsertsSection({
   disabled,
   onChange,
   onOpenEditor,
+  pluginDisabled,
+  onReload,
+  onSetTrusted,
 }: InsertsSectionProps) {
   const [target, setTarget] = useState<string>("master");
   const first = plugins[0];
@@ -138,18 +149,13 @@ export function InsertsSection({
             >
               {t("routing.open_editor")}
             </button>
-            {status?.state === "FAILED" ? (
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t("routing.reload_insert_label", { name })}
-                onClick={() =>
-                  onChange(reloadInsert(config, insert.entity_id, newId(kRoutingIdPrefix.insert)))
-                }
-              >
-                {t("routing.reload_insert")}
-              </button>
-            ) : null}
+            <PluginRunControls
+              status={status}
+              name={name}
+              disabled={pluginDisabled}
+              onReload={() => onReload(insert.entity_id)}
+              onSetTrusted={(trusted) => onSetTrusted(insert.plugin_id, trusted)}
+            />
             <button
               type="button"
               class="routing-row__remove"

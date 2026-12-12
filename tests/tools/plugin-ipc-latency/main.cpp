@@ -250,7 +250,7 @@ int run_engine(const Options& options, bool separate_host) {
     std::size_t failed_at = 0;
     for (std::size_t i = 0; i < options.blocks; ++i) {
         next += kBlockPeriod;
-        if (processor.process(context) == audio_core::PluginProcessStatus::kFailed) {
+        if (processor.process(context) != audio_core::PluginProcessStatus::kOk) {
             failed_at = i + 1;
             break;
         }

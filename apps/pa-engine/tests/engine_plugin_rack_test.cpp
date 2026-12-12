@@ -44,6 +44,7 @@ protected:
         // ローダーとエディターのホストは最初の読み込みでラックへ移るので、テストは生の
         // ポインターで観察する。
         loader_ = owned_loader_.get();
+        in_process_loader_ = owned_in_process_loader_.get();
         editors_ = owned_editors_.get();
         rack_.emplace(EnginePluginRack::Ports{
             [this](EnginePluginRack::Task task) {
@@ -53,7 +54,11 @@ protected:
                 tasks_.push_back(std::move(task));
                 return true;
             },
-            [this]() -> std::unique_ptr<session::PluginLoader> { return std::move(owned_loader_); },
+            [this](session::PluginExecution execution) -> std::unique_ptr<session::PluginLoader> {
+                return execution == session::PluginExecution::kInProcess
+                           ? std::move(owned_in_process_loader_)
+                           : std::move(owned_loader_);
+            },
             [this]() -> std::unique_ptr<session::PluginEditorHost> {
                 return std::move(owned_editors_);
             },
@@ -79,7 +84,7 @@ protected:
 
     std::shared_ptr<audio_core::PluginProcessor> load_eq(const std::string& id,
                                                          session::PluginLoadTicket ticket) {
-        rack_->load(id, ticket, eq(), {});
+        rack_->load(id, ticket, eq(), {}, session::PluginExecution::kIsolated);
         run_message_thread();
         EXPECT_FALSE(delivered_.empty());
         auto result = std::move(delivered_.back().result);
@@ -94,8 +99,12 @@ protected:
     std::vector<std::string> editor_failures_;
     std::vector<std::vector<session::SavedPluginState>> captured_;
     session::FakePluginLoader* loader_ = nullptr;
+    session::FakePluginLoader* in_process_loader_ = nullptr;
     session::FakePluginEditorHost* editors_ = nullptr;
     std::unique_ptr<session::FakePluginLoader> owned_loader_ =
+        std::make_unique<session::FakePluginLoader>(
+            [] { return std::make_shared<audio_core::FakePluginProcessor>(); });
+    std::unique_ptr<session::FakePluginLoader> owned_in_process_loader_ =
         std::make_unique<session::FakePluginLoader>(
             [] { return std::make_shared<audio_core::FakePluginProcessor>(); });
     std::unique_ptr<session::FakePluginEditorHost> owned_editors_ =
@@ -104,7 +113,7 @@ protected:
 };
 
 TEST_F(EnginePluginRackTest, LoadsOnTheMessageThreadAndDeliversTheProcessor) {
-    rack_->load("fx-1", 7, eq(), {});
+    rack_->load("fx-1", 7, eq(), {}, session::PluginExecution::kIsolated);
     // 依頼しただけでは読み込まない（コントロールスレッドを止めない）。
     EXPECT_TRUE(delivered_.empty());
     run_message_thread();
@@ -120,7 +129,7 @@ TEST_F(EnginePluginRackTest, DeliversLoadFailures) {
     // 最初の読み込みでローダーを作るので、先に 1 回読み込んでから失敗させる。
     std::ignore = load_eq("fx-0", 1);
     loader_->fail_with(session::PluginLoadError::kUnsupportedLayout);
-    rack_->load("fx-1", 2, eq(), {});
+    rack_->load("fx-1", 2, eq(), {}, session::PluginExecution::kIsolated);
     run_message_thread();
     ASSERT_FALSE(delivered_.back().result);
     EXPECT_EQ(delivered_.back().result.error(), session::PluginLoadError::kUnsupportedLayout);
@@ -186,7 +195,7 @@ TEST_F(EnginePluginRackTest, ClosesTheEditorWhenReleased) {
 
 TEST_F(EnginePluginRackTest, ReportsLoadsWhenTheMessageThreadIsStopped) {
     running_ = false;
-    rack_->load("fx-1", 1, eq(), {});
+    rack_->load("fx-1", 1, eq(), {}, session::PluginExecution::kIsolated);
     EXPECT_TRUE(delivered_.empty());
     EXPECT_FALSE(logger_.entries().empty());
 }
@@ -231,7 +240,7 @@ namespace {
 
 TEST_F(EnginePluginRackTest, RestoresTheSavedStateBeforeDelivering) {
     const std::vector<std::uint8_t> saved{1, 2, 3};
-    rack_->load("fx-1", 1, eq(), saved);
+    rack_->load("fx-1", 1, eq(), saved, session::PluginExecution::kIsolated);
     run_message_thread();
     ASSERT_EQ(delivered_.size(), 1U);
     ASSERT_TRUE(delivered_[0].result);
@@ -246,7 +255,7 @@ TEST_F(EnginePluginRackTest, UsesTheDefaultStateWhenTheSavedStateIsRejected) {
     std::ignore = load_eq("fx-0", 1);
     loader_->reject_states(true);
     const auto warnings = logger_.entries().size();
-    rack_->load("fx-1", 2, eq(), std::vector<std::uint8_t>{9});
+    rack_->load("fx-1", 2, eq(), std::vector<std::uint8_t>{9}, session::PluginExecution::kIsolated);
     run_message_thread();
     ASSERT_EQ(delivered_.size(), 2U);
     EXPECT_TRUE(delivered_[1].result);
@@ -280,6 +289,77 @@ TEST_F(EnginePluginRackTest, CaptureAllTakesEveryLoadedInsertOnTheSpot) {
     ASSERT_EQ(states.size(), 2U);
     EXPECT_EQ(states[0].insert_id, "fx-1");
     EXPECT_EQ(states[1].plugin_id, "VST3-EQ-1");
+}
+
+TEST_F(EnginePluginRackTest, LoadsTrustedPluginsWithTheInProcessLoader) {
+    rack_->load("fx-1", 1, eq(), {}, session::PluginExecution::kInProcess);
+    run_message_thread();
+    ASSERT_EQ(delivered_.size(), 1U);
+    EXPECT_TRUE(delivered_[0].result);
+    EXPECT_EQ(in_process_loader_->loaded(), std::vector<std::string>{"VST3-EQ-1"});
+    // 同じラックで、信頼していないプラグインは別のローダー（アウトオブプロセス）で読み込む。
+    rack_->load("fx-2", 2, eq(), {}, session::PluginExecution::kIsolated);
+    run_message_thread();
+    EXPECT_EQ(loader_->loaded(), std::vector<std::string>{"VST3-EQ-1"});
+    EXPECT_EQ(in_process_loader_->loaded().size(), 1U);
+}
+
+TEST_F(EnginePluginRackTest, ReloadCarriesTheLiveStateIntoANewInstance) {
+    rack_->load("fx-1", 1, eq(), std::vector<std::uint8_t>{1}, session::PluginExecution::kIsolated);
+    run_message_thread();
+    auto first = std::move(delivered_.back().result).value();
+
+    // 最後に保存した状態より、今のインスタンスの状態を優先する。
+    rack_->reload("fx-1", 2, eq(), std::vector<std::uint8_t>{7},
+                  session::PluginExecution::kInProcess);
+    run_message_thread();
+    ASSERT_EQ(delivered_.size(), 2U);
+    EXPECT_EQ(delivered_[1].ticket, 2U);
+    ASSERT_TRUE(delivered_[1].result);
+    EXPECT_EQ(in_process_loader_->loaded(), std::vector<std::string>{"VST3-EQ-1"});
+    rack_->capture_states({"fx-1"});
+    run_message_thread();
+    ASSERT_EQ(captured_.size(), 1U);
+    EXPECT_EQ(captured_[0], (std::vector<session::SavedPluginState>{
+                                {"fx-1", "VST3-EQ-1", std::vector<std::uint8_t>{1}}}));
+
+    // 前のインスタンスは、グラフが処理を手放してから破棄する。
+    EXPECT_EQ(loader_->alive(), 1);
+    first.reset();
+    run_message_thread();
+    EXPECT_EQ(loader_->alive(), 0);
+    EXPECT_EQ(in_process_loader_->alive(), 1);
+}
+
+TEST_F(EnginePluginRackTest, ReloadFallsBackToTheSavedStateWhenTheLiveStateIsUnavailable) {
+    auto first = load_eq("fx-1", 1);
+    // 落ちたホストのように、今のインスタンスから状態を取れない。
+    loader_->reject_states(true);
+    rack_->reload("fx-1", 2, eq(), std::vector<std::uint8_t>{7},
+                  session::PluginExecution::kInProcess);
+    run_message_thread();
+    ASSERT_EQ(delivered_.size(), 2U);
+    ASSERT_TRUE(delivered_[1].result);
+    rack_->capture_states({"fx-1"});
+    run_message_thread();
+    ASSERT_EQ(captured_.size(), 1U);
+    EXPECT_EQ(captured_[0], (std::vector<session::SavedPluginState>{
+                                {"fx-1", "VST3-EQ-1", std::vector<std::uint8_t>{7}}}));
+}
+
+TEST_F(EnginePluginRackTest, ReloadOfAnInsertThatNeverLoadedJustLoads) {
+    std::ignore = load_eq("fx-0", 1);
+    loader_->fail_with(session::PluginLoadError::kHostLost);
+    rack_->load("fx-1", 2, eq(), {}, session::PluginExecution::kIsolated);
+    run_message_thread();
+    ASSERT_FALSE(delivered_.back().result);
+
+    rack_->reload("fx-1", 3, eq(), std::vector<std::uint8_t>{5},
+                  session::PluginExecution::kInProcess);
+    run_message_thread();
+    ASSERT_EQ(delivered_.size(), 3U);
+    EXPECT_EQ(delivered_[2].ticket, 3U);
+    EXPECT_TRUE(delivered_[2].result);
 }
 
 }  // namespace

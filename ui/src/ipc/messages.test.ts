@@ -174,6 +174,15 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
     ...kDiscreteKeys,
     insert_id: true,
   }),
+  reload_plugin: keysOf<UiMessageOf<"reload_plugin">>({
+    ...kDiscreteKeys,
+    insert_id: true,
+  }),
+  set_plugin_trusted: keysOf<UiMessageOf<"set_plugin_trusted">>({
+    ...kDiscreteKeys,
+    plugin_id: true,
+    trusted: true,
+  }),
   midi_panic: keysOf<UiMessageOf<"midi_panic">>(kDiscreteKeys),
   set_recorder_config: keysOf<UiMessageOf<"set_recorder_config">>({
     ...kDiscreteKeys,
@@ -441,6 +450,7 @@ const kPluginInsertStatusKeys = keysOf<PluginInsertStatus>({
   entity_id: true,
   state: true,
   failure: true,
+  trusted: true,
 });
 const kPluginEntryKeys = keysOf<PluginEntry>({
   plugin_id: true,
@@ -702,6 +712,8 @@ const kPluginInsertFailures: Record<PluginInsertFailure, true> = {
   INSTANTIATE_FAILED: true,
   UNSUPPORTED_LAYOUT: true,
   PROCESSING_FAILED: true,
+  HOST_LOST: true,
+  NOT_RESPONDING: true,
 };
 
 const kRecordingFormats: Record<RecordingFormat, true> = { WAV: true, FLAC: true };

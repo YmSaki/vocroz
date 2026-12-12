@@ -517,6 +517,39 @@ TEST(RenderGraphTest, RaisesSharedFaultWhenPluginFails) {
     EXPECT_FALSE(fault->raised());
     (void)graph.value()->process(kBlockSize, faders, meters);
     EXPECT_TRUE(fault->raised());
+    EXPECT_EQ(fault->reason(), PluginProcessStatus::kFailed);
+}
+
+TEST(RenderGraphTest, RecordsHostLossAsFaultReason) {
+    // アウトオブプロセスのホストが落ちた区分を、失敗の印に残して UI に知らせられるようにする。
+    auto plugin = std::make_shared<FakePluginProcessor>(PluginBusLayout{1, 1});
+    plugin->fail_after(0, PluginProcessStatus::kHostLost);
+    auto fault = std::make_shared<PluginFault>();
+    GraphDescription description = plugin_chain(plugin, 0.5F);
+    description.nodes[1] = NodeSpec::make_plugin(NodeId{2}, plugin, fault);
+    auto graph = RenderGraph::build(description, kCapacity, kCapacity);
+    ASSERT_TRUE(graph.has_value());
+    FaderBank faders(kCapacity, 1);
+    MeterBank meters(kCapacity);
+    unmute_all(faders, {0, 1});
+    const auto out = graph.value()->process(kBlockSize, faders, meters);
+    EXPECT_EQ(fault->reason(), PluginProcessStatus::kHostLost);
+    EXPECT_EQ(out[0].left[kBlockSize - 1], 0.0F);
+}
+
+TEST(RenderGraphTest, RecordsNanOutputAsPluginFailure) {
+    auto plugin = std::make_shared<FakePluginProcessor>(PluginBusLayout{1, 1});
+    plugin->produce_nan_after(0);
+    auto fault = std::make_shared<PluginFault>();
+    GraphDescription description = plugin_chain(plugin, 0.5F);
+    description.nodes[1] = NodeSpec::make_plugin(NodeId{2}, plugin, fault);
+    auto graph = RenderGraph::build(description, kCapacity, kCapacity);
+    ASSERT_TRUE(graph.has_value());
+    FaderBank faders(kCapacity, 1);
+    MeterBank meters(kCapacity);
+    unmute_all(faders, {0, 1});
+    (void)graph.value()->process(kBlockSize, faders, meters);
+    EXPECT_EQ(fault->reason(), PluginProcessStatus::kFailed);
 }
 
 TEST(RenderGraphTest, KeepsPluginNodeMutedAcrossRebuildWhenFaultIsShared) {

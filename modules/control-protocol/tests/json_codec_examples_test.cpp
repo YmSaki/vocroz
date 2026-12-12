@@ -214,7 +214,7 @@ TEST(JsonCodecExamplesTest, EngineToUiExamplesRoundTripAndCoverEveryTypeAndName)
     EXPECT_TRUE(coverage.covers_all_up_to(ExternalOutputResult::kSendFailed));
     EXPECT_TRUE(coverage.covers_all_up_to(BlockedPluginReason::kInvalidOutput));
     EXPECT_TRUE(coverage.covers_all_up_to(PluginInsertState::kFailed));
-    EXPECT_TRUE(coverage.covers_all_up_to(PluginInsertFailure::kProcessingFailed));
+    EXPECT_TRUE(coverage.covers_all_up_to(PluginInsertFailure::kNotResponding));
     EXPECT_TRUE(coverage.covers_all_up_to(VideoSourceKind::kDisplay));
     EXPECT_TRUE(coverage.covers_all_up_to(VideoSourceStatus::kUnsupported));
     EXPECT_TRUE(coverage.covers_all_up_to(UpdateState::kApplying));

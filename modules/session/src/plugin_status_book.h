@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "vocroz/control_protocol/entities.h"
@@ -49,9 +50,10 @@ public:
     /// UI に送るプラグインの状態を返す。
     /// @param inserts 適用中の構成の挿入
     /// @param book    挿入ごとの読み込みの状態
+    /// @param trusted 信頼済み（インプロセスで動かす）のプラグインの識別子
     [[nodiscard]] control_protocol::PluginsInfo info(
-        std::span<const control_protocol::RoutingInsert> inserts,
-        const PluginInsertBook& book) const;
+        std::span<const control_protocol::RoutingInsert> inserts, const PluginInsertBook& book,
+        std::span<const std::string> trusted = {}) const;
 
     /// プラグインの一覧を、今の世代のページに分けて返す。一覧が空でも 1 ページも返さない。
     [[nodiscard]] std::vector<control_protocol::PluginCatalogPage> pages() const;

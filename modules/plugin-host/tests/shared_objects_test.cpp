@@ -258,7 +258,8 @@ TEST(SharedObjectsTest, FailsAsHostLostWhenHostProcessCrashes) {
         }
         status = engine.run(left, right, std::chrono::milliseconds(3));
     }
-    EXPECT_EQ(status, PluginProcessStatus::kFailed);
+    EXPECT_NE(status, PluginProcessStatus::kOk);
+    EXPECT_NE(status, PluginProcessStatus::kFailed);
     // 見張りの知らせと、間に合わないことのどちらが先でも、失敗にする。
     EXPECT_NE(engine.processor->fault(), IsolationFault::kNone);
     EXPECT_NE(engine.processor->fault(), IsolationFault::kPluginFailed);
@@ -273,7 +274,7 @@ TEST(SharedObjectsTest, FailsAsDeadlineMissedWhenHostProcessHangs) {
     for (; blocks < 1000 && status == PluginProcessStatus::kOk; ++blocks) {
         status = engine.run(left, right, std::chrono::milliseconds(3));
     }
-    EXPECT_EQ(status, PluginProcessStatus::kFailed);
+    EXPECT_EQ(status, PluginProcessStatus::kNotResponding);
     EXPECT_EQ(engine.processor->fault(), IsolationFault::kDeadlineMissed);
     EXPECT_FALSE(engine.host->exited());
 }

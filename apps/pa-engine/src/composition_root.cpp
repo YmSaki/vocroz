@@ -648,9 +648,16 @@ void CompositionRoot::start_juce() {
     engine_plugin_rack_ = std::make_unique<EnginePluginRack>(EnginePluginRack::Ports{
         [this](EnginePluginRack::Task task) { return juce_thread_.post(std::move(task)); },
         // プラグインは既定でアウトオブプロセス（インスタンスごとの pa-plugin-host）で動かし、
-        // 処理中に落ちても止まっても pa-engine の音声を止めない
+        // 処理中に落ちても止まっても pa-engine の音声を止めない。オペレーターが信頼済みにした
+        // プラグインだけを、遅延を足さずにこのプロセスの中で動かす
         // （docs/adr/0063-plugin-out-of-process.md）。ホストは pa-engine.exe と同じフォルダに置く。
-        [this] {
+        [this](session::PluginExecution execution) -> std::unique_ptr<session::PluginLoader> {
+            switch (execution) {
+                case session::PluginExecution::kInProcess:
+                    return plugin_host::make_vst3_plugin_loader();
+                case session::PluginExecution::kIsolated:
+                    break;
+            }
             const auto host = win::executable_directory().value_or(std::filesystem::path{}) /
                               L"pa-plugin-host.exe";
             return plugin_host::make_isolated_plugin_loader(

@@ -72,6 +72,10 @@ cp::PluginInsertFailure failure_of(InsertFailure failure) noexcept {
             return cp::PluginInsertFailure::kUnsupportedLayout;
         case InsertFailure::kProcessingFailed:
             return cp::PluginInsertFailure::kProcessingFailed;
+        case InsertFailure::kHostLost:
+            return cp::PluginInsertFailure::kHostLost;
+        case InsertFailure::kNotResponding:
+            return cp::PluginInsertFailure::kNotResponding;
     }
     return cp::PluginInsertFailure::kProcessingFailed;
 }
@@ -118,7 +122,8 @@ bool PluginStatusBook::set_scanning(bool scanning) noexcept {
 }
 
 cp::PluginsInfo PluginStatusBook::info(std::span<const cp::RoutingInsert> inserts,
-                                       const PluginInsertBook& book) const {
+                                       const PluginInsertBook& book,
+                                       std::span<const std::string> trusted) const {
     cp::PluginsInfo info;
     info.entity_id = kPluginsEntityId;
     info.revision = kPluginsRevision;
@@ -138,6 +143,8 @@ cp::PluginsInfo PluginStatusBook::info(std::span<const cp::RoutingInsert> insert
         if (slot->state == InsertLoadState::kFailed && slot->failure) {
             status.failure = failure_of(*slot->failure);
         }
+        status.trusted =
+            std::find(trusted.begin(), trusted.end(), insert.plugin_id) != trusted.end();
         info.inserts.push_back(std::move(status));
     }
     return info;

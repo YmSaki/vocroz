@@ -219,12 +219,16 @@ void RenderGraph::process_plugin(Node& node, std::size_t frames,
         context.channels = std::span<float* const>(node.channels.data(), node.buffer_channel_count);
         context.frames = frames;
         context.midi = midi;
-        const bool ok = node.plugin->process(context) == PluginProcessStatus::kOk;
+        PluginProcessStatus status = node.plugin->process(context);
         // NaN や無限大は、後段のバスとリミッターを通っても元に戻らない。
         // 出力全体を壊すので、失敗と同じに扱う。
-        node.plugin_failed = !ok || !all_finite(node.channels, node.channel_count, frames);
+        if (status == PluginProcessStatus::kOk &&
+            !all_finite(node.channels, node.channel_count, frames)) {
+            status = PluginProcessStatus::kFailed;
+        }
+        node.plugin_failed = status != PluginProcessStatus::kOk;
         if (node.plugin_failed && node.plugin_fault) {
-            node.plugin_fault->raise();
+            node.plugin_fault->raise(status);
         }
     }
     if (node.plugin_failed) {

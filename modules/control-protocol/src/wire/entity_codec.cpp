@@ -668,6 +668,7 @@ nlohmann::json write_json(const PluginInsertStatus& status) {
         {"entity_id", status.entity_id},
         {"state", enum_json(status.state)},
         {"failure", enum_json(status.failure)},
+        {"trusted", status.trusted},
     };
 }
 
@@ -678,6 +679,7 @@ common::Result<PluginInsertStatus, DecodeError> read_plugin_insert_status(
         status.entity_id = r.text("entity_id", kIdentifierRule);
         status.state = r.enumeration<PluginInsertState>("state");
         status.failure = r.nullable_enumeration<PluginInsertFailure>("failure");
+        status.trusted = r.boolean("trusted");
         return status;
     });
 }

@@ -44,7 +44,7 @@ inline DriveResult drive_processor(audio_core::PluginProcessor& processor, float
         context.channels = channels;
         context.frames = left.size();
         const auto status = processor.process(context);
-        if (status == audio_core::PluginProcessStatus::kFailed) {
+        if (status != audio_core::PluginProcessStatus::kOk) {
             result.failed = true;
             if (stop_on_failure) {
                 break;

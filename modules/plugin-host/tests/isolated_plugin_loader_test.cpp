@@ -112,7 +112,7 @@ TEST_F(IsolatedPluginLoaderTest, ReportsLoaderErrorFromHost) {
 TEST_F(IsolatedPluginLoaderTest, FailsWhenHostCrashesWhileLoading) {
     auto instance = loader_->load(plugin("crash-on-load"));
     ASSERT_FALSE(instance.has_value());
-    EXPECT_EQ(instance.error(), session::PluginLoadError::kInstantiateFailed);
+    EXPECT_EQ(instance.error(), session::PluginLoadError::kHostLost);
 }
 
 TEST_F(IsolatedPluginLoaderTest, FailsWhenHostExecutableIsMissing) {
@@ -160,7 +160,7 @@ TEST_F(IsolatedPluginLoaderTimeoutTest, GivesUpOnHostThatHangsWhileLoading) {
     const auto start = std::chrono::steady_clock::now();
     auto instance = loader_->load(plugin("hang-on-load"));
     ASSERT_FALSE(instance.has_value());
-    EXPECT_EQ(instance.error(), session::PluginLoadError::kInstantiateFailed);
+    EXPECT_EQ(instance.error(), session::PluginLoadError::kNotResponding);
     EXPECT_LT(std::chrono::steady_clock::now() - start, 5s);
 }
 

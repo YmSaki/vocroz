@@ -34,6 +34,22 @@ void silence(const audio_core::PluginProcessContext& context,
     }
 }
 
+// 失敗の理由を、グラフに返す処理の結果にする。グラフは区分を失敗の印に残し、session が
+// オペレーターに理由を知らせる（docs/adr/0063-plugin-out-of-process.md）。
+audio_core::PluginProcessStatus status_of(IsolationFault fault) noexcept VOCROZ_NONBLOCKING {
+    switch (fault) {
+        case IsolationFault::kNone:
+            return audio_core::PluginProcessStatus::kOk;
+        case IsolationFault::kPluginFailed:
+            return audio_core::PluginProcessStatus::kFailed;
+        case IsolationFault::kHostLost:
+            return audio_core::PluginProcessStatus::kHostLost;
+        case IsolationFault::kDeadlineMissed:
+            return audio_core::PluginProcessStatus::kNotResponding;
+    }
+    return audio_core::PluginProcessStatus::kFailed;
+}
+
 }  // namespace
 
 common::Result<std::shared_ptr<IsolatedPluginProcessor>, IsolatedBlockError>
@@ -78,12 +94,12 @@ std::size_t IsolatedPluginProcessor::latency_samples() const noexcept {
 
 audio_core::PluginProcessStatus IsolatedPluginProcessor::process(
     const audio_core::PluginProcessContext& context) noexcept VOCROZ_NONBLOCKING {
-    if (fault_.load(std::memory_order_relaxed) != IsolationFault::kNone) {
-        return audio_core::PluginProcessStatus::kFailed;
+    if (const IsolationFault fault = fault_.load(std::memory_order_relaxed);
+        fault != IsolationFault::kNone) {
+        return status_of(fault);
     }
     if (host_lost_.load(std::memory_order_acquire)) {
-        fail(IsolationFault::kHostLost);
-        return audio_core::PluginProcessStatus::kFailed;
+        return fail(IsolationFault::kHostLost);
     }
     const std::size_t frames = std::min(context.frames, kIsolatedMaxFrames);
     if (frames == 0) {
@@ -96,8 +112,7 @@ audio_core::PluginProcessStatus IsolatedPluginProcessor::process(
         }
         in_flight_ = false;
         if (header.response_status.load(std::memory_order_relaxed) != wire::kResponseOk) {
-            fail(IsolationFault::kPluginFailed);
-            return audio_core::PluginProcessStatus::kFailed;
+            return fail(IsolationFault::kPluginFailed);
         }
         late_score_ = late_score_ > 0 ? late_score_ - 1 : 0;
         // 間に合わなかった後に届いた結果は捨てる。FIFO を作り直して、遅れを 1 ブロックに戻すため。
@@ -126,11 +141,15 @@ std::uint64_t IsolatedPluginProcessor::late_blocks() const noexcept {
     return late_blocks_.load(std::memory_order_relaxed);
 }
 
-void IsolatedPluginProcessor::fail(IsolationFault cause) noexcept VOCROZ_NONBLOCKING {
+audio_core::PluginProcessStatus IsolatedPluginProcessor::fail(IsolationFault cause) noexcept
+    VOCROZ_NONBLOCKING {
     IsolationFault expected = IsolationFault::kNone;
     // 最初の理由を残す。続けて起きた別の理由（落ちたホストが間に合わないなど）で上書きしない。
-    fault_.compare_exchange_strong(expected, cause, std::memory_order_release,
-                                   std::memory_order_relaxed);
+    if (fault_.compare_exchange_strong(expected, cause, std::memory_order_release,
+                                       std::memory_order_relaxed)) {
+        return status_of(cause);
+    }
+    return status_of(expected);
 }
 
 audio_core::PluginProcessStatus IsolatedPluginProcessor::on_late(
@@ -139,8 +158,7 @@ audio_core::PluginProcessStatus IsolatedPluginProcessor::on_late(
     late_blocks_.fetch_add(1, std::memory_order_relaxed);
     late_score_ += kIsolatedLatePenalty;
     if (late_score_ >= kLateScoreLimit) {
-        fail(IsolationFault::kDeadlineMissed);
-        return audio_core::PluginProcessStatus::kFailed;
+        return fail(IsolationFault::kDeadlineMissed);
     }
     // スロットはまだホストが使っているので、このブロックの音声は依頼できない。MIDI だけは次の依頼の
     // 先頭に持ち越す（Note Off を落とすと音残りになるため）。位置は次のブロックの先頭にする。

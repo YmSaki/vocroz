@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
 import type { RoutingConfig, RoutingInfo } from "../../ipc/messages";
-import {
-  addOutput,
-  nextRoutingId,
-  reloadInsert,
-  reloadInstrument,
-  removeInstrument,
-  removeNode,
-} from "./routing-edit";
+import { addOutput, nextRoutingId, removeInstrument, removeNode } from "./routing-edit";
 
 function empty(): RoutingConfig {
   return {
@@ -77,7 +70,7 @@ describe("removeNode", () => {
 });
 
 describe("挿入の ID", () => {
-  it("読み込み直した挿入は、適用中の挿入と同じ ID を使わず、位置はそのまま残す", () => {
+  it("新しい挿入は、適用中の挿入と同じ ID を使わない", () => {
     const applied: RoutingConfig = {
       ...empty(),
       inserts: [
@@ -85,13 +78,7 @@ describe("挿入の ID", () => {
         { entity_id: "fx-2", target: "master", plugin_id: "B" },
       ],
     };
-    const id = nextRoutingId("fx-", info(applied), applied);
-    expect(id).toBe("fx-3");
-    // 同じ ID のままでは、エンジンは失敗した挿入を読み込み直さない。
-    expect(reloadInsert(applied, "fx-1", id).inserts.map((i) => i.entity_id)).toEqual([
-      "fx-3",
-      "fx-2",
-    ]);
+    expect(nextRoutingId("fx-", info(applied), applied)).toBe("fx-3");
   });
 });
 
@@ -115,13 +102,6 @@ describe("音源", () => {
     expect(config.instruments).toEqual([]);
     expect(config.midi_routes).toEqual([]);
     expect(config.sends).toEqual([]);
-  });
-
-  it("読み込み直すと、経路とセンドを新しい ID へ付け替える", () => {
-    const config = reloadInstrument(withPiano(), "inst-1", "inst-2");
-    expect(config.instruments.map((i) => i.entity_id)).toEqual(["inst-2"]);
-    expect(config.midi_routes.map((r) => r.instrument)).toEqual(["inst-2", "inst-2"]);
-    expect(config.sends[0]?.from).toBe("inst-2");
   });
 
   it("流す先のバスを消すと、音源は Master へ流し直す", () => {

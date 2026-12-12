@@ -151,23 +151,6 @@ export function removeInsert(config: RoutingConfig, entityId: string): RoutingCo
   return { ...config, inserts: config.inserts.filter((i) => i.entity_id !== entityId) };
 }
 
-/**
- * 挿入のプラグインを読み込み直す。同じ位置のまま、entity_id だけを新しくする。
- * 失敗したプラグインの状態は分からないので、エンジンは同じ挿入を再開しない。新しい挿入として
- * 読み込み直させるのが、失敗を解く唯一の操作になる（docs/adr/0041-plugin-editor-and-failure-notice.md）。
- * @param newId 新しい entity_id
- */
-export function reloadInsert(
-  config: RoutingConfig,
-  entityId: string,
-  newId: string,
-): RoutingConfig {
-  return {
-    ...config,
-    inserts: config.inserts.map((i) => (i.entity_id === entityId ? { ...i, entity_id: newId } : i)),
-  };
-}
-
 /** 挿入のプラグインを選び直す。選び直すと、エンジンは新しいプラグインを読み込む。 */
 export function updateInsertPlugin(
   config: RoutingConfig,
@@ -281,29 +264,6 @@ export function updateInstrument(
   return {
     ...config,
     instruments: config.instruments.map((i) => (i.entity_id === entityId ? { ...i, ...patch } : i)),
-  };
-}
-
-/**
- * 音源の VSTi を読み込み直す。entity_id だけを新しくし、MIDI の経路とセンドも新しい entity_id へ
- * 付け替える。挿入と同じく、失敗した VSTi を新しい音源として読み込み直させるのが失敗を解く操作になる。
- * 新しい entity_id の音源の段はミュートで始まる。
- * @param newId 新しい entity_id
- */
-export function reloadInstrument(
-  config: RoutingConfig,
-  entityId: string,
-  newId: string,
-): RoutingConfig {
-  return {
-    ...config,
-    instruments: config.instruments.map((i) =>
-      i.entity_id === entityId ? { ...i, entity_id: newId } : i,
-    ),
-    midi_routes: config.midi_routes.map((r) =>
-      r.instrument === entityId ? { ...r, instrument: newId } : r,
-    ),
-    sends: config.sends.map((s) => (s.from === entityId ? { ...s, from: newId } : s)),
   };
 }
 

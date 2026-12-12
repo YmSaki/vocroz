@@ -3,6 +3,8 @@
 // 音源はほかの構成と同じくステージングして「適用」で反映する。VSTi の音は音源の段（フェーダーとミュート）
 // を通って、Master かバスへ流れる。新しい音源の段はミュートで始まる（docs/adr/0056-instrument-and-midi-routing.md）。
 // 読み込みの状態とエディターはエンジンが適用中の音源にだけ持つので、適用前の音源には出さない。
+// 失敗した音源の読み込み直しと、プラグインの信頼済み（インプロセス）の切り替えは、ステージングを
+// 通さずにエンジンへ直接送る（docs/adr/0063-plugin-out-of-process.md）。
 
 import type { JSX } from "preact";
 import { t } from "../../i18n/i18n";
@@ -12,12 +14,12 @@ import type {
   RoutingCheck,
   RoutingConfig,
 } from "../../ipc/messages";
+import { PluginRunControls } from "./PluginRunControls";
 import { pluginLabel, pluginStatusText } from "./plugin-status";
 import type { NodeOption } from "./RoutingEditor";
 import {
   addInstrument,
   kRoutingIdPrefix,
-  reloadInstrument,
   removeInstrument,
   rowClassOf,
   updateInstrument,
@@ -39,6 +41,12 @@ export interface InstrumentsSectionProps {
   disabled: boolean;
   onChange: (config: RoutingConfig) => void;
   onOpenEditor: (instrumentId: string) => void;
+  /** プラグインのコマンド（読み込み直し、信頼済みの切り替え）を送れないなら true。 */
+  pluginDisabled: boolean;
+  /** 失敗した音源を読み込み直す。 */
+  onReload: (instrumentId: string) => void;
+  /** プラグインを信頼済み（インプロセス）にするか、やめる。 */
+  onSetTrusted: (pluginId: string, trusted: boolean) => void;
 }
 
 function inputValue(event: JSX.TargetedEvent<HTMLInputElement | HTMLSelectElement>): string {
@@ -57,6 +65,9 @@ export function InstrumentsSection({
   disabled,
   onChange,
   onOpenEditor,
+  pluginDisabled,
+  onReload,
+  onSetTrusted,
 }: InstrumentsSectionProps) {
   const first = plugins[0];
 
@@ -151,18 +162,13 @@ export function InstrumentsSection({
             >
               {t("routing.open_editor")}
             </button>
-            {status?.state === "FAILED" ? (
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={t("routing.reload_insert_label", { name })}
-                onClick={() =>
-                  onChange(reloadInstrument(config, id, newId(kRoutingIdPrefix.instrument)))
-                }
-              >
-                {t("routing.reload_insert")}
-              </button>
-            ) : null}
+            <PluginRunControls
+              status={status}
+              name={name}
+              disabled={pluginDisabled}
+              onReload={() => onReload(id)}
+              onSetTrusted={(trusted) => onSetTrusted(instrument.plugin_id, trusted)}
+            />
             <button
               type="button"
               class="routing-row__remove"

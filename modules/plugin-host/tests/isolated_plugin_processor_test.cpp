@@ -188,11 +188,11 @@ TEST(IsolatedPluginProcessorTest, FailsWhenHostStaysLateForTheConsecutiveLimit) 
         EXPECT_EQ(left[0], 0.0F);
     }
     EXPECT_EQ(pair.processor().fault(), IsolationFault::kNone);
-    EXPECT_EQ(pair.run(left, right, false), PluginProcessStatus::kFailed);
+    EXPECT_EQ(pair.run(left, right, false), PluginProcessStatus::kNotResponding);
     EXPECT_EQ(pair.processor().fault(), IsolationFault::kDeadlineMissed);
     // 失敗の後は、ホストが戻っても失敗を返し続ける（読み込み直すまで戻さない）。
     (void)pair.server().serve_pending();
-    EXPECT_EQ(pair.run(left, right, true), PluginProcessStatus::kFailed);
+    EXPECT_EQ(pair.run(left, right, true), PluginProcessStatus::kNotResponding);
 }
 
 TEST(IsolatedPluginProcessorTest, FailsWhenHostIsLateTooOftenEvenIfNeverConsecutively) {
@@ -201,7 +201,7 @@ TEST(IsolatedPluginProcessorTest, FailsWhenHostIsLateTooOftenEvenIfNeverConsecut
     std::vector<PluginProcessStatus> statuses;
     // 3 ブロックに 1 回間に合わない（約 33 %）。半分近くが無音の音を出し続けない。
     (void)stream(pair, sizes, [](std::size_t i) { return i % 3 != 0; }, &statuses);
-    EXPECT_EQ(statuses.back(), PluginProcessStatus::kFailed);
+    EXPECT_EQ(statuses.back(), PluginProcessStatus::kNotResponding);
     EXPECT_EQ(pair.processor().fault(), IsolationFault::kDeadlineMissed);
 }
 
@@ -222,7 +222,7 @@ TEST(IsolatedPluginProcessorTest, FailsImmediatelyWhenHostIsLost) {
     std::vector<float> right(128, 1.0F);
     ASSERT_EQ(pair.run(left, right, true), PluginProcessStatus::kOk);
     pair.processor().mark_host_lost();
-    EXPECT_EQ(pair.run(left, right, true), PluginProcessStatus::kFailed);
+    EXPECT_EQ(pair.run(left, right, true), PluginProcessStatus::kHostLost);
     EXPECT_EQ(pair.processor().fault(), IsolationFault::kHostLost);
 }
 

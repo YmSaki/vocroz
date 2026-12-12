@@ -6,9 +6,11 @@
 
 #include "settings_codec.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -476,6 +478,27 @@ std::optional<control_protocol::RecorderConfig> read_recorder(const json& object
     return config;
 }
 
+// 信頼済み（インプロセスで動かす）のプラグインの識別子（docs/adr/0063-plugin-out-of-process.md）。
+// 上限を超える数、空や長すぎる識別子、重なった識別子は、書いたものではないので壊れた設定とみなす。
+std::optional<std::vector<std::string>> read_trusted_plugins(const json& value) {
+    if (!value.is_array() || value.size() > session::kMaxTrustedPlugins) {
+        return std::nullopt;
+    }
+    std::vector<std::string> ids;
+    for (const auto& element : value) {
+        if (!element.is_string()) {
+            return std::nullopt;
+        }
+        auto id = element.get<std::string>();
+        if (id.empty() || id.size() > control_protocol::kMaxPluginIdBytes ||
+            std::find(ids.begin(), ids.end(), id) != ids.end()) {
+            return std::nullopt;
+        }
+        ids.push_back(std::move(id));
+    }
+    return ids;
+}
+
 // 映像の外部出力の設定（docs/adr/0046-video-architecture.md）。passphrase は秘密情報なので、
 // ここではなく SecretStore に保存する。値の規則（制御文字など）は session が戻すときに確かめる。
 json video_output_to_json(const control_protocol::VideoOutputConfig& config) {
@@ -713,6 +736,7 @@ std::string encode_host_settings(const session::HostSettings& settings) {
     root["recorder"] = recorder_to_json(settings.recorder);
     root["video"] = video_to_json(settings.video);
     root["video_output"] = video_output_to_json(settings.video_output);
+    root["trusted_plugins"] = settings.trusted_plugins;
     return dump(root);
 }
 
@@ -807,6 +831,15 @@ std::optional<session::HostSettings> decode_host_settings_with(
             return std::nullopt;
         }
         settings.video_output = std::move(*video_output);
+    }
+    // 信頼済みのプラグインを保存する前のバージョンのファイルにはこの値がないので、すべての
+    // プラグインをアウトオブプロセスで動かす（docs/adr/0063-plugin-out-of-process.md）。
+    if (root->contains("trusted_plugins")) {
+        auto trusted = read_trusted_plugins(root->at("trusted_plugins"));
+        if (!trusted) {
+            return std::nullopt;
+        }
+        settings.trusted_plugins = std::move(*trusted);
     }
     return settings;
 }

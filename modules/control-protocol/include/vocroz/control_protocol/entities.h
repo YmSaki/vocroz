@@ -352,6 +352,9 @@ struct PluginInsertStatus {
     PluginInsertState state = PluginInsertState::kLoading;
     /// state が FAILED のときの理由。それ以外は std::nullopt。
     std::optional<PluginInsertFailure> failure;
+    /// 挿入のプラグインが信頼済み（インプロセスで動かす）なら true。false ならアウトオブプロセス
+    /// （docs/adr/0063-plugin-out-of-process.md）。
+    bool trusted = false;
 
     friend bool operator==(const PluginInsertStatus&, const PluginInsertStatus&) = default;
 };
