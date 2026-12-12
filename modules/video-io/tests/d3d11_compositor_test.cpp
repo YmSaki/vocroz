@@ -211,8 +211,8 @@ TEST_F(D3d11CompositorTest, ReusesTargetsAndDropsWhenAllAreHeld) {
 }
 
 TEST_F(D3d11CompositorTest, FollowsCanvasSizeChanges) {
-    const VideoCanvas small{8, 4, 30};
-    const auto pixels = compose({}, small);
+    const VideoCanvas narrow{8, 4, 30};
+    const auto pixels = compose({}, narrow);
     ASSERT_TRUE(pixels);
     EXPECT_EQ(pixels->width, 8U);
     EXPECT_EQ(pixels->height, 4U);
