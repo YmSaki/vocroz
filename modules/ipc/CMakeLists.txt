@@ -36,3 +36,9 @@ if(VOCROZ_BUILD_TESTS)
     target_link_libraries(ipc_tests PRIVATE vocroz::common_fakes advapi32)
   endif()
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(ipc_frame_codec_fuzz tests/fuzz/frame_codec_fuzz.cpp)
+  target_link_libraries(ipc_frame_codec_fuzz PRIVATE vocroz::ipc)
+endif()

@@ -54,3 +54,10 @@ if(VOCROZ_BUILD_TESTS)
       "VOCROZ_FAKE_PLUGIN_SCANNER=\"$<TARGET_FILE:fake_plugin_scanner>\"")
   endif()
 endif()
+
+# 信頼境界のパーサーのファジング（cmake/Fuzzing.cmake）。スキャン結果のスキーマは JUCE を使わないので、
+# VOCROZ_WITH_JUCE が OFF でもビルドする。
+if(VOCROZ_BUILD_FUZZERS)
+  vocroz_add_fuzzer(plugin_host_scan_messages_fuzz tests/fuzz/scan_messages_fuzz.cpp)
+  target_link_libraries(plugin_host_scan_messages_fuzz PRIVATE vocroz::plugin_host)
+endif()
