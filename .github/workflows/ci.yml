@@ -47,7 +47,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       # 実機確認で使う試験用の VST3（docs/testing/bad-plugin.md）。製品とインストーラーには含めない。
       - name: Upload test plugin
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vocroz-bad-plugin-vst3
           path: build/tests/tools/vocroz_bad_plugin_artefacts/Release/VST3/
@@ -156,7 +156,7 @@ jobs:
           ' < build/fuzzers.txt
       - name: Upload crashing inputs
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-artifacts
           path: fuzz-artifacts/
