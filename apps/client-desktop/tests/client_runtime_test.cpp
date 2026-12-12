@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include "vocroz/control_protocol/json_codec.h"
+#include "vocroz/session/invite_code.h"
 
 #include "fakes/fake_audio_device_catalog.h"
 #include "fakes/fake_audio_input.h"
@@ -181,17 +182,22 @@ TEST_F(ClientRuntimeTest, OpensSavedInputDeviceOnStart) {
 }
 
 TEST_F(ClientRuntimeTest, JoinResolvesInviteAndStartsRendezvous) {
+    session::ResolvedInvite resolved;
+    resolved.endpoint.host_public_key[0] = 1;
+    // 招待には親機の公開鍵の指紋が要る（docs/adr/0054-invite-host-key-fingerprint.md）。
+    const auto invite =
+        "ABCDE-12345-" +
+        session::HostKeyFingerprint::of(resolved.endpoint.host_public_key).value().normalized();
+
     send_ui(cp::Hello{});
     const auto snapshot = latest_snapshot().value();
     send_ui(cp::DiscreteCommand{.request_id = "r1",
                                 .entity_id = snapshot.entity_id,
                                 .expected_revision = snapshot.revision,
-                                .body = cp::Join{.invite = "ABCDE-12345"}});
+                                .body = cp::Join{.invite = invite}});
     ASSERT_EQ(rendezvous_.resolutions().size(), 1U);
     EXPECT_TRUE(runtime_->in_session());
 
-    session::ResolvedInvite resolved;
-    resolved.endpoint.host_public_key[0] = 1;
     ASSERT_TRUE(invites_.push(rendezvous_.resolutions()[0], resolved));
     clock_.advance(10ms);
     runtime_->poll();  // 解決の結果を session へ渡し、HostLink::connect() が呼ばれる

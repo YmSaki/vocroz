@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// 招待 URL（https://<サーバー>/join#<招待コード>）の着地ページ。
+// 招待 URL（https://<サーバー>/join#<招待コード>-<親機の鍵の指紋>）の着地ページ。
 //
-// 招待コードは URL のフラグメントにあり、ブラウザはサーバーに送らない。ページの JavaScript が
-// フラグメントから「VOCROZ で開く」リンク（vocroz://join?code=...）を組み立てる。
-// サーバーはコードを知らないまま、同じ静的ページを返すだけである（docs/adr/0006-invite-url-scheme.md）。
+// 招待コードと指紋は URL のフラグメントにあり、ブラウザはサーバーに送らない。ページの JavaScript が
+// フラグメントをそのまま「VOCROZ で開く」リンク（vocroz://join?code=...）に引き継ぐ。
+// サーバーはコードを知らないまま、同じ静的ページを返すだけである（docs/adr/0006-invite-url-scheme.md、
+// docs/adr/0054-invite-host-key-fingerprint.md）。
 
 package httpapi
 

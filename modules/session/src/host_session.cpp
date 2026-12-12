@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -102,13 +103,29 @@ public:
     // --- ランデブーサーバー ---
 
     void on_invite_registered(const InviteToken& token,
-                              const common::Result<RegisteredInvite, ErrorCode>& result) {
+                              const common::Result<RegisteredInvite, ErrorCode>& registered) {
         if (!ctx.invites.is_issuing(token)) {
             // 終了や発行し直しで不要になった要求の結果。登録できていたら、すぐに失効させる。
-            if (result) {
-                ctx.ports.rendezvous.revoke_invite(result.value().code, result.value().revoke_key);
+            if (registered) {
+                ctx.ports.rendezvous.revoke_invite(registered.value().code,
+                                                   registered.value().revoke_key);
             }
             return;
+        }
+        // 招待 URL には親機の鍵の指紋を入れる（docs/adr/0054-invite-host-key-fingerprint.md）。
+        // 指紋を計算できなければ子機が親機を確かめられる URL を作れないので、登録の失敗として扱い、
+        // 登録できた招待はすぐに失効させる。
+        common::Result<RegisteredInvite, ErrorCode> result = registered;
+        std::optional<HostKeyFingerprint> fingerprint;
+        if (registered) {
+            auto computed = HostKeyFingerprint::of(ctx.config.host_public_key);
+            if (computed) {
+                fingerprint = std::move(computed).value();
+            } else {
+                ctx.ports.rendezvous.revoke_invite(registered.value().code,
+                                                   registered.value().revoke_key);
+                result = common::make_unexpected(ErrorCode::kEngineError);
+            }
         }
         if (!result) {
             ctx.invites.cancel_issue();
@@ -125,7 +142,8 @@ public:
             return;
         }
         ctx.invites.complete_issue(token, result.value(), ctx.ports.clock.now() + kInviteLifetime);
-        ctx.session.invite_url = make_invite_url(ctx.config.invite_base_url, result.value().code);
+        ctx.session.invite_url =
+            make_invite_url(ctx.config.invite_base_url, Invite{result.value().code, *fingerprint});
         if (ctx.session.state == SessionState::kCreating) {
             ctx.advance_session(SessionEvent::kCreated);
         }

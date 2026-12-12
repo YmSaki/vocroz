@@ -552,6 +552,8 @@ const kErrorCodes: Record<ErrorCode, true> = {
   INVALID_STATE: true,
   ENGINE_ERROR: true,
   DEVICE_UNAVAILABLE: true,
+  INVITE_UNVERIFIABLE: true,
+  HOST_KEY_MISMATCH: true,
 };
 
 const kBusKinds: Record<BusKind, true> = { USER: true, CUE: true };

@@ -92,7 +92,7 @@ struct EnumNames<ClientState> {
 
 template <>
 struct EnumNames<ErrorCode> {
-    static constexpr std::array<EnumName<ErrorCode>, 12> kTable{{
+    static constexpr std::array<EnumName<ErrorCode>, 14> kTable{{
         {ErrorCode::kRejected, "REJECTED"},
         {ErrorCode::kInviteExpired, "INVITE_EXPIRED"},
         {ErrorCode::kInviteRevoked, "INVITE_REVOKED"},
@@ -105,6 +105,8 @@ struct EnumNames<ErrorCode> {
         {ErrorCode::kInvalidState, "INVALID_STATE"},
         {ErrorCode::kEngineError, "ENGINE_ERROR"},
         {ErrorCode::kDeviceUnavailable, "DEVICE_UNAVAILABLE"},
+        {ErrorCode::kInviteUnverifiable, "INVITE_UNVERIFIABLE"},
+        {ErrorCode::kHostKeyMismatch, "HOST_KEY_MISMATCH"},
     }};
 };
 

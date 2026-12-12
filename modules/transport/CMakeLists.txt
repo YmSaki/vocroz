@@ -17,6 +17,7 @@ target_sources(vocroz_transport PRIVATE
   src/external_stream_sender.cpp
   src/jitter_buffer.cpp
   src/jitter_estimator.cpp
+  src/key_fingerprint.cpp
   src/liveness_monitor.cpp
   src/media_frame.cpp
   src/media_stream_encoder.cpp
@@ -68,6 +69,7 @@ if(VOCROZ_BUILD_TESTS)
     tests/external_stream_sender_test.cpp
     tests/jitter_buffer_test.cpp
     tests/jitter_estimator_test.cpp
+    tests/key_fingerprint_test.cpp
     tests/liveness_monitor_test.cpp
     tests/media_frame_test.cpp
     tests/media_payload_test.cpp

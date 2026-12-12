@@ -109,12 +109,24 @@ public:
 
     void on_invite_resolved(const InviteCode& code,
                             const common::Result<ResolvedInvite, ErrorCode>& result) {
-        if (snapshot_.client_state != ClientState::kResolving || pending_code_ != code) {
+        if (snapshot_.client_state != ClientState::kResolving || !pending_invite_ ||
+            pending_invite_->code != code) {
             return;  // 退出や参加し直しで不要になった要求の結果
         }
-        pending_code_.reset();
+        const auto fingerprint = std::move(pending_invite_->host_key_fingerprint);
+        pending_invite_.reset();
         if (!result) {
             fail(result.error());
+            return;
+        }
+        // ランデブーサーバーが返した公開鍵が、親機から届いた招待の指紋と一致しなければ接続しない。
+        // 乗っ取られたサーバーが公開鍵を差し替えて親機になりすますのを防ぐ
+        // （docs/adr/0054-invite-host-key-fingerprint.md）。Noise_IK はこの公開鍵の持ち主としか
+        // 鍵交換が成り立たないので、ここで照合すれば接続先は招待を出した親機に限られる。
+        if (!fingerprint.matches(result.value().endpoint.host_public_key)) {
+            log(common::LogLevel::kWarning,
+                "招待の指紋とランデブーサーバーが返した親機の公開鍵が一致しないため、接続しません");
+            fail(ErrorCode::kHostKeyMismatch);
             return;
         }
         resolved_ = result.value();
@@ -344,8 +356,14 @@ private:
         if (!state::next_state(snapshot_.client_state, ClientEvent::kJoin)) {
             return common::make_unexpected(ErrorCode::kInvalidState);
         }
-        auto code = parse_invite(invite);
-        if (!code) {
+        auto parsed = parse_invite(invite);
+        if (!parsed) {
+            switch (parsed.error()) {
+                case InviteParseError::kMissingFingerprint:
+                    return common::make_unexpected(ErrorCode::kInviteUnverifiable);
+                case InviteParseError::kInvalidFormat:
+                    return common::make_unexpected(ErrorCode::kInviteInvalid);
+            }
             return common::make_unexpected(ErrorCode::kInviteInvalid);
         }
         advance(ClientEvent::kJoin, false);
@@ -355,10 +373,10 @@ private:
         force_send_mute();
         reset_return();
         resolved_.reset();
-        pending_code_ = code.value();
+        pending_invite_ = std::move(parsed).value();
         detail::bump_revision(snapshot_.revision);
         publish();
-        ports_.rendezvous.resolve_invite(code.value());
+        ports_.rendezvous.resolve_invite(pending_invite_->code);
         return snapshot_.revision;
     }
 
@@ -375,7 +393,7 @@ private:
         snapshot_.session_name.reset();
         force_send_mute();
         reset_return();
-        pending_code_.reset();
+        pending_invite_.reset();
         resolved_.reset();
         reconnecting_since_.reset();
         detail::bump_revision(snapshot_.revision);
@@ -714,7 +732,8 @@ private:
     std::uint32_t epoch_ = 0;
     // 送信レベルの SetGain の順序の判定。
     GainSequenceGate gain_order_;
-    std::optional<InviteCode> pending_code_;
+    // 解決を待っている招待。解決の結果の公開鍵を、この招待の指紋と照合する。
+    std::optional<Invite> pending_invite_;
     std::optional<ResolvedInvite> resolved_;
     // 再接続トークンはメモリにだけ置き、設定ファイルやログに書かない。
     std::optional<HostToken> reconnect_token_;

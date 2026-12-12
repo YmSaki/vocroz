@@ -83,6 +83,12 @@ enum class ErrorCode {
     kInvalidState,  ///< INVALID_STATE: 今の状態ではそのコマンドを適用できない
     kEngineError,   ///< ENGINE_ERROR: エンジン内部のエラー
     kDeviceUnavailable,  ///< DEVICE_UNAVAILABLE: 選んだデバイスがないか、開けない
+    /// INVITE_UNVERIFIABLE: 招待に親機の鍵の指紋がない（招待コードだけか、指紋のない旧形式の
+    /// URL）。 親機を確かめられないので参加しない（docs/adr/0054-invite-host-key-fingerprint.md）
+    kInviteUnverifiable,
+    /// HOST_KEY_MISMATCH: ランデブーサーバーが返した親機の公開鍵が、招待の指紋と一致しない。
+    /// なりすましの疑いがあるので接続しない（docs/adr/0054-invite-host-key-fingerprint.md）
+    kHostKeyMismatch,
 };
 
 /// エンジンからの通知の重要度。

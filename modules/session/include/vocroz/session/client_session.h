@@ -5,7 +5,8 @@
 //
 // 責務:
 // - 子機の接続状態（ClientState）の状態機械を進める（src/state/）
-// - 招待の文字列のパース、参加の申請、承認待ち、再接続トークンによる同じストリップへの復帰
+// - 招待の文字列のパース、親機の鍵の指紋の照合、参加の申請、承認待ち、再接続トークンによる
+//   同じストリップへの復帰
 // - 送信ミュート（初期ミュート、ミュートの世代番号）、入力デバイスの選択と「入力なし」の検知
 // - 返送モニターを鳴らす出力デバイスの選択と抜去の検知（docs/adr/0036-return-monitor.md）
 // - コマンドの適用（revision の競合の拒否、重複した request_id の無視）
@@ -64,12 +65,15 @@ public:
 
     /// UI からのメッセージを適用する。応答とイベントは UiEventSink へ送る。
     /// 離散コマンドは、重複した request_id なら無視し、対象がなければ NOT_FOUND、revision が
-    /// 違えば REVISION_CONFLICT、招待の形式が正しくなければ INVITE_INVALID、子機で適用できないか
+    /// 違えば REVISION_CONFLICT、招待の形式が正しくなければ INVITE_INVALID、親機の鍵の指紋のない
+    /// 招待（招待コードだけ、指紋のない旧形式の URL）なら INVITE_UNVERIFIABLE、子機で適用できないか
     /// 今の状態では適用できなければ INVALID_STATE で拒否する。
     /// @param message control-protocol のデコーダーで検証済みのメッセージ
     void handle_ui_message(const control_protocol::UiToEngineMessage& message);
 
     /// 招待コードの解決の結果を受け取る。
+    /// 応答の親機の公開鍵が招待の指紋と一致しなければ、接続せずに
+    /// FAILED（HOST_KEY_MISMATCH）にする。
     /// @param code   解決を要求した招待コード（古い要求の結果を見分けるため）
     /// @param result 解決の結果
     void on_invite_resolved(
