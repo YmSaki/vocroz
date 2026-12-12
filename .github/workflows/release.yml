@@ -1,0 +1,271 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# 配布物を作り、GitHub Release のドラフトに添付する（docs/adr/0062-third-party-notices-and-release.md）。
+# タグ（v*）の push か手動実行で動く。手動実行では、ルートの CMakeLists.txt の project() の版から
+# タグ名（v<版>）を決める。公開はドラフトを確かめた人が手で行い、このワークフローは公開しない。
+#
+# 作るもの:
+#   VOCROZ-Setup-<版>.exe            インストーラー（installer/build.ps1）
+#   vocroz-app-<版>.zip(.sha256)     pa-updater 用の更新パッケージ
+#   vocroz-<版>.cdx.json             SBOM（CycloneDX 1.6。tools/release の go run . sbom）
+#   THIRD-PARTY-NOTICES.txt          第三者のライセンス文（licenses/ の生成物）
+#   vocroz-update.manifest           署名した更新マニフェスト（署名の鍵があるときだけ）
+# AGPL の対応するソースは、GitHub がタグに付けるソースのアーカイブで提供する。
+#
+# Secrets と Variables（どれも未登録なら、その手順を飛ばして警告を出す。登録すればワークフローを
+# 変えずに有効になる）:
+#   secrets.VOCROZ_SIGN_CERT_PFX_BASE64  コード署名の証明書（PFX を Base64 にしたもの。#193）
+#   secrets.VOCROZ_SIGN_CERT_PASSWORD    その PFX のパスワード
+#   secrets.VOCROZ_UPDATE_SIGNING_KEY    更新マニフェストの Ed25519 の秘密鍵（tools/release の keygen の出力）
+#   vars.VOCROZ_UPDATE_PUBLIC_KEY        その公開鍵。pa-updater に埋め込む（空ならすべてのマニフェストを拒否する）
+#   vars.VOCROZ_UPDATE_MANIFEST_URL      pa-updater が読むマニフェストの URL
+#                                         （例: https://github.com/<owner>/<repo>/releases/latest/download/vocroz-update.manifest）
+#   vars.VOCROZ_UPDATE_PUBLISHER         マニフェストの publisher（Authenticode の署名者の名前。証明書が届くまで空）
+#   vars.VOCROZ_RENDEZVOUS_URL           埋め込むランデブーサーバーの URL
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  # Release のドラフトを作り、成果物を添付する。
+  contents: write
+
+# 同じタグのリリースを並行して作らない（添付の置き換えが混ざらないようにする）。
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft release (Windows)
+    runs-on: windows-2022
+    # CI の Windows のジョブ（約 25 分）に、インストーラーの作成と添付の時間を足した上限。
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OUT_DIR: out/release
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # アクションはタグではなくコミットの SHA で固定し、タグ名をコメントに残す（タグは付け替えられるため）。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 版の正本はルートの CMakeLists.txt の project()。タグと食い違ったまま配らないよう、ビルドの前に止める。
+      - name: Resolve version
+        id: version
+        run: |
+          $text = Get-Content -Raw CMakeLists.txt
+          if ($text -notmatch 'project\(vocroz\s+VERSION\s+([0-9A-Za-z.\-]+)') {
+            throw 'CMakeLists.txt の project() から版を読めません'
+          }
+          $version = $Matches[1]
+          $tag = "v$version"
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne $tag) {
+            throw "タグ ${{ github.ref_name }} と CMakeLists.txt の版 $version が一致しません"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "版 $version（タグ $tag）"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/release/go.mod
+          cache-dependency-path: tools/release/go.mod
+
+      # 第三者の一覧が依存と合っていて、ライセンス文の生成物が最新であることを確かめてから配る。
+      - name: Check third-party notices
+        working-directory: tools/release
+        run: go run . notices -check
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      # remote-pa は画面（ui/dist）を実行ファイルに埋め込むので、configure の前に UI をビルドする。
+      - name: Build UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Configure
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.VOCROZ_UPDATE_PUBLIC_KEY }}
+          UPDATE_MANIFEST_URL: ${{ vars.VOCROZ_UPDATE_MANIFEST_URL }}
+          RENDEZVOUS_URL: ${{ vars.VOCROZ_RENDEZVOUS_URL }}
+        run: |
+          if (-not $env:UPDATE_PUBLIC_KEY -or -not $env:UPDATE_MANIFEST_URL) {
+            Write-Host '::warning title=Update disabled::VOCROZ_UPDATE_PUBLIC_KEY か VOCROZ_UPDATE_MANIFEST_URL が未設定です。この版の pa-updater は更新を確認できません。'
+          }
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVOCROZ_WITH_JUCE=ON `
+            "-DVOCROZ_SOURCE_URL=${{ github.server_url }}/${{ github.repository }}" `
+            "-DVOCROZ_SOURCE_REVISION=${{ github.sha }}" `
+            "-DVOCROZ_UPDATE_PUBLIC_KEY=$env:UPDATE_PUBLIC_KEY" `
+            "-DVOCROZ_UPDATE_MANIFEST_URL=$env:UPDATE_MANIFEST_URL" `
+            "-DVOCROZ_RENDEZVOUS_URL=$env:RENDEZVOUS_URL"
+          if ($LASTEXITCODE -ne 0) { throw 'configure に失敗しました' }
+
+      - name: Build
+        run: |
+          cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'ビルドに失敗しました' }
+
+      - name: Test
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'テストに失敗しました' }
+
+      # 証明書は Secrets の PFX を現在のユーザーの証明書ストアに入れ、installer/signing.ps1 が使う
+      # 環境変数（拇印と signtool の場所）を後の手順に渡す。Secrets がなければ未署名で作る。
+      - name: Prepare code signing
+        id: signing
+        env:
+          PFX_BASE64: ${{ secrets.VOCROZ_SIGN_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.VOCROZ_SIGN_CERT_PASSWORD }}
+        run: |
+          if (-not $env:PFX_BASE64) {
+            Write-Host '::warning title=Unsigned build::コード署名の証明書（VOCROZ_SIGN_CERT_PFX_BASE64）が未登録なので、署名せずに作ります（#193）。'
+            'signed=false' >> $env:GITHUB_OUTPUT
+            return
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'vocroz-sign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
+            $password = ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          } finally {
+            Remove-Item -Force $pfx -ErrorAction SilentlyContinue
+          }
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe が見つかりません' }
+          "VOCROZ_SIGN_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          "VOCROZ_SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
+          'signed=true' >> $env:GITHUB_OUTPUT
+
+      - name: Install WiX Toolset
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.Util.wixext/5.0.2
+          wix extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+
+      - name: Build installer
+        run: ./installer/build.ps1 -BuildDir build -Config Release -OutDir $env:OUT_DIR
+
+      - name: Generate SBOM
+        working-directory: tools/release
+        run: |
+          go run . sbom -root ../.. -version '${{ steps.version.outputs.version }}' `
+            -revision '${{ github.sha }}' -source-url '${{ github.server_url }}/${{ github.repository }}' `
+            -out "../../$env:OUT_DIR/vocroz-${{ steps.version.outputs.version }}.cdx.json"
+          if ($LASTEXITCODE -ne 0) { throw 'SBOM を作れません' }
+          Copy-Item ../../licenses/THIRD-PARTY-NOTICES.txt "../../$env:OUT_DIR/THIRD-PARTY-NOTICES.txt"
+
+      # 更新マニフェストの秘密鍵は一時ファイルに書き、署名のあとすぐに消す。鍵がなければマニフェストを作らない
+      # （署名のないマニフェストは pa-updater がすべて拒否するので、置いても意味がないため）。
+      - name: Sign update manifest
+        id: manifest
+        working-directory: tools/release
+        env:
+          SIGNING_KEY: ${{ secrets.VOCROZ_UPDATE_SIGNING_KEY }}
+          PUBLISHER: ${{ vars.VOCROZ_UPDATE_PUBLISHER }}
+        run: |
+          if (-not $env:SIGNING_KEY) {
+            Write-Host '::warning title=No update manifest::更新マニフェストの秘密鍵（VOCROZ_UPDATE_SIGNING_KEY）が未登録なので、マニフェストを作りません。'
+            'signed=false' >> $env:GITHUB_OUTPUT
+            return
+          }
+          $version = '${{ steps.version.outputs.version }}'
+          $key = Join-Path $env:RUNNER_TEMP 'vocroz-update.key'
+          try {
+            Set-Content -NoNewline -Path $key -Value $env:SIGNING_KEY
+            $url = '${{ github.server_url }}/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}/' + "vocroz-app-$version.zip"
+            $manifest = go run . sign -key $key -version $version -url $url `
+              -package "../../$env:OUT_DIR/vocroz-app-$version.zip" -publisher "$env:PUBLISHER"
+            if ($LASTEXITCODE -ne 0) { throw 'マニフェストに署名できません' }
+          } finally {
+            Remove-Item -Force $key -ErrorAction SilentlyContinue
+          }
+          # go run の出力は行ごとの配列になるので、LF でつなぎ直す（署名の対象のバイト列を変えないため）。
+          [IO.File]::WriteAllText("$PWD/../../$env:OUT_DIR/vocroz-update.manifest", (($manifest -join "`n") + "`n"))
+          'signed=true' >> $env:GITHUB_OUTPUT
+
+      # 公開済みの Release の添付は置き換えない。ドラフトなら添付を置き換え、なければドラフトを作る。
+      - name: Create or update draft release
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $tag = '${{ steps.version.outputs.tag }}'
+          $out = $env:OUT_DIR
+          $files = @(
+            "$out/VOCROZ-Setup-$version.exe",
+            "$out/vocroz-app-$version.zip",
+            "$out/vocroz-app-$version.zip.sha256",
+            "$out/vocroz-$version.cdx.json",
+            "$out/THIRD-PARTY-NOTICES.txt")
+          if (Test-Path "$out/vocroz-update.manifest") { $files += "$out/vocroz-update.manifest" }
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "$f がありません" } }
+
+          $codeSigned = '${{ steps.signing.outputs.signed }}' -eq 'true'
+          $manifestSigned = '${{ steps.manifest.outputs.signed }}' -eq 'true'
+          $lines = @(
+            "## VOCROZ $version",
+            '',
+            "コミット: ${{ github.sha }}",
+            '',
+            '### 署名',
+            '',
+            $(if ($codeSigned) { '- コード署名（Authenticode）: 署名済み' } else { '- コード署名（Authenticode）: **未署名**（証明書が未登録。#193）' }),
+            $(if ($manifestSigned) { '- 更新マニフェスト: 署名済み（vocroz-update.manifest）' } else { '- 更新マニフェスト: **なし**（秘密鍵が未登録）' }),
+            '',
+            '### 添付',
+            '',
+            '| ファイル | SHA-256 |',
+            '| --- | --- |')
+          foreach ($f in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLowerInvariant()
+            $lines += "| $(Split-Path -Leaf $f) | ``$hash`` |"
+          }
+          $lines += @(
+            '',
+            '### ライセンスとソースコード',
+            '',
+            'VOCROZ は GNU Affero General Public License v3.0（AGPL-3.0-only）で提供しています。',
+            'この版の対応するソースコードは、このリリースの Source code（zip / tar.gz）から入手できます。',
+            '第三者のソフトウェアのライセンス文は THIRD-PARTY-NOTICES.txt に、部品の一覧は SBOM（CycloneDX）にあります。')
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          Set-Content -Path $notes -Value ($lines -join "`n") -Encoding utf8
+
+          $existing = gh release view $tag --json isDraft 2>$null | ConvertFrom-Json
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            if (-not $existing.isDraft) { throw "$tag は公開済みです。公開済みの Release の添付は置き換えません。" }
+            gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw '添付を置き換えられません' }
+            gh release edit $tag --notes-file $notes
+          } else {
+            gh release create $tag @files --draft --target '${{ github.sha }}' --title "VOCROZ $version" --notes-file $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Release のドラフトを作れません' }
+          if (-not $codeSigned -or -not $manifestSigned) {
+            Write-Host "::warning title=Draft is not fully signed::$tag のドラフトは署名がそろっていません。公開の前に Release の本文の「署名」を確かめてください。"
+          }
+
+      # Release に添付できなかったときも成果物を取り出せるよう、ワークフローの成果物にも残す。
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vocroz-release-${{ steps.version.outputs.version }}
+          path: |
+            ${{ env.OUT_DIR }}/VOCROZ-Setup-*.exe
+            ${{ env.OUT_DIR }}/vocroz-app-*.zip
+            ${{ env.OUT_DIR }}/vocroz-app-*.zip.sha256
+            ${{ env.OUT_DIR }}/*.cdx.json
+            ${{ env.OUT_DIR }}/THIRD-PARTY-NOTICES.txt
+            ${{ env.OUT_DIR }}/vocroz-update.manifest
+          if-no-files-found: ignore
