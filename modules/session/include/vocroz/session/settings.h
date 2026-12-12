@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "vocroz/control_protocol/entities.h"
+#include "vocroz/control_protocol/video_entities.h"
 
 namespace vocroz::session {
 
@@ -48,6 +49,36 @@ struct SavedPluginState {
     friend bool operator==(const SavedPluginState&, const SavedPluginState&) = default;
 };
 
+/// 保存する映像のソース（docs/adr/0046-video-architecture.md）。取り込みの状態は保存しない
+/// （観測値で、起動し直したら映像のプロセスが保存した識別子で探し直す）。
+struct SavedVideoSource {
+    std::string id;
+    control_protocol::VideoSourceConfig config;
+
+    friend bool operator==(const SavedVideoSource&, const SavedVideoSource&) = default;
+};
+
+/// 保存するシーン。
+struct SavedVideoScene {
+    std::string id;
+    control_protocol::VideoSceneConfig config;
+
+    friend bool operator==(const SavedVideoScene&, const SavedVideoScene&) = default;
+};
+
+/// 保存する映像の番組。録画と外部出力を始めているかは保存しない（起動時は止めて始める）。
+struct SavedVideo {
+    control_protocol::VideoCanvas canvas;
+    /// 追加した順。
+    std::vector<SavedVideoSource> sources;
+    /// 追加した順。
+    std::vector<SavedVideoScene> scenes;
+    /// 番組に出していたシーン。起動時もこのシーンを番組に出す。std::nullopt は黒い画面。
+    std::optional<std::string> program_scene_id;
+
+    friend bool operator==(const SavedVideo&, const SavedVideo&) = default;
+};
+
 /// 親機の設定。
 struct HostSettings {
     /// 次に作るセッションの名前。
@@ -75,6 +106,8 @@ struct HostSettings {
     /// 振り直すので、録る対象のストリップは保存しない（docs/adr/0043-recording-and-media-player.md）。
     /// folder が空なら、エンジンの既定のメディアフォルダを使う。
     control_protocol::RecorderConfig recorder;
+    /// 映像の番組（キャンバス、ソース、シーン、番組のシーン）。
+    SavedVideo video;
 
     friend bool operator==(const HostSettings&, const HostSettings&) = default;
 };

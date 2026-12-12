@@ -49,7 +49,8 @@ HostContext::HostContext(HostSession::Config config_value, HostSession::Ports po
       media(MediaDesk::Ports{ports_value.recorder, ports_value.media_player,
                              ports_value.media_library, ports_value.clock, ports_value.ui,
                              ports_value.logger},
-            config.default_media_folder) {
+            config.default_media_folder),
+      video(ports_value.ui) {
     session.entity_id = kSessionEntityId;
     session.revision = 1;
     master.entity_id = kMasterEntityId;
@@ -507,6 +508,7 @@ void HostContext::save_settings() {
     // ストリップの entity_id はセッションごとに振り直すので、録る対象は Master とバスだけ保存する。
     settings.recorder =
         media.saved_config([this](const std::string& id) { return is_master_or_bus(id); });
+    settings.video = video.saved();
     if (const auto saved = ports.settings.save_host(settings); !saved) {
         log(common::LogLevel::kWarning, "親機の設定を保存できませんでした");
     }

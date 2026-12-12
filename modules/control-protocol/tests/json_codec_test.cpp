@@ -8,8 +8,10 @@
 #include "vocroz/control_protocol/json_codec.h"
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -545,6 +547,71 @@ TEST(JsonCodecTest, RejectsExternalOutputConfigOutOfRange) {
               (DecodeError{DecodeErrorCode::kOutOfRange, "config.payload_type"}));
     EXPECT_EQ(ui_error(message(5004, 128)),
               (DecodeError{DecodeErrorCode::kOutOfRange, "config.payload_type"}));
+}
+
+/// 正しい set_video_layer_geometry。geometry の 1 つの値だけを差し替えて使う。
+nlohmann::json layer_geometry_message(const std::string& key, const nlohmann::json& value) {
+    nlohmann::json geometry{{"x", 0.0},          {"y", 0.0},           {"width", 1.0},
+                            {"height", 1.0},     {"crop_left", 0.0},   {"crop_top", 0.0},
+                            {"crop_right", 0.0}, {"crop_bottom", 0.0}, {"opacity", 1.0}};
+    geometry[key] = value;
+    return {{"type", "set_video_layer_geometry"},
+            {"entity_id", "layer-1"},
+            {"seq", 1},
+            {"geometry", geometry},
+            {"origin", "pv-1"}};
+}
+
+TEST(JsonCodecTest, DecodesVideoLayerGeometryAsContinuousCommand) {
+    const auto decoded = decode_ui_to_engine(layer_geometry_message("opacity", 0.5).dump());
+    ASSERT_TRUE(decoded);
+    const auto* command = std::get_if<SetVideoLayerGeometry>(&decoded.value());
+    ASSERT_NE(command, nullptr);
+    EXPECT_EQ(command->entity_id, "layer-1");
+    EXPECT_EQ(command->seq, 1U);
+    EXPECT_DOUBLE_EQ(command->geometry.opacity, 0.5);
+    EXPECT_EQ(command->origin, "pv-1");
+}
+
+TEST(JsonCodecTest, RejectsVideoLayerGeometryOutOfRange) {
+    EXPECT_EQ(ui_error(layer_geometry_message("x", kMaxVideoLayerCoordinate + 1.0)),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "geometry.x"}));
+    EXPECT_EQ(ui_error(layer_geometry_message("crop_left", -0.1)),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "geometry.crop_left"}));
+    EXPECT_EQ(ui_error(layer_geometry_message("opacity", 1.5)),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "geometry.opacity"}));
+    EXPECT_EQ(ui_error(layer_geometry_message("width", "wide")),
+              (DecodeError{DecodeErrorCode::kWrongType, "geometry.width"}));
+}
+
+TEST(JsonCodecTest, RejectsInvalidVideoSourceConfig) {
+    const auto message = [](const std::string& key, const nlohmann::json& value) {
+        nlohmann::json config{
+            {"name", "画面"},          {"kind", "DISPLAY"},  {"path", ""},
+            {"window_executable", ""}, {"window_title", ""}, {"display_device", "DISPLAY1"},
+            {"capture_cursor", false}};
+        config[key] = value;
+        return nlohmann::json{{"type", "add_video_source"}, {"request_id", "r1"},
+                              {"entity_id", "video"},       {"expected_revision", 1},
+                              {"source_id", "src-1"},       {"config", config}};
+    };
+    ASSERT_TRUE(decode_ui_to_engine(message("name", "画面").dump()));
+    EXPECT_EQ(ui_error(message("kind", "CAMERA")),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "config.kind"}));
+    EXPECT_EQ(ui_error(message("window_title", std::string(kMaxTextBytes + 1, 'a'))),
+              (DecodeError{DecodeErrorCode::kOutOfRange, "config.window_title"}));
+    EXPECT_EQ(ui_error(message("capture_cursor", 1)),
+              (DecodeError{DecodeErrorCode::kWrongType, "config.capture_cursor"}));
+}
+
+TEST(JsonCodecTest, RejectsVideoCanvasLargerThan32Bits) {
+    const nlohmann::json message{
+        {"type", "set_video_canvas"},
+        {"request_id", "r1"},
+        {"entity_id", "video"},
+        {"expected_revision", 1},
+        {"canvas", {{"width", std::uint64_t{1} << 32}, {"height", 1080}, {"fps", 30}}}};
+    EXPECT_EQ(ui_error(message), (DecodeError{DecodeErrorCode::kOutOfRange, "canvas.width"}));
 }
 
 TEST(JsonCodecTest, RejectsUnknownSrtpSuite) {

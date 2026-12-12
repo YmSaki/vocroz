@@ -214,4 +214,20 @@ enum class MediaResult {
     kIoError,            ///< IO_ERROR: 読み込みに失敗した
 };
 
+/// 映像のソースの種類（docs/adr/0046-video-architecture.md）。
+enum class VideoSourceKind {
+    kStillImage,  ///< STILL_IMAGE: 静止画（メディアフォルダの中のファイル）
+    kWindow,      ///< WINDOW: ウィンドウのキャプチャ
+    kDisplay,     ///< DISPLAY: 画面（モニター）のキャプチャ
+};
+
+/// 映像のソースの取り込みの状態。観測値なので、変わっても revision は進まない。
+enum class VideoSourceStatus {
+    kPending,  ///< PENDING: 映像のプロセスがまだ対象を探していない
+    kActive,   ///< ACTIVE: 対象を取り込んでいる
+    /// LOST: 対象が失われた（ウィンドウが閉じたなど）。レイヤーは透明になり、選び直すまで戻らない。
+    kLost,
+    kUnsupported,  ///< UNSUPPORTED: この PC では取り込めない
+};
+
 }  // namespace vocroz::control_protocol

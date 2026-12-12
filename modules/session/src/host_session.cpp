@@ -77,6 +77,11 @@ public:
         // 録る対象のバスを確かめるので、ルーティングを戻した後で戻す。録音も再生も止めたまま。
         ctx.media.restore(ctx.settings.recorder,
                           [this](const std::string& id) { return ctx.recording_label(id); });
+        // 映像の番組を戻す。ソースは PENDING から始め、映像のプロセスが起動してから探す。
+        if (ctx.video.restore(ctx.settings.video)) {
+            ctx.log(common::LogLevel::kWarning,
+                    "保存した映像のソースかシーンの一部を戻せなかったため、除いて始めます");
+        }
         ctx.refresh_output_devices();
         open_saved_output_device();
     }
@@ -207,6 +212,15 @@ HostSession::HostSession(Config config, Ports ports)
     : impl_(std::make_unique<Impl>(std::move(config), ports)) {}
 
 HostSession::~HostSession() = default;
+
+void HostSession::on_video_source_event(const std::string& source_id,
+                                        video::SourceStatusEvent event) {
+    impl_->ctx.video.on_source_event(source_id, event);
+}
+
+void HostSession::on_video_process_restarted() {
+    impl_->ctx.video.on_process_restarted();
+}
 
 void HostSession::start() {
     impl_->start();

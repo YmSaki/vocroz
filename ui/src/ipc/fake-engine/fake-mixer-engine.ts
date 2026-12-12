@@ -352,6 +352,19 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_app_audio":
         this.reject(message, "INVALID_STATE");
         return;
+      // 映像はまだフェイクエンジンで模擬しない。映像の画面ができたら状態を持たせる。
+      case "add_video_source":
+      case "set_video_source":
+      case "remove_video_source":
+      case "add_video_scene":
+      case "set_video_scene":
+      case "remove_video_scene":
+      case "set_program_scene":
+      case "set_video_canvas":
+        this.reject(message, "INVALID_STATE");
+        return;
+      case "set_video_layer_geometry":
+        return;
     }
   }
 

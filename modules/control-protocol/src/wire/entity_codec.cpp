@@ -138,18 +138,6 @@ common::Result<RoutingInsert, DecodeError> read_routing_insert(const nlohmann::j
     });
 }
 
-/// entity_id の文字列を 1 つ読む（配列の要素）。
-common::Result<std::string, DecodeError> read_identifier(const nlohmann::json& value) {
-    if (!value.is_string()) {
-        return common::make_unexpected(DecodeError{DecodeErrorCode::kWrongType, {}});
-    }
-    const auto& text = value.get_ref<const std::string&>();
-    if (!satisfies(text, kIdentifierRule)) {
-        return common::make_unexpected(DecodeError{DecodeErrorCode::kOutOfRange, {}});
-    }
-    return text;
-}
-
 nlohmann::json write_json(const RoutingCheck& check) {
     return {
         {"issue", enum_json(check.issue)},
@@ -198,6 +186,17 @@ nlohmann::json write_array(const std::vector<T>& items) {
 }
 
 }  // namespace
+
+common::Result<std::string, DecodeError> read_identifier(const nlohmann::json& value) {
+    if (!value.is_string()) {
+        return common::make_unexpected(DecodeError{DecodeErrorCode::kWrongType, {}});
+    }
+    const auto& text = value.get_ref<const std::string&>();
+    if (!satisfies(text, kIdentifierRule)) {
+        return common::make_unexpected(DecodeError{DecodeErrorCode::kOutOfRange, {}});
+    }
+    return text;
+}
 
 nlohmann::json write_json(const OutputDevice& device) {
     return {

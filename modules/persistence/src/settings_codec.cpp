@@ -407,6 +407,178 @@ std::optional<control_protocol::RecorderConfig> read_recorder(const json& object
     return config;
 }
 
+// --- 映像の番組（docs/adr/0046-video-architecture.md） ---
+// ソースの種類の名前も、ルーティングと同じく設定ファイルの形式として固定する。
+// 値の規則（ID の形式、上限、配置の範囲）は起動時に video のドメインが確かめ、合わないソースと
+// シーンはそこで除く。ここでは型と、必須のフィールドがそろっているかだけを確かめる。
+
+const char* video_source_kind_name(control_protocol::VideoSourceKind kind) {
+    switch (kind) {
+        case control_protocol::VideoSourceKind::kStillImage:
+            return "still_image";
+        case control_protocol::VideoSourceKind::kWindow:
+            return "window";
+        case control_protocol::VideoSourceKind::kDisplay:
+            return "display";
+    }
+    return "still_image";
+}
+
+std::optional<control_protocol::VideoSourceKind> read_video_source_kind(const json& object) {
+    const auto name = read_string(object, "kind");
+    if (name == "still_image") {
+        return control_protocol::VideoSourceKind::kStillImage;
+    }
+    if (name == "window") {
+        return control_protocol::VideoSourceKind::kWindow;
+    }
+    if (name == "display") {
+        return control_protocol::VideoSourceKind::kDisplay;
+    }
+    return std::nullopt;
+}
+
+std::optional<bool> read_bool(const json& object, const char* key) {
+    const auto it = object.find(key);
+    if (it == object.end() || !it->is_boolean()) {
+        return std::nullopt;
+    }
+    return it->get<bool>();
+}
+
+json video_to_json(const session::SavedVideo& video) {
+    json sources = json::array();
+    for (const auto& source : video.sources) {
+        const auto& c = source.config;
+        sources.push_back({{"id", source.id},
+                           {"name", c.name},
+                           {"kind", video_source_kind_name(c.kind)},
+                           {"path", c.path},
+                           {"window_executable", c.window_executable},
+                           {"window_title", c.window_title},
+                           {"display_device", c.display_device},
+                           {"capture_cursor", c.capture_cursor}});
+    }
+    json scenes = json::array();
+    for (const auto& scene : video.scenes) {
+        json layers = json::array();
+        for (const auto& layer : scene.config.layers) {
+            const auto& g = layer.geometry;
+            layers.push_back({{"layer_id", layer.layer_id},
+                              {"source_id", layer.source_id},
+                              {"x", g.x},
+                              {"y", g.y},
+                              {"width", g.width},
+                              {"height", g.height},
+                              {"crop_left", g.crop_left},
+                              {"crop_top", g.crop_top},
+                              {"crop_right", g.crop_right},
+                              {"crop_bottom", g.crop_bottom},
+                              {"opacity", g.opacity}});
+        }
+        scenes.push_back(
+            {{"id", scene.id}, {"name", scene.config.name}, {"layers", std::move(layers)}});
+    }
+    return {{"canvas",
+             {{"width", video.canvas.width},
+              {"height", video.canvas.height},
+              {"fps", video.canvas.fps}}},
+            {"sources", std::move(sources)},
+            {"scenes", std::move(scenes)},
+            {"program_scene_id", optional_to_json(video.program_scene_id)}};
+}
+
+std::optional<control_protocol::VideoCanvas> read_video_canvas(const json& object) {
+    const auto canvas = object.find("canvas");
+    if (canvas == object.end() || !canvas->is_object()) {
+        return std::nullopt;
+    }
+    const auto width = read_unsigned(*canvas, "width");
+    const auto height = read_unsigned(*canvas, "height");
+    const auto fps = read_unsigned(*canvas, "fps");
+    constexpr auto kMax = std::numeric_limits<std::uint32_t>::max();
+    if (!width || !height || !fps || *width > kMax || *height > kMax || *fps > kMax) {
+        return std::nullopt;
+    }
+    return control_protocol::VideoCanvas{static_cast<std::uint32_t>(*width),
+                                         static_cast<std::uint32_t>(*height),
+                                         static_cast<std::uint32_t>(*fps)};
+}
+
+std::optional<session::SavedVideoSource> read_video_source(const json& e) {
+    auto id = read_string(e, "id");
+    auto name = read_string(e, "name");
+    const auto kind = read_video_source_kind(e);
+    auto path = read_string(e, "path");
+    auto executable = read_string(e, "window_executable");
+    auto title = read_string(e, "window_title");
+    auto device = read_string(e, "display_device");
+    const auto cursor = read_bool(e, "capture_cursor");
+    if (!id || !name || !kind || !path || !executable || !title || !device || !cursor) {
+        return std::nullopt;
+    }
+    control_protocol::VideoSourceConfig config;
+    config.name = std::move(*name);
+    config.kind = *kind;
+    config.path = std::move(*path);
+    config.window_executable = std::move(*executable);
+    config.window_title = std::move(*title);
+    config.display_device = std::move(*device);
+    config.capture_cursor = *cursor;
+    return session::SavedVideoSource{std::move(*id), std::move(config)};
+}
+
+std::optional<control_protocol::VideoLayer> read_video_layer(const json& e) {
+    auto layer_id = read_string(e, "layer_id");
+    auto source_id = read_string(e, "source_id");
+    if (!layer_id || !source_id) {
+        return std::nullopt;
+    }
+    control_protocol::VideoLayer layer{std::move(*layer_id), std::move(*source_id), {}};
+    auto& g = layer.geometry;
+    for (const auto& [key, field] :
+         {std::pair{"x", &g.x}, std::pair{"y", &g.y}, std::pair{"width", &g.width},
+          std::pair{"height", &g.height}, std::pair{"crop_left", &g.crop_left},
+          std::pair{"crop_top", &g.crop_top}, std::pair{"crop_right", &g.crop_right},
+          std::pair{"crop_bottom", &g.crop_bottom}, std::pair{"opacity", &g.opacity}}) {
+        const auto value = read_number(e, key);
+        if (!value) {
+            return std::nullopt;
+        }
+        *field = *value;
+    }
+    return layer;
+}
+
+std::optional<session::SavedVideoScene> read_video_scene(const json& e) {
+    auto id = read_string(e, "id");
+    auto name = read_string(e, "name");
+    if (!id || !name) {
+        return std::nullopt;
+    }
+    session::SavedVideoScene scene{std::move(*id), {std::move(*name), {}}};
+    if (!read_array(e, "layers", scene.config.layers, read_video_layer)) {
+        return std::nullopt;
+    }
+    return scene;
+}
+
+std::optional<session::SavedVideo> read_video(const json& object) {
+    auto canvas = read_video_canvas(object);
+    auto program = read_optional_string(object, "program_scene_id");
+    if (!canvas || !program) {
+        return std::nullopt;
+    }
+    session::SavedVideo video;
+    video.canvas = *canvas;
+    video.program_scene_id = std::move(*program);
+    if (!read_array(object, "sources", video.sources, read_video_source) ||
+        !read_array(object, "scenes", video.scenes, read_video_scene)) {
+        return std::nullopt;
+    }
+    return video;
+}
+
 // 表示名などに不正な UTF-8 が入っていても保存は止めず、置換文字にして書く。
 std::string dump(const json& root) {
     return root.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
@@ -429,6 +601,7 @@ std::string encode_host_settings(const session::HostSettings& settings) {
     root["latency_target_ms"] = settings.latency_target_ms;
     root["external_output"] = external_output_to_json(settings.external_output);
     root["recorder"] = recorder_to_json(settings.recorder);
+    root["video"] = video_to_json(settings.video);
     return dump(root);
 }
 
@@ -499,6 +672,18 @@ std::optional<session::HostSettings> decode_host_settings_with(
             return std::nullopt;
         }
         settings.recorder = std::move(*recorder);
+    }
+    // 映像の番組を保存する前のバージョンのファイルにはこの値がないので、空の番組のまま読む。
+    if (root->contains("video")) {
+        const auto section = root->find("video");
+        if (!section->is_object()) {
+            return std::nullopt;
+        }
+        auto video = read_video(*section);
+        if (!video) {
+            return std::nullopt;
+        }
+        settings.video = std::move(*video);
     }
     return settings;
 }

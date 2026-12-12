@@ -3,6 +3,8 @@
 // 状態の DTO（entities.h）と JSON の変換。スナップショットと差分イベントで共通に使う。
 #pragma once
 
+#include <string>
+
 #include <nlohmann/json.hpp>
 
 #include "vocroz/common/result.h"
@@ -10,6 +12,9 @@
 #include "vocroz/control_protocol/json_codec.h"
 
 namespace vocroz::control_protocol::wire {
+
+/// entity_id の文字列を 1 つ読む（配列の要素）。kIdentifierRule で確かめる。
+[[nodiscard]] common::Result<std::string, DecodeError> read_identifier(const nlohmann::json& value);
 
 [[nodiscard]] nlohmann::json write_json(const OutputDevice& device);
 [[nodiscard]] nlohmann::json write_json(const SessionInfo& session);

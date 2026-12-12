@@ -95,6 +95,8 @@ public:
                     ports_.ui.publish(cp::ClientSnapshotEvent{snapshot_});
                 } else if constexpr (std::is_same_v<M, cp::DiscreteCommand>) {
                     handle_discrete(m);
+                } else if constexpr (std::is_same_v<M, cp::SetVideoLayerGeometry>) {
+                    // 子機には映像の番組がない。連続値のコマンドには拒否の応答がないので捨てる。
                 } else {
                     static_assert(std::is_same_v<M, cp::SetGain>);
                     handle_gain(m);

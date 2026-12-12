@@ -13,6 +13,7 @@
 #include "wire/json_values.h"
 #include "wire/message_types.h"
 #include "wire/object_reader.h"
+#include "wire/video_entity_codec.h"
 
 namespace vocroz::control_protocol::wire {
 namespace {
@@ -301,6 +302,54 @@ void write_fields(nlohmann::json& out, const InviteReceived& event) {
 }
 void read_fields(ObjectReader& r, InviteReceived& event) {
     event.invite = r.text("invite", kInviteRule);
+}
+
+void write_fields(nlohmann::json& out, const VideoUpdated& event) {
+    out["video"] = write_json(event.video);
+}
+void read_fields(ObjectReader& r, VideoUpdated& event) {
+    event.video = r.nested<VideoInfo>("video", read_video_info);
+}
+
+void write_fields(nlohmann::json& out, const VideoSourceUpdated& event) {
+    out["source"] = write_json(event.source);
+}
+void read_fields(ObjectReader& r, VideoSourceUpdated& event) {
+    event.source = r.nested<VideoSource>("source", read_video_source);
+}
+
+void write_fields(nlohmann::json& out, const VideoSourceRemoved& event) {
+    out["entity_id"] = event.entity_id;
+}
+void read_fields(ObjectReader& r, VideoSourceRemoved& event) {
+    event.entity_id = r.text("entity_id", kIdentifierRule);
+}
+
+void write_fields(nlohmann::json& out, const VideoSceneUpdated& event) {
+    out["scene"] = write_json(event.scene);
+}
+void read_fields(ObjectReader& r, VideoSceneUpdated& event) {
+    event.scene = r.nested<VideoScene>("scene", read_video_scene);
+}
+
+void write_fields(nlohmann::json& out, const VideoSceneRemoved& event) {
+    out["entity_id"] = event.entity_id;
+}
+void read_fields(ObjectReader& r, VideoSceneRemoved& event) {
+    event.entity_id = r.text("entity_id", kIdentifierRule);
+}
+
+void write_fields(nlohmann::json& out, const VideoLayerGeometryAck& event) {
+    out["entity_id"] = event.entity_id;
+    out["seq"] = event.seq;
+    out["applied_revision"] = event.applied_revision;
+    out["origin"] = event.origin;
+}
+void read_fields(ObjectReader& r, VideoLayerGeometryAck& event) {
+    event.entity_id = r.text("entity_id", kIdentifierRule);
+    event.seq = r.counter("seq");
+    event.applied_revision = r.counter("applied_revision");
+    event.origin = r.text("origin", kIdentifierRule);
 }
 
 }  // namespace

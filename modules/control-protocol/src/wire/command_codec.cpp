@@ -16,6 +16,7 @@
 #include "wire/json_values.h"
 #include "wire/message_types.h"
 #include "wire/object_reader.h"
+#include "wire/video_entity_codec.h"
 
 namespace vocroz::control_protocol::wire {
 namespace {
@@ -186,6 +187,65 @@ void read_fields(ObjectReader& r, SetMediaTarget& command) {
     command.target = r.text("target", kIdentifierRule);
 }
 
+void write_fields(nlohmann::json& out, const AddVideoSource& command) {
+    out["source_id"] = command.source_id;
+    out["config"] = write_json(command.config);
+}
+void read_fields(ObjectReader& r, AddVideoSource& command) {
+    command.source_id = r.text("source_id", kIdentifierRule);
+    command.config = r.nested<VideoSourceConfig>("config", read_video_source_config);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoSource& command) {
+    out["config"] = write_json(command.config);
+}
+void read_fields(ObjectReader& r, SetVideoSource& command) {
+    command.config = r.nested<VideoSourceConfig>("config", read_video_source_config);
+}
+
+void write_fields(nlohmann::json& out, const AddVideoScene& command) {
+    out["scene_id"] = command.scene_id;
+    out["config"] = write_json(command.config);
+}
+void read_fields(ObjectReader& r, AddVideoScene& command) {
+    command.scene_id = r.text("scene_id", kIdentifierRule);
+    command.config = r.nested<VideoSceneConfig>("config", read_video_scene_config);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoScene& command) {
+    out["config"] = write_json(command.config);
+}
+void read_fields(ObjectReader& r, SetVideoScene& command) {
+    command.config = r.nested<VideoSceneConfig>("config", read_video_scene_config);
+}
+
+void write_fields(nlohmann::json& out, const SetProgramScene& command) {
+    out["scene_id"] = nullable(command.scene_id);
+}
+void read_fields(ObjectReader& r, SetProgramScene& command) {
+    command.scene_id = r.nullable_text("scene_id", kIdentifierRule);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoCanvas& command) {
+    out["canvas"] = write_json(command.canvas);
+}
+void read_fields(ObjectReader& r, SetVideoCanvas& command) {
+    command.canvas = r.nested<VideoCanvas>("canvas", read_video_canvas);
+}
+
+void write_fields(nlohmann::json& out, const SetVideoLayerGeometry& command) {
+    out["entity_id"] = command.entity_id;
+    out["seq"] = command.seq;
+    out["geometry"] = write_json(command.geometry);
+    out["origin"] = command.origin;
+}
+void read_fields(ObjectReader& r, SetVideoLayerGeometry& command) {
+    command.entity_id = r.text("entity_id", kIdentifierRule);
+    command.seq = r.counter("seq");
+    command.geometry = r.nested<VideoLayerGeometry>("geometry", read_video_layer_geometry);
+    command.origin = r.text("origin", kIdentifierRule);
+}
+
 void write_fields(nlohmann::json& out, const SetGain& command) {
     out["entity_id"] = command.entity_id;
     out["seq"] = command.seq;
@@ -214,7 +274,7 @@ void write_fields(nlohmann::json& out, const DiscreteCommand& command) {
 }
 
 /// 離散コマンド以外の、UI からエンジンへのメッセージ。
-using OtherMessage = std::variant<Hello, SetGain>;
+using OtherMessage = std::variant<Hello, SetGain, SetVideoLayerGeometry>;
 
 /// 種別が T のメッセージのフィールドを読む。
 template <typename T>

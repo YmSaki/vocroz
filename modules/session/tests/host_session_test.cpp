@@ -1781,8 +1781,10 @@ TEST_F(HostSessionTest, HelloSendsThePluginStateAndCatalogPagesAfterTheSnapshot)
     session().handle_ui_message(cp::Hello{});
 
     const auto& messages = ui_.messages();
-    ASSERT_EQ(messages.size(), 4U);
+    // 最後は映像の番組（ソースとシーンがなければ全体の 1 つだけ）。
+    ASSERT_EQ(messages.size(), 5U);
     EXPECT_TRUE(std::holds_alternative<cp::MixerSnapshotEvent>(messages[0]));
+    EXPECT_TRUE(std::holds_alternative<cp::VideoUpdated>(messages[4]));
     const auto& plugins = std::get<cp::PluginsUpdated>(messages[1]).plugins;
     EXPECT_EQ(plugins.entity_id, "plugins");
     EXPECT_EQ(plugins.catalog_size, 30U);

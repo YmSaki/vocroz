@@ -10,7 +10,8 @@ add_library(vocroz_control_protocol STATIC
   src/wire/command_codec.cpp
   src/wire/entity_codec.cpp
   src/wire/event_codec.cpp
-  src/wire/object_reader.cpp)
+  src/wire/object_reader.cpp
+  src/wire/video_entity_codec.cpp)
 add_library(vocroz::control_protocol ALIAS vocroz_control_protocol)
 target_include_directories(vocroz_control_protocol
   PUBLIC include

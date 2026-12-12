@@ -35,6 +35,26 @@ session::HostSettings sample_host() {
     s.recorder.format = cp::RecordingFormat::kFlac;
     s.recorder.folder = "D:/録音";
     s.recorder.sources = {"master", "bus-2"};
+    s.video.canvas = cp::VideoCanvas{1280, 720, 60};
+    cp::VideoSourceConfig window;
+    window.name = "スライド";
+    window.kind = cp::VideoSourceKind::kWindow;
+    window.window_executable = "POWERPNT.EXE";
+    window.window_title = "スライド ショー";
+    window.capture_cursor = true;
+    cp::VideoSourceConfig logo;
+    logo.name = "ロゴ";
+    logo.kind = cp::VideoSourceKind::kStillImage;
+    logo.path = "images/logo.png";
+    s.video.sources = {{"src-slide", window}, {"src-logo", logo}};
+    cp::VideoSceneConfig scene;
+    scene.name = "スライド";
+    scene.layers.push_back(cp::VideoLayer{"layer-1", "src-slide", {}});
+    scene.layers.push_back(
+        cp::VideoLayer{"layer-2", "src-logo",
+                       cp::VideoLayerGeometry{0.8, 0.05, 0.15, 0.1, 0.0, 0.0, 0.1, 0.2, 0.75}});
+    s.video.scenes = {{"scene-1", scene}};
+    s.video.program_scene_id = "scene-1";
     return s;
 }
 
@@ -193,6 +213,33 @@ TEST(SettingsCodecTest, RejectsMalformedRecorder) {
     EXPECT_FALSE(decode_host_settings(head + R"({"format":"mp3","folder":"","sources":[]}})"));
     EXPECT_FALSE(decode_host_settings(head + R"({"format":"wav","folder":"","sources":[1]}})"));
     EXPECT_FALSE(decode_host_settings(head + R"({"format":"wav","sources":[]}})"));
+}
+
+TEST(SettingsCodecTest, ReadsHostSettingsSavedBeforeVideoAsEmptyProduction) {
+    const auto decoded = decode_host_settings(
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3})");
+    ASSERT_TRUE(decoded);
+    EXPECT_EQ(decoded->video, session::SavedVideo{});
+}
+
+TEST(SettingsCodecTest, RejectsMalformedVideo) {
+    const std::string head =
+        R"({"schema_version":1,"session_name":"a","output_device_id":null,"master_gain_db":-3,"video":)";
+    const std::string canvas = R"("canvas":{"width":1920,"height":1080,"fps":30})";
+    EXPECT_TRUE(decode_host_settings(head + "{" + canvas +
+                                     R"(,"sources":[],"scenes":[],"program_scene_id":null}})"));
+    EXPECT_FALSE(decode_host_settings(head + R"("x"})"));
+    // キャンバスがない
+    EXPECT_FALSE(
+        decode_host_settings(head + R"({"sources":[],"scenes":[],"program_scene_id":null}})"));
+    // 知らないソースの種類
+    EXPECT_FALSE(decode_host_settings(
+        head + "{" + canvas +
+        R"(,"sources":[{"id":"src-1","name":"","kind":"camera","path":"","window_executable":"","window_title":"","display_device":"","capture_cursor":false}],"scenes":[],"program_scene_id":null}})"));
+    // レイヤーの値が数でない
+    EXPECT_FALSE(decode_host_settings(
+        head + "{" + canvas +
+        R"(,"sources":[],"scenes":[{"id":"scene-1","name":"","layers":[{"layer_id":"layer-1","source_id":"src-1","x":"0","y":0,"width":1,"height":1,"crop_left":0,"crop_top":0,"crop_right":0,"crop_bottom":0,"opacity":1}]}],"program_scene_id":null}})"));
 }
 
 TEST(SettingsCodecTest, RejectsLatencyTargetOfWrongType) {

@@ -67,6 +67,16 @@ import type {
   SignalState,
   SrtpSuite,
   UiToEngineMessage,
+  VideoCanvas,
+  VideoInfo,
+  VideoLayer,
+  VideoLayerGeometry,
+  VideoScene,
+  VideoSceneConfig,
+  VideoSource,
+  VideoSourceConfig,
+  VideoSourceKind,
+  VideoSourceStatus,
 } from "./messages";
 
 /** T のすべてのキー。過不足があれば型検査で止まる。 */
@@ -155,6 +165,29 @@ const kUiMessageKeys: { [K in UiToEngineMessage["type"]]: string[] } = {
   seek_media: keysOf<UiMessageOf<"seek_media">>({ ...kDiscreteKeys, position_ms: true }),
   set_media_target: keysOf<UiMessageOf<"set_media_target">>({ ...kDiscreteKeys, target: true }),
   refresh_media_library: keysOf<UiMessageOf<"refresh_media_library">>(kDiscreteKeys),
+  add_video_source: keysOf<UiMessageOf<"add_video_source">>({
+    ...kDiscreteKeys,
+    source_id: true,
+    config: true,
+  }),
+  set_video_source: keysOf<UiMessageOf<"set_video_source">>({ ...kDiscreteKeys, config: true }),
+  remove_video_source: keysOf<UiMessageOf<"remove_video_source">>(kDiscreteKeys),
+  add_video_scene: keysOf<UiMessageOf<"add_video_scene">>({
+    ...kDiscreteKeys,
+    scene_id: true,
+    config: true,
+  }),
+  set_video_scene: keysOf<UiMessageOf<"set_video_scene">>({ ...kDiscreteKeys, config: true }),
+  remove_video_scene: keysOf<UiMessageOf<"remove_video_scene">>(kDiscreteKeys),
+  set_program_scene: keysOf<UiMessageOf<"set_program_scene">>({ ...kDiscreteKeys, scene_id: true }),
+  set_video_canvas: keysOf<UiMessageOf<"set_video_canvas">>({ ...kDiscreteKeys, canvas: true }),
+  set_video_layer_geometry: keysOf<UiMessageOf<"set_video_layer_geometry">>({
+    type: true,
+    entity_id: true,
+    seq: true,
+    geometry: true,
+    origin: true,
+  }),
 };
 
 /** エンジンから UI への種別ごとのフィールド。 */
@@ -188,6 +221,27 @@ const kEngineMessageKeys: { [K in EngineToUiMessage["type"]]: string[] } = {
   media_library_updated: keysOf<EngineMessageOf<"media_library_updated">>({
     type: true,
     files: true,
+  }),
+  video_updated: keysOf<EngineMessageOf<"video_updated">>({ type: true, video: true }),
+  video_source_updated: keysOf<EngineMessageOf<"video_source_updated">>({
+    type: true,
+    source: true,
+  }),
+  video_source_removed: keysOf<EngineMessageOf<"video_source_removed">>({
+    type: true,
+    entity_id: true,
+  }),
+  video_scene_updated: keysOf<EngineMessageOf<"video_scene_updated">>({ type: true, scene: true }),
+  video_scene_removed: keysOf<EngineMessageOf<"video_scene_removed">>({
+    type: true,
+    entity_id: true,
+  }),
+  video_layer_geometry_ack: keysOf<EngineMessageOf<"video_layer_geometry_ack">>({
+    type: true,
+    entity_id: true,
+    seq: true,
+    applied_revision: true,
+    origin: true,
   }),
   ack: keysOf<EngineMessageOf<"ack">>({ type: true, request_id: true, applied_revision: true }),
   reject: keysOf<EngineMessageOf<"reject">>({ type: true, request_id: true, error_code: true }),
@@ -386,6 +440,44 @@ const kClientKeys = keysOf<ClientSnapshot>({
   selected_output_id: true,
   output_missing: true,
 });
+const kVideoCanvasKeys = keysOf<VideoCanvas>({ width: true, height: true, fps: true });
+const kVideoInfoKeys = keysOf<VideoInfo>({
+  entity_id: true,
+  revision: true,
+  canvas: true,
+  program_scene_id: true,
+  source_ids: true,
+  scene_ids: true,
+});
+const kVideoSourceKeys = keysOf<VideoSource>({
+  entity_id: true,
+  revision: true,
+  config: true,
+  status: true,
+});
+const kVideoSourceConfigKeys = keysOf<VideoSourceConfig>({
+  name: true,
+  kind: true,
+  path: true,
+  window_executable: true,
+  window_title: true,
+  display_device: true,
+  capture_cursor: true,
+});
+const kVideoSceneKeys = keysOf<VideoScene>({ entity_id: true, revision: true, config: true });
+const kVideoSceneConfigKeys = keysOf<VideoSceneConfig>({ name: true, layers: true });
+const kVideoLayerKeys = keysOf<VideoLayer>({ layer_id: true, source_id: true, geometry: true });
+const kVideoLayerGeometryKeys = keysOf<VideoLayerGeometry>({
+  x: true,
+  y: true,
+  width: true,
+  height: true,
+  crop_left: true,
+  crop_top: true,
+  crop_right: true,
+  crop_bottom: true,
+  opacity: true,
+});
 const kInputDeviceKeys = keysOf<InputDevice>({ id: true, name: true });
 const kOutputDeviceKeys = keysOf<OutputDevice>({ id: true, name: true });
 const kLinkStatKeys = keysOf<LinkStat>({
@@ -516,6 +608,18 @@ const kMediaResults: Record<MediaResult, true> = {
   IO_ERROR: true,
 };
 
+const kVideoSourceKinds: Record<VideoSourceKind, true> = {
+  STILL_IMAGE: true,
+  WINDOW: true,
+  DISPLAY: true,
+};
+const kVideoSourceStatuses: Record<VideoSourceStatus, true> = {
+  PENDING: true,
+  ACTIVE: true,
+  LOST: true,
+  UNSUPPORTED: true,
+};
+
 /** JSON の例に現れた状態の値を集める。 */
 class Seen {
   private readonly values = new Map<object, Set<string>>();
@@ -638,6 +742,40 @@ function checkMediaLibrary(files: MediaFile[]): void {
   for (const file of files) expectKeys(file, kMediaFileKeys);
 }
 
+function checkVideoSourceConfig(config: VideoSourceConfig, seen: Seen): void {
+  expectKeys(config, kVideoSourceConfigKeys);
+  seen.add(kVideoSourceKinds, config.kind);
+}
+
+function checkVideoSceneConfig(config: VideoSceneConfig): void {
+  expectKeys(config, kVideoSceneConfigKeys);
+  for (const layer of config.layers) {
+    expectKeys(layer, kVideoLayerKeys);
+    expectKeys(layer.geometry, kVideoLayerGeometryKeys);
+  }
+}
+
+function checkUiMessage(message: UiToEngineMessage, seen: Seen): void {
+  switch (message.type) {
+    case "add_video_source":
+    case "set_video_source":
+      checkVideoSourceConfig(message.config, seen);
+      return;
+    case "add_video_scene":
+    case "set_video_scene":
+      checkVideoSceneConfig(message.config);
+      return;
+    case "set_video_canvas":
+      expectKeys(message.canvas, kVideoCanvasKeys);
+      return;
+    case "set_video_layer_geometry":
+      expectKeys(message.geometry, kVideoLayerGeometryKeys);
+      return;
+    default:
+      return;
+  }
+}
+
 function checkClient(client: ClientSnapshot, seen: Seen): void {
   expectKeys(client, kClientKeys);
   for (const device of client.input_devices) expectKeys(device, kInputDeviceKeys);
@@ -709,7 +847,23 @@ function checkEngineMessage(message: EngineToUiMessage, seen: Seen): void {
     case "link_stats":
       for (const stat of Object.values(message.stats)) expectKeys(stat, kLinkStatKeys);
       return;
+    case "video_updated":
+      expectKeys(message.video, kVideoInfoKeys);
+      expectKeys(message.video.canvas, kVideoCanvasKeys);
+      return;
+    case "video_source_updated":
+      expectKeys(message.source, kVideoSourceKeys);
+      checkVideoSourceConfig(message.source.config, seen);
+      seen.add(kVideoSourceStatuses, message.source.status);
+      return;
+    case "video_scene_updated":
+      expectKeys(message.scene, kVideoSceneKeys);
+      checkVideoSceneConfig(message.scene.config);
+      return;
     case "channel_removed":
+    case "video_source_removed":
+    case "video_scene_removed":
+    case "video_layer_geometry_ack":
     case "ack":
     case "gain_ack":
     case "meters":
@@ -726,12 +880,15 @@ const kEngineExamples = engineToUiExamples as unknown as EngineToUiMessage[];
 describe("messages", () => {
   it("UI からエンジンへの例が、すべての種別を型と同じフィールドで含む", () => {
     const types = new Set<string>();
+    const seen = new Seen();
     for (const message of kUiExamples) {
       expect(Object.keys(kUiMessageKeys)).toContain(message.type);
       expectKeys(message, kUiMessageKeys[message.type]);
+      checkUiMessage(message, seen);
       types.add(message.type);
     }
     expect([...types].sort()).toEqual(Object.keys(kUiMessageKeys).sort());
+    expect(seen.coversAll(kVideoSourceKinds)).toBe(true);
   });
 
   it("エンジンから UI への例が、すべての種別と正規名を型と同じフィールドで含む", () => {
@@ -767,6 +924,8 @@ describe("messages", () => {
       kRecorderResults,
       kMediaTransports,
       kMediaResults,
+      kVideoSourceKinds,
+      kVideoSourceStatuses,
     ]) {
       expect(seen.coversAll(table)).toBe(true);
     }

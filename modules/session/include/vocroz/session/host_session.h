@@ -12,6 +12,7 @@
 // - 出力デバイスの選択（保存したデバイスだけを開き、ほかのデバイスへフォールバックしない）
 // - SRTP 外部出力の設定と鍵の保存、送信の開始と停止、接続テスト（起動時は必ず止めて始める）
 // - プラグインの挿入の読み込みと破棄の依頼、読み込みの済んだ挿入のグラフへの反映
+// - 映像の番組（ソース、シーン、番組のシーン）の編集と保存、ソースの喪失の反映
 // 副作用（ミキサー、接続、ランデブーサーバー、設定、UI への通知）はすべてポート経由で行う。
 #pragma once
 
@@ -47,6 +48,7 @@
 #include "vocroz/session/ports/settings_store.h"
 #include "vocroz/session/ports/ui_event_sink.h"
 #include "vocroz/session/settings.h"
+#include "vocroz/video/source_status.h"
 
 namespace vocroz::session {
 
@@ -200,6 +202,17 @@ public:
     void on_plugin_loaded(
         const std::string& insert_id, PluginLoadTicket ticket,
         common::Result<std::shared_ptr<audio_core::PluginProcessor>, PluginLoadError> result);
+
+    /// 映像のプロセスから、ソースの取り込みの状態が届いた（docs/adr/0046-video-architecture.md）。
+    /// 失われたら（kLost）ソースを LOST にして通知（video_source_lost）を出し、そのソースの
+    /// レイヤーは何も描かない。ほかの対象へは切り替えず、オペレーターが選び直すまで LOST のまま。
+    /// @param source_id ソースの ID。削除済みのソースなら何もしない
+    /// @param event     取り込みの状態の変化
+    void on_video_source_event(const std::string& source_id, video::SourceStatusEvent event);
+
+    /// 映像のプロセスが起動し直した。すべてのソースを PENDING
+    /// に戻し、保存した識別子で探し直させる。
+    void on_video_process_restarted();
 
     /// 現在の招待を失効させ、新しい招待を発行する（招待の手動の失効）。
     /// READY と ACTIVE のときだけ効く。

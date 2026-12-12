@@ -122,6 +122,16 @@ export type MediaTransport = "STOPPED" | "PLAYING" | "PAUSED";
 /** メディアプレイヤーのファイルの読み込みの結果。 */
 export type MediaResult = "OK" | "NOT_FOUND" | "UNSUPPORTED_FORMAT" | "IO_ERROR";
 
+/** 映像のソースの種類（docs/adr/0046-video-architecture.md）。 */
+export type VideoSourceKind = "STILL_IMAGE" | "WINDOW" | "DISPLAY";
+
+/**
+ * 映像のソースの状態。エンジンが観測して変わる値で、revision は進まない。
+ * LOST はウィンドウやディスプレイを見失った状態で、別のものへ暗黙に切り替えない。
+ * ソースを設定し直すか、映像のプロセスを起動し直すまで LOST のまま。
+ */
+export type VideoSourceStatus = "PENDING" | "ACTIVE" | "LOST" | "UNSUPPORTED";
+
 // ---------------------------------------------------------------------------
 // 親機モードの状態
 // ---------------------------------------------------------------------------
@@ -438,6 +448,97 @@ export interface MixerSnapshot {
 }
 
 // ---------------------------------------------------------------------------
+// 映像（docs/adr/0046-video-architecture.md）
+// ---------------------------------------------------------------------------
+
+/** 映像の合成の出力の大きさとフレームレート。1920x1080 か 1280x720、30 か 60 fps。 */
+export interface VideoCanvas {
+  width: number;
+  height: number;
+  fps: number;
+}
+
+/**
+ * 映像のソースの設定。種類で使うフィールドが決まり、使わないフィールドは空文字列にする。
+ * 捕まえる対象は、実行ファイル名とタイトル、ディスプレイのデバイス名で識別する。
+ */
+export interface VideoSourceConfig {
+  name: string;
+  kind: VideoSourceKind;
+  /** STILL_IMAGE の画像のパス（メディアフォルダからの相対パス）。 */
+  path: string;
+  /** WINDOW の実行ファイル名。 */
+  window_executable: string;
+  /** WINDOW のタイトル。 */
+  window_title: string;
+  /** DISPLAY のデバイス名。 */
+  display_device: string;
+  /** WINDOW と DISPLAY でマウスカーソルを描くか。STILL_IMAGE では常に false。 */
+  capture_cursor: boolean;
+}
+
+/** 映像のソース 1 つ。entity_id は "src-" で始める。 */
+export interface VideoSource {
+  entity_id: string;
+  revision: number;
+  config: VideoSourceConfig;
+  status: VideoSourceStatus;
+}
+
+/**
+ * レイヤーの位置、大きさ、切り抜き、不透明度。
+ * 位置と大きさはキャンバスに対する比（0〜1 が画面の中）、切り抜きはソースの画の幅と高さに対する比。
+ */
+export interface VideoLayerGeometry {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  crop_left: number;
+  crop_top: number;
+  crop_right: number;
+  crop_bottom: number;
+  /** 0〜1。 */
+  opacity: number;
+}
+
+/** シーンのレイヤー 1 枚。layer_id は "layer-" で始め、すべてのシーンを通して一意。 */
+export interface VideoLayer {
+  layer_id: string;
+  source_id: string;
+  geometry: VideoLayerGeometry;
+}
+
+/** シーンの設定。layers は奥から手前の順。 */
+export interface VideoSceneConfig {
+  name: string;
+  layers: VideoLayer[];
+}
+
+/** シーン 1 つ。entity_id は "scene-" で始める。 */
+export interface VideoScene {
+  entity_id: string;
+  revision: number;
+  config: VideoSceneConfig;
+}
+
+/**
+ * 映像の全体の状態。entity_id は "video"。
+ * ソースとシーンはスナップショットに含めず、接続時に video_source_updated と video_scene_updated で 1 つずつ届く。
+ */
+export interface VideoInfo {
+  entity_id: string;
+  revision: number;
+  canvas: VideoCanvas;
+  /** 出力中（プログラム）のシーン。null は黒の画面。 */
+  program_scene_id: string | null;
+  /** ソースの並び順。 */
+  source_ids: string[];
+  /** シーンの並び順。 */
+  scene_ids: string[];
+}
+
+// ---------------------------------------------------------------------------
 // 子機モードの状態
 // ---------------------------------------------------------------------------
 
@@ -525,7 +626,23 @@ export type DiscreteCommandBody =
   | { type: "seek_media"; position_ms: number }
   | { type: "set_media_target"; target: string }
   | { type: "refresh_media_library" }
-  | { type: "revoke_invite" };
+  | { type: "revoke_invite" }
+  /** entity_id は "video"。 */
+  | { type: "add_video_source"; source_id: string; config: VideoSourceConfig }
+  /** entity_id はソース。捕まえる対象を変えると状態は PENDING からやり直す。 */
+  | { type: "set_video_source"; config: VideoSourceConfig }
+  /** entity_id はソース。すべてのシーンからそのソースのレイヤーも消える。 */
+  | { type: "remove_video_source" }
+  /** entity_id は "video"。 */
+  | { type: "add_video_scene"; scene_id: string; config: VideoSceneConfig }
+  /** entity_id はシーン。プログラム以外のシーンの編集は、切り替えるまで出力に出ない。 */
+  | { type: "set_video_scene"; config: VideoSceneConfig }
+  /** entity_id はシーン。プログラムのシーンは消せない（INVALID_STATE）。 */
+  | { type: "remove_video_scene" }
+  /** entity_id は "video"。null は黒の画面にする。 */
+  | { type: "set_program_scene"; scene_id: string | null }
+  /** entity_id は "video"。 */
+  | { type: "set_video_canvas"; canvas: VideoCanvas };
 
 /** 離散コマンド。 */
 export type DiscreteCommand = DiscreteCommandBase & DiscreteCommandBody;
@@ -547,8 +664,21 @@ export interface SetGainCommand {
   origin: string;
 }
 
+/**
+ * レイヤーの位置と大きさのドラッグ。set_gain と同じく、送り元とレイヤーごとの seq で後勝ちにし、
+ * エンジンは video_layer_geometry_ack で適用を知らせる。entity_id はレイヤーの layer_id。
+ */
+export interface SetVideoLayerGeometryCommand {
+  type: "set_video_layer_geometry";
+  entity_id: string;
+  seq: number;
+  geometry: VideoLayerGeometry;
+  origin: string;
+}
+
 /** UI からエンジンへのメッセージ。 */
-export type UiToEngineMessage = DiscreteCommand | SetGainCommand | { type: "hello" };
+export type UiToEngineMessage =
+  DiscreteCommand | SetGainCommand | SetVideoLayerGeometryCommand | { type: "hello" };
 
 // ---------------------------------------------------------------------------
 // エンジンから UI へのメッセージ
@@ -575,6 +705,15 @@ export interface GainAckMessage {
   seq: number;
   applied_revision: number;
   /** 適用した set_gain の送り元。接続を共有するほかの窓への応答を見分けるのに使う。 */
+  origin: string;
+}
+
+/** レイヤーのドラッグの適用完了。applied_revision はレイヤーを持つシーンの revision。 */
+export interface VideoLayerGeometryAckMessage {
+  type: "video_layer_geometry_ack";
+  entity_id: string;
+  seq: number;
+  applied_revision: number;
   origin: string;
 }
 
@@ -652,6 +791,12 @@ export type EngineToUiMessage =
   | { type: "recorder_updated"; recorder: Recorder }
   | { type: "media_player_updated"; media_player: MediaPlayer }
   | { type: "media_library_updated"; files: MediaFile[] }
+  | { type: "video_updated"; video: VideoInfo }
+  | { type: "video_source_updated"; source: VideoSource }
+  | { type: "video_source_removed"; entity_id: string }
+  | { type: "video_scene_updated"; scene: VideoScene }
+  | { type: "video_scene_removed"; entity_id: string }
+  | VideoLayerGeometryAckMessage
   | AckMessage
   | RejectMessage
   | GainAckMessage
