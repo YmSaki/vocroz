@@ -38,3 +38,9 @@ if(MSVC)
   install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION app)
   install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION .)
 endif()
+
+# VOCROZ 自身のライセンス文（AGPL-3.0）と、第三者のライセンス文をバージョン別フォルダに同梱する。
+# 第三者のライセンス文は依存の版ごとに変わるので、インストーラーと更新パッケージの両方に入るよう
+# 実行ファイルと同じ app\ に置く（docs/adr/0062-third-party-notices-and-release.md）。
+install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION app RENAME LICENSE.txt)
+install(FILES ${PROJECT_SOURCE_DIR}/licenses/THIRD-PARTY-NOTICES.txt DESTINATION app)

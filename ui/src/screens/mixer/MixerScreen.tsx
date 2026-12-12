@@ -6,6 +6,7 @@
 // 中央のチャンネル領域（横スクロール）、必要に応じて承認パネルと外部出力のパネルと通知履歴、右端に固定した Master。
 
 import { useState } from "preact/hooks";
+import { AboutPanel, kAboutPanelWidthPx } from "../../components/about-panel/AboutPanel";
 import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import type { MeterSample } from "../../components/meter/Meter";
 import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
@@ -13,6 +14,7 @@ import { PlannedButton } from "../../components/planned-button/PlannedButton";
 import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { t, type MessageKey } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
+import { kUnknownBuild, type BuildInfo } from "../../ipc/launch-config";
 import type { LinkStatsStore } from "../../state/link-stats-store";
 import type { MeterStore } from "../../state/meter-store";
 import type { EngineLinkStore } from "../../state/engine-link-store";
@@ -25,6 +27,7 @@ import { useStore } from "../../state/use-store";
 import { EngineWaiting } from "../shared/EngineWaiting";
 import { notifyPlanned } from "../shared/feedback";
 import { NotificationHistoryLayer } from "../shared/NotificationHistoryLayer";
+import { loadThirdPartyNotices, useThirdPartyNotices } from "../shared/third-party-notices";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -59,6 +62,10 @@ export interface MixerScreenProps {
   onOpenProduction: () => void;
   /** クリップボードへの書き込み。テストで差し替えられるようにする。 */
   writeClipboard?: (text: string) => Promise<void>;
+  /** 「このアプリについて」に出すビルド時の情報。 */
+  build?: BuildInfo;
+  /** 第三者のライセンス文の読み込み。テストで差し替えられるようにする。 */
+  loadNotices?: () => Promise<string>;
 }
 
 /** 今後のバージョンで実装する機能。ボタンは置くが、押しても「開発中」と知らせるだけにする。 */
@@ -84,6 +91,8 @@ export function MixerScreen({
   onOpenMedia,
   onOpenProduction,
   writeClipboard = defaultWriteClipboard,
+  build = kUnknownBuild,
+  loadNotices = loadThirdPartyNotices,
 }: MixerScreenProps) {
   const state = useStore(store);
   const links = useStore(linkStats);
@@ -93,6 +102,8 @@ export function MixerScreen({
   const updates = useUpdate(client, updateStore, toasts);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const notices = useThirdPartyNotices(aboutOpen, loadNotices);
   const [externalOpen, setExternalOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   // 選択は表示上の強調だけで、エンジンの状態ではない。
@@ -133,6 +144,7 @@ export function MixerScreen({
         sessionPending={command.isPending(session.entity_id)}
         approvalOpen={approvalOpen}
         historyOpen={historyOpen}
+        aboutOpen={aboutOpen}
         onSetLatencyTarget={(targetMs) =>
           command.send(session.entity_id, session.revision, {
             type: "set_latency_target",
@@ -155,6 +167,7 @@ export function MixerScreen({
         }
         onToggleApproval={() => setApprovalOpen((open) => !open)}
         onToggleHistory={() => setHistoryOpen((open) => !open)}
+        onToggleAbout={() => setAboutOpen((open) => !open)}
         updateControl={
           <UpdateControl
             update={updates.update}
@@ -299,6 +312,15 @@ export function MixerScreen({
         {historyOpen ? (
           <NotificationHistoryLayer toasts={toasts} onClose={() => setHistoryOpen(false)} />
         ) : null}
+        {aboutOpen ? (
+          <AboutPanel
+            version={build.version}
+            sourceUrl={build.sourceUrl}
+            sourceRevision={build.sourceRevision}
+            notices={notices}
+            onClose={() => setAboutOpen(false)}
+          />
+        ) : null}
         <MasterStripView
           master={master}
           gainDb={gain.displayValue(master.entity_id, master.gain_db)}
@@ -320,7 +342,8 @@ export function MixerScreen({
           kMasterStripWidthPx +
           (approvalOpen ? kApprovalPanelWidthPx : 0) +
           (externalOpen ? kExternalOutputPanelWidthPx : 0) +
-          (historyOpen ? kNotificationHistoryWidthPx : 0)
+          (historyOpen ? kNotificationHistoryWidthPx : 0) +
+          (aboutOpen ? kAboutPanelWidthPx : 0)
         }
       />
       {confirmEnd ? (

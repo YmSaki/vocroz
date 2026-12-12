@@ -10,5 +10,9 @@ namespace vocroz {
 inline constexpr const char* kProductName = "VOCROZ";
 /// セマンティックバージョン（project() の VERSION）。
 inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+/// AGPL の対応するソースの入手先（CMake の VOCROZ_SOURCE_URL）。
+inline constexpr const char* kSourceUrl = "@VOCROZ_SOURCE_URL@";
+/// 配布物を作ったソースのリビジョン（CMake の VOCROZ_SOURCE_REVISION）。手元のビルドでは空。
+inline constexpr const char* kSourceRevision = "@VOCROZ_SOURCE_REVISION@";
 
 }  // namespace vocroz

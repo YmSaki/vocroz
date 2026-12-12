@@ -6,7 +6,7 @@
 // - 返送モニター: 出力デバイスを選べ、返送の ON と OFF は親機の状態のとおりに表示する。
 //   子機の画面には開発中のボタンが残っていない。
 // - 更新: 手動の確認と結果の通知、見つかった更新の適用（未接続のときだけ）。
-import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineClient } from "../../ipc/engine-client";
 import { FakeClientEngine } from "../../ipc/fake-engine/fake-client-engine";
@@ -54,6 +54,12 @@ beforeEach(async () => {
       updates={updates}
       initialInvite="7KQ2-M9XD"
       invites={invites}
+      build={{
+        version: "0.1.0",
+        sourceUrl: "https://example.invalid/vocroz",
+        sourceRevision: undefined,
+      }}
+      loadNotices={() => Promise.resolve("Preact 10.29.8\nMIT License")}
     />,
   );
   client.hello();
@@ -255,5 +261,23 @@ describe("更新", () => {
     await advance(20);
     expect(screen.getByText("更新しています…")).toBeTruthy();
     expect(engine.updates.info().state).toBe("APPLYING");
+  });
+});
+
+describe("このアプリについて", () => {
+  it("ボタンでバージョンとソースの入手先と第三者のライセンス文を非モーダルのパネルに出し、閉じられる", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "このアプリについて" }));
+    await act(async () => {});
+    const panel = screen.getByRole("complementary", { name: "このアプリについて" });
+    expect(panel.textContent).toContain("0.1.0");
+    expect(within(panel).getByRole("textbox", { name: "ソースコード" })).toHaveProperty(
+      "value",
+      "https://example.invalid/vocroz",
+    );
+    expect(panel.textContent).toContain("MIT License");
+    // 非モーダル: ダイアログを出さず、ほかの操作を塞がない。
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("complementary", { name: "このアプリについて" })).toBeNull();
   });
 });

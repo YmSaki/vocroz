@@ -10,6 +10,7 @@ describe("readLaunchConfig", () => {
       invite: undefined,
       screen: "main",
       requestPrefix: undefined,
+      build: { version: undefined, sourceUrl: undefined, sourceRevision: undefined },
     });
   });
 
@@ -21,6 +22,7 @@ describe("readLaunchConfig", () => {
       invite: "7KQ2-M9XD",
       screen: "main",
       requestPrefix: undefined,
+      build: { version: undefined, sourceUrl: undefined, sourceRevision: undefined },
     });
   });
 
@@ -47,5 +49,17 @@ describe("readLaunchConfig", () => {
 
   it("不正なモードは親機モードにする", () => {
     expect(readLaunchConfig(undefined, "?mode=other").mode).toBe("host");
+  });
+
+  it("ビルド時のバージョンとソースの入手先を読み、空のリビジョンは undefined にする", () => {
+    const config = readLaunchConfig(
+      { version: "0.1.0", source_url: "https://example.invalid/vocroz", source_revision: "" },
+      "",
+    );
+    expect(config.build).toEqual({
+      version: "0.1.0",
+      sourceUrl: "https://example.invalid/vocroz",
+      sourceRevision: undefined,
+    });
   });
 });

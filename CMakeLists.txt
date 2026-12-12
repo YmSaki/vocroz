@@ -48,6 +48,12 @@ if(WIN32)
   include(cmake/libsrt.cmake)  # Mbed TLS（cmake/mbedtls.cmake）も取得する
 endif()
 
+# AGPL の対応するソースの入手先。「このアプリについて」に表示する（docs/adr/0062-third-party-notices-and-release.md）。
+# フォークして配布するときは、自分のリポジトリの URL に変える。リビジョンは配布物を作ったコミットで、
+# GitHub Actions では GITHUB_SHA を既定にする。手元のビルドでは空のまま（版だけを表示する）。
+set(VOCROZ_SOURCE_URL "https://github.com/YmSaki/vocroz" CACHE STRING "AGPL の対応するソースの入手先の URL")
+set(VOCROZ_SOURCE_REVISION "$ENV{GITHUB_SHA}" CACHE STRING "配布物を作ったソースのリビジョン（コミット）")
+
 # すべての実行ファイルが共有するバージョン情報（ビルド時に生成）。
 # ファジングの計測（VOCROZ_BUILD_FUZZERS）は外部ライブラリより後、vocroz のターゲットより前に有効にする。
 include(cmake/Fuzzing.cmake)

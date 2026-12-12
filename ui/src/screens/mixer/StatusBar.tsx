@@ -43,6 +43,8 @@ export interface StatusBarProps {
   sessionPending: boolean;
   approvalOpen: boolean;
   historyOpen: boolean;
+  /** 「このアプリについて」のパネルが開いているか。 */
+  aboutOpen: boolean;
   /** 目標遅延を選ぶ。 */
   onSetLatencyTarget: (targetMs: number) => void;
   onCreateSession: () => void;
@@ -54,6 +56,7 @@ export interface StatusBarProps {
   onRevokeInvite: () => void;
   onToggleApproval: () => void;
   onToggleHistory: () => void;
+  onToggleAbout: () => void;
   /** 更新の表示と操作（UpdateControl）。ステータス帯の右側に置く。 */
   updateControl?: ComponentChildren;
 }
@@ -67,6 +70,7 @@ export function StatusBar({
   sessionPending,
   approvalOpen,
   historyOpen,
+  aboutOpen,
   onSetLatencyTarget,
   onCreateSession,
   onSelectOutput,
@@ -75,6 +79,7 @@ export function StatusBar({
   onRevokeInvite,
   onToggleApproval,
   onToggleHistory,
+  onToggleAbout,
   updateControl,
 }: StatusBarProps) {
   const stateText =
@@ -174,6 +179,14 @@ export function StatusBar({
         onClick={onToggleHistory}
       >
         {t("status.history")}
+      </button>
+      <button
+        type="button"
+        class="status-bar__button"
+        aria-pressed={aboutOpen}
+        onClick={onToggleAbout}
+      >
+        {t("status.about")}
       </button>
       {session.invite_url !== null ? (
         <button type="button" class="status-bar__button" onClick={onCopyInvite}>

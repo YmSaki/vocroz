@@ -13,6 +13,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "vocroz/common/version_info.h"
 #include "vocroz/webui/factories.h"
 #include "vocroz/webui/ui_resource.h"
 
@@ -180,6 +181,12 @@ JuceWebUiHost::JuceWebUiHost(WebUiHostOptions options)
                                     to_juce_string(mode_name(options_.launch.mode)))
             .withInitialisationData(to_juce_string(kInitScreenKey),
                                     to_juce_string(screen_name(options_.launch.screen)))
+            .withInitialisationData(to_juce_string(kInitVersionKey),
+                                    to_juce_string(common::product_version()))
+            .withInitialisationData(to_juce_string(kInitSourceUrlKey),
+                                    to_juce_string(common::source_url()))
+            .withInitialisationData(to_juce_string(kInitSourceRevisionKey),
+                                    to_juce_string(common::source_revision()))
             .withResourceProvider([assets](const juce::String& path)
                                       -> std::optional<juce::WebBrowserComponent::Resource> {
                 const auto found = find_ui_resource(assets, path.toStdString());

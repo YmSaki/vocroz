@@ -92,6 +92,7 @@ async function main(): Promise<void> {
         updates,
         initialInvite: config.invite,
         invites,
+        build: config.build,
       }),
       root,
     );
@@ -193,6 +194,7 @@ async function main(): Promise<void> {
           onOpenRouting: windows !== undefined ? () => windows.openRouting() : showRouting,
           onOpenMedia: windows !== undefined ? () => windows.openMedia() : showMedia,
           onOpenProduction: windows !== undefined ? () => windows.openProduction() : showProduction,
+          build: config.build,
         }),
         root,
       );

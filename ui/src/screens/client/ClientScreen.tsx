@@ -12,6 +12,7 @@
 // （docs/adr/0036-return-monitor.md）。
 
 import { useEffect, useState } from "preact/hooks";
+import { AboutPanel, kAboutPanelWidthPx } from "../../components/about-panel/AboutPanel";
 import { Fader } from "../../components/fader/Fader";
 import { kSendLevelScale } from "../../components/fader/fader-scale";
 import { Meter, type MeterSample } from "../../components/meter/Meter";
@@ -20,6 +21,7 @@ import { UpdateControl } from "../../components/update-control/UpdateControl";
 import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
+import { kUnknownBuild, type BuildInfo } from "../../ipc/launch-config";
 import type { ClientStore } from "../../state/client-store";
 import type { InviteStore } from "../../state/invite-store";
 import type { MeterStore } from "../../state/meter-store";
@@ -29,6 +31,7 @@ import type { UpdateStore } from "../../state/update-store";
 import { useStore } from "../../state/use-store";
 import { errorHint, errorText } from "../shared/feedback";
 import { NotificationHistoryLayer } from "../shared/NotificationHistoryLayer";
+import { loadThirdPartyNotices, useThirdPartyNotices } from "../shared/third-party-notices";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -52,6 +55,10 @@ export interface ClientScreenProps {
    * 届いたら入力欄を置き換えるだけで、自動では参加しない。
    */
   invites?: InviteStore;
+  /** 「このアプリについて」に出すビルド時の情報。 */
+  build?: BuildInfo;
+  /** 第三者のライセンス文の読み込み。テストで差し替えられるようにする。 */
+  loadNotices?: () => Promise<string>;
 }
 
 /** select の「入力なし」と「鳴らさない」を表す値。デバイスの永続 ID と重ならない値にする。 */
@@ -69,6 +76,8 @@ export function ClientScreen({
   updates: updateStore,
   initialInvite = "",
   invites,
+  build = kUnknownBuild,
+  loadNotices = loadThirdPartyNotices,
 }: ClientScreenProps) {
   const state = useStore(store);
   const gain = useContinuousGain(client, optimistic);
@@ -76,6 +85,8 @@ export function ClientScreen({
   const updates = useUpdate(client, updateStore, toasts);
   const [invite, setInvite] = useState(initialInvite);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const notices = useThirdPartyNotices(aboutOpen, loadNotices);
   useEffect(() => {
     if (invites === undefined) return undefined;
     const fill = (): void => {
@@ -132,6 +143,14 @@ export function ClientScreen({
           onClick={() => setHistoryOpen((open) => !open)}
         >
           {t("status.history")}
+        </button>
+        <button
+          type="button"
+          class="client-button"
+          aria-pressed={aboutOpen}
+          onClick={() => setAboutOpen((open) => !open)}
+        >
+          {t("status.about")}
         </button>
       </header>
       <div class="client-body">
@@ -375,8 +394,22 @@ export function ClientScreen({
         {historyOpen ? (
           <NotificationHistoryLayer toasts={toasts} onClose={() => setHistoryOpen(false)} />
         ) : null}
+        {aboutOpen ? (
+          <AboutPanel
+            version={build.version}
+            sourceUrl={build.sourceUrl}
+            sourceRevision={build.sourceRevision}
+            notices={notices}
+            onClose={() => setAboutOpen(false)}
+          />
+        ) : null}
       </div>
-      <ToastLayer toasts={toasts} rightInset={historyOpen ? kNotificationHistoryWidthPx : 0} />
+      <ToastLayer
+        toasts={toasts}
+        rightInset={
+          (historyOpen ? kNotificationHistoryWidthPx : 0) + (aboutOpen ? kAboutPanelWidthPx : 0)
+        }
+      />
     </div>
   );
 }

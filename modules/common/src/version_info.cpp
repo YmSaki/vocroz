@@ -21,4 +21,16 @@ std::string version_line(std::string_view app_name, std::string_view version) {
     return line;
 }
 
+std::string_view product_version() {
+    return kVersion;
+}
+
+std::string_view source_url() {
+    return kSourceUrl;
+}
+
+std::string_view source_revision() {
+    return kSourceRevision;
+}
+
 }  // namespace vocroz::common

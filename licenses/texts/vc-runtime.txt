@@ -1,0 +1,10 @@
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+VOCROZ ships the Microsoft Visual C++ runtime libraries (for example
+msvcp140.dll and vcruntime140.dll) next to its executables, unmodified, as
+"Distributable Code" under the Microsoft Visual Studio license terms:
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+
+These libraries are part of the compiler's runtime (System Libraries in the
+sense of the GNU Affero General Public License) and are not covered by the
+license of VOCROZ.
