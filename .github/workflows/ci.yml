@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # PR と main への push で「ビルドが通り、テストが通る」ことだけを確かめる最小限の CI。
 # 整形・静的解析・配置のずれは CI で止めず、定期リファクタリングでまとめて直す（AGENTS.md 第 15 節）。
+# アクションはタグではなくコミットの SHA で固定し、タグ名をコメントに残す（タグは付け替えられるため）。
+# 更新は Dependabot が SHA とコメントをそろえて出す（.github/dependabot.yml）。
 name: CI
 
 on:
@@ -23,10 +25,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # remote-pa は画面（ui/dist）を実行ファイルに埋め込むので、configure の前に UI をビルドする
       # （docs/adr/0020-ipc-pipe-and-webui-bridge.md）。
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -45,7 +47,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       # 実機確認で使う試験用の VST3（docs/testing/bad-plugin.md）。製品とインストーラーには含めない。
       - name: Upload test plugin
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vocroz-bad-plugin-vst3
           path: build/tests/tools/vocroz_bad_plugin_artefacts/Release/VST3/
@@ -61,7 +63,7 @@ jobs:
         shell: pwsh
         run: ./installer/build.ps1 -BuildDir build -Config Release -OutDir out/installer
       - name: Upload installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vocroz-installer-unsigned
           path: |
@@ -76,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # JUCE は GUI のライブラリ（GTK、WebKitGTK）を要求するので、Linux では外す。
       - name: Configure
         run: >-
@@ -96,7 +98,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Clang 20
         run: |
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
@@ -127,7 +129,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # libFuzzer と ASan の実行時ライブラリは、Ubuntu の Clang 18 では別のパッケージにある。
       - name: Install libFuzzer
         run: sudo apt-get update && sudo apt-get install -y libclang-rt-18-dev
@@ -154,7 +156,7 @@ jobs:
           ' < build/fuzzers.txt
       - name: Upload crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fuzz-artifacts
           path: fuzz-artifacts/
@@ -168,8 +170,8 @@ jobs:
       run:
         working-directory: infra/rendezvous
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: infra/rendezvous/go.mod
       - name: Test
@@ -191,8 +193,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: infra/rendezvous/go.mod
       # sudo の環境では PATH が変わるので、setup-go が入れた go の場所を引き継ぐ。
@@ -207,8 +209,8 @@ jobs:
       run:
         working-directory: tools/release
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tools/release/go.mod
       - name: Test
@@ -223,8 +225,8 @@ jobs:
       run:
         working-directory: ui
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

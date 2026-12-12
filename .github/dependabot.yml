@@ -1,4 +1,6 @@
 # 依存の更新 PR を月 1 回まとめて作る。
+# GitHub Actions はコミットの SHA で固定し、行末にタグ名を「# v7.0.1」の形で残している。Dependabot は
+# 新しいタグの SHA に置き換え、行末のタグ名も同じ PR で書き換える。
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -16,11 +16,16 @@ on:
   issues:
     types: [opened, assigned]
 
+# ワークフローの GITHUB_TOKEN の権限。書き込み（ブランチの push、コメント、PR の作成）と
+# Issue と PR の読み取りは、アクションが OIDC のトークンと引き換えに受け取る Claude GitHub App の
+# トークンで行うので、GITHUB_TOKEN には渡さない。アクションのタグが書き換えられたときや、同じジョブの
+# ほかのステップが乗っ取られたときに、GITHUB_TOKEN で使える権限を読み取りだけに抑えるため。
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  # actions/checkout でリポジトリを取得する。
+  contents: read
+  # Claude GitHub App のトークンと引き換えるための OIDC のトークンを発行する。
   id-token: write
+  # PR で呼ばれたときに、Claude が CI の結果とログを読む（アクションはこの権限だけ GITHUB_TOKEN で使う）。
   actions: read
 
 jobs:
@@ -41,10 +46,12 @@ jobs:
     # 費用と権限を使い続けないよう、ふだんの作業時間に余裕を見た時間で打ち切る。
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      # アクションはタグではなくコミットの SHA で固定し、タグ名をコメントに残す。タグは付け替えられるので、
+      # 配布元が乗っ取られても書き換えられたコードが動かないようにする。更新は Dependabot が SHA とコメントをそろえて出す。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
