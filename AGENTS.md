@@ -67,7 +67,7 @@ C++ のコードは**ヘキサゴナルアーキテクチャ（Ports and Adapter
 | `remote-pa`（子機モード） | キャプチャ、Opus エンコード、送信と、`webui` でホストする子機の UI | 子機を単一プロセスで完結させ、配布物を 1 つにするため |
 | `pa-updater` | セッション終了後にだけ起動するアップデーター | 本番中に更新処理を実行しないため |
 | `pa-plugin-scanner` | `pa-engine` がプラグインファイル 1 つにつき 1 回起動する、VST3 のスキャン用ヘルパー。結果を標準出力の JSON で返す（`docs/adr/0009-beta-module-layout.md`） | 不良プラグインのクラッシュやハングで `pa-engine` を止めないため |
-| `pa-plugin-host` | `pa-engine` がアウトオブプロセスで動かすプラグインのインスタンス 1 つにつき 1 つ起動する、VST3 の処理のホスト。音声と MIDI は共有メモリと合図、制御は名前付きパイプで受け渡す（`docs/adr/0063-plugin-out-of-process.md`） | 処理中のプラグインのクラッシュやハングで `pa-engine` の音声の処理を止めないため |
+| `pa-plugin-host` | `pa-engine` がアウトオブプロセスで動かすプラグインのインスタンス 1 つにつき 1 つ起動する、VST3 の処理のホスト。音声と MIDI は共有メモリと合図、制御は標準入出力のパイプの JSON で受け渡す（`docs/adr/0063-plugin-out-of-process.md`） | 処理中のプラグインのクラッシュやハングで `pa-engine` の音声の処理を止めないため |
 | `pa-video` | `pa-engine` が起動して監視する映像の処理。キャプチャ、GPU 合成、エンコード、録画ファイルの書き出し、映像の外部出力、プレビューの縮小画像（`docs/adr/0046-video-architecture.md`） | 映像の処理の異常終了、ハング、GPU のドライバーの不具合で `pa-engine` の音声の処理を止めないため |
 | `infra/rendezvous` | 招待コードの解決と、NAT 越えのためのアドレス交換 | メディアを中継せず、シグナリングだけを担うため |
 | `vocroz`（起動スタブ） | 現行版の `remote-pa` を選んで起動し、すぐに終了する。ショートカットと `vocroz://` はこれを指す（`docs/adr/0013-installer-and-updater.md`） | 更新でファイルが入れ替わっても、ショートカットとレジストリの登録を変えずに済ませるため |
@@ -275,7 +275,7 @@ class CompositionRoot {
 | エンジンとランデブーサーバー（HTTP、STUN） | `infra/rendezvous/internal/httpapi/` | `session` と `network` のクライアント実装 |
 | `pa-engine` と `pa-plugin-scanner`（標準出力の JSON） | `plugin-host` | なし（両側で同じコードを使う） |
 | `pa-engine` と `pa-plugin-host`（音声と MIDI の共有メモリ） | `plugin-host/src/wire/isolated_block_layout.h`（`docs/adr/0063-plugin-out-of-process.md`） | なし（両側で同じコードを使う） |
-| `pa-engine` と `pa-plugin-host`（制御メッセージ） | `plugin-host`（`docs/adr/0063-plugin-out-of-process.md`） | なし（両側で同じコードを使う） |
+| `pa-engine` と `pa-plugin-host`（標準入出力の JSON の制御メッセージ） | `plugin-host` の `host_messages`（`docs/adr/0063-plugin-out-of-process.md`） | なし（両側で同じコードを使う） |
 | エンジンとランデブーサーバー（UDP のランデブーメッセージ） | `infra/rendezvous/internal/udpapi/wire.go` | `session` と `network` のクライアント実装 |
 | 子機と親機の制御メッセージの本文（信頼制御層の上） | `session/src/wire/`（`docs/adr/0022-session-domain.md`） | なし（両側で同じコードを使う） |
 | エンジンと外部の SRTP 受信機（RTP / SRTP） | `transport/src/wire/rtp_header_codec`（RFC 3550、RFC 7587。`docs/adr/0040-srtp-external-output.md`） | 受信機側の実装（標準の RTP / SRTP） |
