@@ -139,7 +139,8 @@ if(VOCROZ_BUILD_TESTS)
     vocroz::common_fakes
     vocroz::control_protocol_fakes
     vocroz::session_fakes
-    vocroz::transport_fakes)
+    vocroz::transport_fakes
+    vocroz::video_fakes)
   # network のフェイク（FakeUdpEndpoint）はターゲットにまとめられていないので、ディレクトリを参照する。
   target_include_directories(pa_engine_tests PRIVATE ${PROJECT_SOURCE_DIR}/modules/network/tests)
 

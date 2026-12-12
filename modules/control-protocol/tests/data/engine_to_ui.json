@@ -2032,5 +2032,9 @@
   {
     "type": "video_process_updated",
     "state": "FAILED"
+  },
+  {
+    "type": "video_preview",
+    "jpeg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
   }
 ]

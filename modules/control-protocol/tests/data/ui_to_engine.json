@@ -520,6 +520,13 @@
     }
   },
   {
+    "type": "set_video_preview",
+    "request_id": "pv-1",
+    "entity_id": "video",
+    "expected_revision": 7,
+    "enabled": true
+  },
+  {
     "type": "set_video_layer_geometry",
     "entity_id": "layer-2",
     "seq": 12,

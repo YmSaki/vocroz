@@ -6,10 +6,12 @@
 // 操作）を受けたときに起動する。session はその判断をし、起動、死活監視、再起動は pa-engine の
 // VideoProcessSupervisor が行う。状態の変化は pa-engine が UI へ知らせ、UI の接続時の状態は
 // session が映像の全体に続けて送る（state()）。
-// pa-video へ送るシーンとソースの状態は、それを持つ WP で足す。
+// 番組の状態（ソースと番組のシーン）とプレビューの購読も、このポートで pa-video へ伝える。
+// 実装は最新の値を覚えておき、pa-video が起動し直したら送り直す（pa-video は状態を持たない）。
 #pragma once
 
 #include "vocroz/control_protocol/states.h"
+#include "vocroz/video/program_state.h"
 
 namespace vocroz::session {
 
@@ -29,6 +31,15 @@ public:
 
     /// 今の映像のプロセスの状態。UI の接続時に送る。
     [[nodiscard]] virtual control_protocol::VideoProcessState state() const = 0;
+
+    /// 番組の状態を伝える。動いていればすぐに送り、止まっていれば起動したときに送る。
+    /// 起動はしない（起動の判断は ensure_started() の呼び出し側が行う）。
+    /// @param state 番組の状態（全体）
+    virtual void update_state(const video::VideoProgramState& state) = 0;
+
+    /// プレビューを作らせるかを伝える。動いていればすぐに送り、起動したときにも送る。
+    /// 起動はしない。
+    virtual void set_preview_enabled(bool enabled) = 0;
 };
 
 }  // namespace vocroz::session

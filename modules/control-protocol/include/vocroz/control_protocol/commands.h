@@ -327,6 +327,15 @@ struct SetVideoCanvas {
     friend bool operator==(const SetVideoCanvas&, const SetVideoCanvas&) = default;
 };
 
+/// 番組の映像のプレビューを購読するか、やめる（親機）。対象は "video"。購読している間、エンジンは
+/// プレビューの縮小画像（VideoPreview）を最大 10 fps で送る。Production Editor の窓が開いたら
+/// 購読し、閉じたらやめる（docs/adr/0046-video-architecture.md）。購読は状態ではないので revision
+/// は 進めず、Ack は今の revision を返す。購読したら、映像のプロセスが止まっていれば起動する。
+struct SetVideoPreview {
+    bool enabled = false;
+    friend bool operator==(const SetVideoPreview&, const SetVideoPreview&) = default;
+};
+
 /// 更新を今すぐ確認する。対象は "update"。親機モードと子機モードの両方で使える。
 /// remote-pa が受け取り、pa-engine と子機ロジックには渡さない。確認中か適用中なら INVALID_STATE
 /// で拒否する。結果は UpdateUpdated
@@ -352,7 +361,7 @@ using DiscreteCommandBody = std::variant<
     RescanPlugins, OpenPluginEditor, MidiPanic, SetRecorderConfig, SetRecording, LoadMedia,
     SetMediaTransport, SeekMedia, SetMediaTarget, RefreshMediaLibrary, RevokeInvite, AddVideoSource,
     SetVideoSource, RemoveVideoSource, AddVideoScene, SetVideoScene, RemoveVideoScene,
-    SetProgramScene, SetVideoCanvas, CheckUpdate, ApplyUpdate>;
+    SetProgramScene, SetVideoCanvas, SetVideoPreview, CheckUpdate, ApplyUpdate>;
 
 /// 離散コマンド。
 struct DiscreteCommand {

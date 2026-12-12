@@ -294,6 +294,8 @@ export class EngineClient {
       // レイヤーのドラッグはまだこのクライアントから送らないので、応答も待っていない。
       case "video_layer_geometry_ack":
       case "video_process_updated":
+      // プレビューを描く画面（Production Editor）は V6 で作る。それまでは受け取っても使わない。
+      case "video_preview":
       case "engine_lost":
       case "update_updated":
         return;

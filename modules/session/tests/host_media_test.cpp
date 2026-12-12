@@ -242,6 +242,25 @@ TEST_F(HostMediaTest, ChangingFolderRebuildsLibrary) {
     EXPECT_EQ(settings_.host()->recorder.folder, "D:/Takes");
 }
 
+TEST_F(HostMediaTest, VideoProcessFollowsMediaFolder) {
+    // 静止画のソースはメディアフォルダからの相対パスなので、映像のプロセスへ送る状態にフォルダを
+    // 含め、録音の設定でフォルダを変えたら送り直す。
+    session();
+    ASSERT_TRUE(video_process_.last_state);
+    EXPECT_EQ(video_process_.last_state->media_folder, kFolder);
+
+    library_.set_files("D:/Takes", {});
+    ASSERT_TRUE(command(kRecorder, cp::SetRecorderConfig{sources({"master"}, "D:/Takes")}));
+    EXPECT_EQ(video_process_.last_state->media_folder, "D:/Takes");
+
+    // フォルダが変わらない設定の変更では送り直さない。
+    const int before = video_process_.state_updates;
+    apply_routing(bus_routing());
+    ASSERT_TRUE(
+        command(kRecorder, cp::SetRecorderConfig{sources({"master", "bus-stream"}, "D:/Takes")}));
+    EXPECT_EQ(video_process_.state_updates, before);
+}
+
 TEST_F(HostMediaTest, RemovedBusIsDroppedFromSources) {
     apply_routing(bus_routing());
     ASSERT_TRUE(command(kRecorder, cp::SetRecorderConfig{sources({"master", "bus-stream"})}));

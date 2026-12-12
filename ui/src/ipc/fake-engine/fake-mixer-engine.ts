@@ -403,6 +403,7 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "remove_video_scene":
       case "set_program_scene":
       case "set_video_canvas":
+      case "set_video_preview":
         this.reject(message, "INVALID_STATE");
         return;
       case "set_video_layer_geometry":

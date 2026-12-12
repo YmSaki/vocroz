@@ -24,4 +24,9 @@ inline constexpr std::chrono::milliseconds kControlTickInterval{5};
 /// pa-engine に起動し直させる。
 inline constexpr std::chrono::milliseconds kConnectTimeout{5000};
 
+/// GPU のデバイスを作れなかったときに、作り直すまでの間隔。ドライバーの更新やデバイスの喪失の
+/// 直後は作れないことがあるので、間をおいて繰り返す。短すぎるとログとデバイスの作成の負荷が増え、
+/// 長すぎるとプレビューと合成の戻りが遅れる。
+inline constexpr std::chrono::milliseconds kRendererRetryInterval{1000};
+
 }  // namespace vocroz::pa_video

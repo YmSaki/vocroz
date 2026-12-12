@@ -265,6 +265,16 @@ struct VideoProcessUpdated {
     friend bool operator==(const VideoProcessUpdated&, const VideoProcessUpdated&) = default;
 };
 
+/// 番組の映像のプレビューの縮小画像（video_preview）。SetVideoPreview で購読している間、最大 10 fps
+/// で送る。観測値なので revision を持たず、エンジンは最新の 1 枚だけを持って送る。ほかの窓にも
+/// 届くが、Production Editor の窓以外は無視する（docs/adr/0046-video-architecture.md）。
+struct VideoPreview {
+    /// 480×270 の JPEG を Base64（RFC 4648、パディングあり）にした文字列。UI は
+    /// createImageBitmap で Canvas に描く。
+    std::string jpeg_base64;
+    friend bool operator==(const VideoPreview&, const VideoPreview&) = default;
+};
+
 /// UI ホスト（親機モードの remote-pa）が、pa-engine との経路を失ったことを UI に知らせる
 /// （engine_lost）。pa-engine は送らない。UI は表示している状態を捨て、エンジンの停止と再接続中を
 /// 表示する。再接続したら UI ホストが画面を読み込み直し、hello からやり直させる
@@ -281,6 +291,6 @@ using EngineToUiMessage =
                  RecorderUpdated, MediaPlayerUpdated, MediaLibraryUpdated, UpdateUpdated, Ack,
                  Reject, GainAck, Meters, LinkStats, Notice, InviteReceived, VideoUpdated,
                  VideoSourceUpdated, VideoSourceRemoved, VideoSceneUpdated, VideoSceneRemoved,
-                 VideoLayerGeometryAck, VideoProcessUpdated, EngineLost>;
+                 VideoLayerGeometryAck, VideoProcessUpdated, VideoPreview, EngineLost>;
 
 }  // namespace vocroz::control_protocol

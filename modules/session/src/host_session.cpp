@@ -82,6 +82,8 @@ public:
         ctx.media.restore(ctx.settings.recorder,
                           [this](const std::string& id) { return ctx.recording_label(id); });
         // 映像の番組を戻す。ソースは PENDING から始め、映像のプロセスが起動してから探す。
+        // 静止画はメディアフォルダからの相対パスなので、フォルダを先に伝える。
+        ctx.video.set_media_folder(ctx.media.recorder().config.folder);
         if (ctx.video.restore(ctx.settings.video)) {
             ctx.log(common::LogLevel::kWarning,
                     "保存した映像のソースかシーンの一部を戻せなかったため、除いて始めます");

@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "vocroz/video/geometry.h"
+
 namespace vocroz::video {
 
 /// 映像と音声の共通の時間軸の刻み（1 秒あたり）。エンジンのサンプルクロック（48 kHz）と同じにし、
@@ -32,6 +34,11 @@ inline constexpr std::size_t kMaxVideoNameBytes = 128;
 /// デバイス名）の上限（バイト）。UI の表示用の文字列の上限と同じにする。
 inline constexpr std::size_t kMaxCaptureIdentifierBytes = 512;
 
+/// メディアフォルダのパスの上限（バイト、UTF-8）。静止画はこのフォルダからの相対パスで読む。
+/// UI とエンジンの間のメディアフォルダの上限（control-protocol の kMaxMediaFolderBytes）と同じに
+/// する。pa-engine が受け付けたフォルダを、そのまま pa-video へ送れるようにするため。
+inline constexpr std::size_t kMaxVideoMediaFolderBytes = 1024;
+
 /// ID の上限（バイト）。UI とエンジンが振る ID の上限と同じにする。
 inline constexpr std::size_t kMaxVideoIdBytes = 64;
 
@@ -44,5 +51,18 @@ inline constexpr double kMaxLayerExtent = 4.0;
 inline constexpr const char* kVideoSourceIdPrefix = "src-";
 inline constexpr const char* kVideoSceneIdPrefix = "scene-";
 inline constexpr const char* kVideoLayerIdPrefix = "layer-";
+
+/// プレビューの縮小画像の大きさ。キャンバス（16:9）と同じ縦横比で、Production Editor の確認用に
+/// 足りる大きさにする。JPEG にして kMaxPreviewJpegBytes に収まる大きさでもある
+/// （docs/adr/0046-video-architecture.md の「Production Editor とプレビュー」）。
+inline constexpr Size kPreviewSize{480, 270};
+
+/// プレビューを作る頻度の上限（1 秒あたりの枚数）。プレビューは確認用で、作るたびに GPU の縮小と
+/// JPEG の圧縮と、パイプと UI への転送がかかるので、合成のフレームレートより下げる。
+inline constexpr std::int64_t kPreviewMaxFps = 10;
+
+/// プレビューの JPEG の大きさの上限（バイト）。Base64 にすると 4/3 倍になり、イベントの JSON
+/// （UI とのメッセージの上限 64 KiB、pa-video との制御のパイプの上限も同じ）に収まる大きさにする。
+inline constexpr std::size_t kMaxPreviewJpegBytes = std::size_t{40} * 1024;
 
 }  // namespace vocroz::video

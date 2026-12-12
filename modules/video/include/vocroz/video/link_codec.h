@@ -5,6 +5,8 @@
 // 相手のプロセスから受け取った文字列は、デコードで検証してから使う（AGENTS.md 6.3）。
 #pragma once
 
+#include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -20,6 +22,11 @@ enum class LinkDecodeError {
     kUnknownType,   ///< type がないか、未知の種別
     kInvalidField,  ///< 必須のフィールドがない、型や範囲が違う、定義されていないフィールドがある
 };
+
+/// JPEG のバイト列からプレビューのメッセージを作る（Base64 にする）。
+/// @param jpeg JPEG のバイト列。kMaxPreviewJpegBytes 以下であること（超えるとデコード側で拒まれる）
+/// スレッド安全性: 状態を持たないので、どのスレッドからも同時に呼び出し可能。
+[[nodiscard]] VideoPreviewFrame make_preview_frame(std::span<const std::uint8_t> jpeg);
 
 /// pa-video から pa-engine へのメッセージを JSON にする。
 /// スレッド安全性: 状態を持たないので、どのスレッドからも同時に呼び出し可能。

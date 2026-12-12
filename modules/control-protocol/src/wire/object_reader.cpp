@@ -12,6 +12,11 @@
 namespace vocroz::control_protocol::wire {
 namespace {
 
+bool is_base64_char(char c) noexcept {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' ||
+           c == '/' || c == '=';
+}
+
 bool is_identifier_char(char c) noexcept {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
            c == '-' || c == '.' || c == ':';
@@ -34,6 +39,8 @@ bool satisfies(std::string_view text, const TextRule& rule) noexcept {
             return std::all_of(text.begin(), text.end(), is_identifier_char);
         case Charset::kLowerSnake:
             return std::all_of(text.begin(), text.end(), is_lower_snake_char);
+        case Charset::kBase64:
+            return text.size() % 4 == 0 && std::all_of(text.begin(), text.end(), is_base64_char);
     }
     return false;
 }

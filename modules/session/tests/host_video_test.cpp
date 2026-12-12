@@ -282,6 +282,44 @@ TEST_F(HostVideoTest, ProgramSceneStartsVideoProcessButBlackDoesNot) {
     EXPECT_EQ(video_process_.starts(), 1);
 }
 
+TEST_F(HostVideoTest, ForwardsProgramStateToVideoProcessOnEveryChange) {
+    build_sample();
+    ASSERT_TRUE(video_process_.last_state);
+    // 番組に出ていなければ黒い画面。ソースは番組に出ていなくても送る（取り込んでおく）。
+    EXPECT_EQ(video_process_.last_state->sources.size(), 2U);
+    EXPECT_FALSE(video_process_.last_state->program);
+
+    // シーンの切り替え（スタジオモードの適用）で、番組のシーンを送る。
+    ASSERT_TRUE(command("video", cp::SetProgramScene{std::string{"scene-1"}}));
+    ASSERT_TRUE(video_process_.last_state->program);
+    EXPECT_EQ(video_process_.last_state->program->id, "scene-1");
+    EXPECT_EQ(video_process_.last_state->program->layers.size(), 2U);
+
+    // 番組に出ているシーンのドラッグも、そのまま番組に出す。
+    const int before = video_process_.state_updates;
+    drag("layer-1", 1, 0.5);
+    EXPECT_EQ(video_process_.state_updates, before + 1);
+    EXPECT_DOUBLE_EQ(video_process_.last_state->program->layers[0].geometry.opacity, 0.5);
+}
+
+TEST_F(HostVideoTest, PreviewSubscriptionStartsVideoProcessWithoutRevision) {
+    const auto revision = video().revision;
+    EXPECT_EQ(command("video", cp::SetVideoPreview{true}), revision);
+    EXPECT_TRUE(video_process_.preview_enabled);
+    EXPECT_EQ(video_process_.starts(), 1);
+    EXPECT_EQ(video().revision, revision);
+
+    // やめるだけなら起動を依頼しない。
+    EXPECT_EQ(command("video", cp::SetVideoPreview{false}), revision);
+    EXPECT_FALSE(video_process_.preview_enabled);
+    EXPECT_EQ(video_process_.starts(), 1);
+
+    // 映像の全体（"video"）だけが対象。
+    build_sample();
+    EXPECT_FALSE(command("src-a", cp::SetVideoPreview{true}));
+    EXPECT_EQ(last_reject_, ErrorCode::kInvalidState);
+}
+
 TEST_F(HostVideoTest, HelloSendsVideoProcessStateAfterProduction) {
     video_process_.set_state(cp::VideoProcessState::kFailed);
     session();

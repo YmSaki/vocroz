@@ -4,6 +4,8 @@
 // 実際のプロセスの起動と監視は pa-engine の VideoProcessSupervisor のテストで確かめる。
 #pragma once
 
+#include <optional>
+
 #include "vocroz/control_protocol/states.h"
 #include "vocroz/session/ports/video_process_control.h"
 
@@ -23,6 +25,22 @@ public:
     [[nodiscard]] control_protocol::VideoProcessState state() const override {
         return state_;
     }
+
+    void update_state(const video::VideoProgramState& state) override {
+        last_state = state;
+        ++state_updates;
+    }
+
+    void set_preview_enabled(bool enabled) override {
+        preview_enabled = enabled;
+    }
+
+    /// 最後に伝えられた番組の状態。
+    std::optional<video::VideoProgramState> last_state;
+    /// update_state() を呼んだ回数。
+    int state_updates = 0;
+    /// 最後に伝えられたプレビューの購読。
+    bool preview_enabled = false;
 
     /// state() が返す状態を決める。
     void set_state(control_protocol::VideoProcessState state) noexcept {

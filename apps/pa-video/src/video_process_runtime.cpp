@@ -4,11 +4,15 @@
 
 #include "video_process_runtime.h"
 
+#include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "vocroz/video/audio_feed_ring.h"
 #include "vocroz/video/link_codec.h"
 #include "vocroz/video/link_messages.h"
+
+#include "video_constants.h"
 
 namespace vocroz::pa_video {
 
@@ -24,6 +28,8 @@ void VideoProcessRuntime::start() {
         return;
     }
     next_heartbeat_ = ports_.clock.now() + video::kHeartbeatInterval;
+    next_renderer_attempt_ = ports_.clock.now();
+    maintain_renderer();
 }
 
 void VideoProcessRuntime::tick() {
@@ -31,6 +37,64 @@ void VideoProcessRuntime::tick() {
         send_heartbeat();
     }
     drain_feed();
+    apply_inbox();
+    maintain_renderer();
+    ports_.pipeline.release_retired();
+    send_reports();
+}
+
+void VideoProcessRuntime::apply_inbox() {
+    std::optional<video::VideoProgramState> state;
+    std::optional<bool> preview;
+    {
+        const std::lock_guard lock(inbox_mutex_);
+        state = std::exchange(inbox_state_, std::nullopt);
+        preview = std::exchange(inbox_preview_, std::nullopt);
+    }
+    if (state) {
+        ports_.pipeline.apply_state(*state);
+    }
+    if (preview) {
+        ports_.pipeline.set_preview_enabled(*preview);
+    }
+}
+
+void VideoProcessRuntime::maintain_renderer() {
+    if (ports_.pipeline.device_lost() && !needs_renderer_) {
+        ports_.logger.log(common::LogLevel::kWarning,
+                          "GPU のデバイスが失われたため、合成の部品を作り直します");
+        needs_renderer_ = true;
+        next_renderer_attempt_ = ports_.clock.now();
+    }
+    if (!needs_renderer_ || ports_.clock.now() < next_renderer_attempt_) {
+        return;
+    }
+    auto renderer = ports_.renderers.create_renderer();
+    if (!renderer) {
+        // GPU のドライバーの更新の途中などで作れないことがある。音声のリングは読み続け、
+        // 間をおいて作り直す。
+        ports_.logger.log(common::LogLevel::kWarning, "GPU のデバイスを作れません");
+        next_renderer_attempt_ = ports_.clock.now() + kRendererRetryInterval;
+        return;
+    }
+    ports_.pipeline.replace_renderer(std::move(*renderer));
+    needs_renderer_ = false;
+}
+
+void VideoProcessRuntime::send_reports() {
+    for (auto& report : ports_.pipeline.take_source_reports()) {
+        send(video::VideoSourceReport{std::move(report.source_id), report.event});
+    }
+    if (const auto jpeg = ports_.pipeline.take_preview()) {
+        send(video::make_preview_frame(*jpeg));
+    }
+}
+
+void VideoProcessRuntime::send(const video::VideoToEngineMessage& message) {
+    if (!ports_.link.send(video::encode_video_to_engine(message))) {
+        // 送れないのはパイプが閉じたとき。pa-engine がいないので終わる。
+        stop_requested_.store(true, std::memory_order_release);
+    }
 }
 
 void VideoProcessRuntime::send_heartbeat() {
@@ -59,17 +123,30 @@ void VideoProcessRuntime::drain_feed() {
 }
 
 void VideoProcessRuntime::on_message(std::string_view message) {
-    const auto decoded = video::decode_engine_to_video(message);
+    auto decoded = video::decode_engine_to_video(message);
     if (!decoded) {
         // 中身は記録しない。
         ports_.logger.log(common::LogLevel::kWarning,
                           "pa-engine からの不正なメッセージを捨てました");
         return;
     }
-    if (std::holds_alternative<video::VideoShutdown>(decoded.value())) {
-        shutdown_received_.store(true, std::memory_order_release);
-        stop_requested_.store(true, std::memory_order_release);
-    }
+    std::visit(
+        [this](auto& m) {
+            using T = std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T, video::VideoShutdown>) {
+                shutdown_received_.store(true, std::memory_order_release);
+                stop_requested_.store(true, std::memory_order_release);
+            } else if constexpr (std::is_same_v<T, video::VideoStateUpdate>) {
+                // 反映はコントロールスレッドで行う。間に合わなければ最新の状態だけを反映する。
+                const std::lock_guard lock(inbox_mutex_);
+                inbox_state_ = std::move(m.state);
+            } else {
+                static_assert(std::is_same_v<T, video::VideoPreviewRequest>);
+                const std::lock_guard lock(inbox_mutex_);
+                inbox_preview_ = m.enabled;
+            }
+        },
+        decoded.value());
 }
 
 void VideoProcessRuntime::on_closed() {

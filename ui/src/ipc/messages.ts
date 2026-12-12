@@ -716,6 +716,11 @@ export type DiscreteCommandBody =
   | { type: "set_program_scene"; scene_id: string | null }
   /** entity_id は "video"。 */
   | { type: "set_video_canvas"; canvas: VideoCanvas }
+  /**
+   * entity_id は "video"。プレビュー（video_preview）を購読するか、やめる。Production Editor の窓が
+   * 開いたら購読し、閉じたらやめる。revision は進まず、ack は今の revision を返す。
+   */
+  | { type: "set_video_preview"; enabled: boolean }
   | { type: "check_update" }
   | { type: "apply_update" };
 
@@ -858,6 +863,16 @@ export interface VideoProcessUpdatedMessage {
 }
 
 /**
+ * 番組の映像のプレビュー。set_video_preview で購読している間、最大 10 fps で届く。観測値なので
+ * revision を持たない。Production Editor の窓以外は無視する（docs/adr/0046-video-architecture.md）。
+ */
+export interface VideoPreviewMessage {
+  type: "video_preview";
+  /** 480×270 の JPEG の Base64。createImageBitmap で Canvas に描く。 */
+  jpeg: string;
+}
+
+/**
  * UI ホスト（親機モードの remote-pa）が pa-engine との経路を失った。pa-engine は送らない。
  * UI は表示しているエンジンの状態を捨て、停止と再接続中を表示する。つながり直したら UI ホストが画面を
  * 読み込み直し、hello からやり直させる（docs/adr/0052-engine-lost-and-unclean-exit.md）。
@@ -899,4 +914,5 @@ export type EngineToUiMessage =
   | NoticeMessage
   | InviteReceivedMessage
   | VideoProcessUpdatedMessage
+  | VideoPreviewMessage
   | EngineLostMessage;

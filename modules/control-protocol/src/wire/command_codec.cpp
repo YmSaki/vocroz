@@ -233,6 +233,13 @@ void read_fields(ObjectReader& r, SetVideoCanvas& command) {
     command.canvas = r.nested<VideoCanvas>("canvas", read_video_canvas);
 }
 
+void write_fields(nlohmann::json& out, const SetVideoPreview& command) {
+    out["enabled"] = command.enabled;
+}
+void read_fields(ObjectReader& r, SetVideoPreview& command) {
+    command.enabled = r.boolean("enabled");
+}
+
 void write_fields(nlohmann::json& out, const SetVideoLayerGeometry& command) {
     out["entity_id"] = command.entity_id;
     out["seq"] = command.seq;
