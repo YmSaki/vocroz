@@ -26,8 +26,10 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include <tlhelp32.h>
 #include <windows.h>
+
+// tlhelp32.h は windows.h の型を使うので、並べ替えられないよう別のブロックに置く。
+#include <tlhelp32.h>
 
 #include "vocroz/audio_core/mixer.h"
 #include "vocroz/control_protocol/ports/message_listener.h"
