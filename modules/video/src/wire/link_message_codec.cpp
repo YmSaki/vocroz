@@ -8,7 +8,15 @@
 //   {"type":"source_status","source_id":"src-a","event":"lost"}
 //                                                            pa-video → pa-engine
 //   {"type":"preview","jpeg":"<Base64>"}                     pa-video → pa-engine
+//   {"type":"recording","path":"C:\\...\\01-Program.mp4","event":"failed","reason":"disk_full"}
+//                                                            pa-video → pa-engine
+//   {"type":"recovered","path":"C:\\...\\01-Program.mp4","outcome":"truncated"}
+//                                                            pa-video → pa-engine
 //   {"type":"shutdown"}                                      pa-engine → pa-video
+//   {"type":"start_recording","path":"C:\\...\\01-Program.mp4"}  pa-engine → pa-video
+//   {"type":"stop_recording"}                                pa-engine → pa-video
+//   {"type":"recover_recording","path":"C:\\...\\01-Program.mp4"}
+//                                                            pa-engine → pa-video
 //   {"type":"set_preview","enabled":true}                    pa-engine → pa-video
 //   {"type":"state",                                         pa-engine → pa-video
 //    "canvas":{"width":1920,"height":1080,"fps":30},
@@ -39,6 +47,7 @@
 
 #include "vocroz/video/constants.h"
 #include "vocroz/video/link_codec.h"
+#include "vocroz/video/recording_paths.h"
 
 #include "detail/base64_utils.h"
 #include "production_rules.h"
@@ -58,6 +67,13 @@ constexpr std::string_view kTypePreview = "preview";
 constexpr std::string_view kTypeShutdown = "shutdown";
 constexpr std::string_view kTypeSetPreview = "set_preview";
 constexpr std::string_view kTypeState = "state";
+constexpr std::string_view kTypeRecording = "recording";
+constexpr std::string_view kTypeRecovered = "recovered";
+constexpr std::string_view kTypeStartRecording = "start_recording";
+constexpr std::string_view kTypeStopRecording = "stop_recording";
+constexpr std::string_view kTypeRecoverRecording = "recover_recording";
+constexpr std::string_view kFieldReason = "reason";
+constexpr std::string_view kFieldOutcome = "outcome";
 constexpr std::string_view kFieldType = "type";
 constexpr std::string_view kFieldProtocolVersion = "protocol_version";
 constexpr std::string_view kFieldSequence = "seq";
@@ -95,6 +111,19 @@ constexpr std::string_view kKindDisplay = "display";
 constexpr std::string_view kEventAcquired = "acquired";
 constexpr std::string_view kEventLost = "lost";
 constexpr std::string_view kEventUnsupported = "unsupported";
+constexpr std::string_view kRecordingStarted = "started";
+constexpr std::string_view kRecordingStopped = "stopped";
+constexpr std::string_view kRecordingFailed = "failed";
+constexpr std::string_view kFailureDiskFull = "disk_full";
+constexpr std::string_view kFailureWriteFailed = "write_failed";
+constexpr std::string_view kFailureWriteStalled = "write_stalled";
+constexpr std::string_view kFailureEncoderUnavailable = "encoder_unavailable";
+constexpr std::string_view kFailureEncodeFailed = "encode_failed";
+constexpr std::string_view kFailureDeviceLost = "device_lost";
+constexpr std::string_view kOutcomeComplete = "complete";
+constexpr std::string_view kOutcomeTruncated = "truncated";
+constexpr std::string_view kOutcomeUnreadable = "unreadable";
+constexpr std::string_view kOutcomeFailed = "failed";
 
 // 大きさを確かめてから、オブジェクトとして読む。
 Decoded<Json> parse_object(std::string_view text) {
@@ -224,6 +253,116 @@ std::optional<SourceStatusEvent> parse_event(std::string_view name) noexcept {
         return SourceStatusEvent::kUnsupported;
     }
     return std::nullopt;
+}
+
+// --- 録画 ---
+
+std::string_view recording_event_name(RecordingEvent event) noexcept {
+    switch (event) {
+        case RecordingEvent::kStarted:
+            return kRecordingStarted;
+        case RecordingEvent::kStopped:
+            return kRecordingStopped;
+        case RecordingEvent::kFailed:
+            return kRecordingFailed;
+    }
+    return kRecordingFailed;
+}
+
+std::optional<RecordingEvent> parse_recording_event(std::string_view name) noexcept {
+    for (const auto event :
+         {RecordingEvent::kStarted, RecordingEvent::kStopped, RecordingEvent::kFailed}) {
+        if (name == recording_event_name(event)) {
+            return event;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string_view failure_name(RecordingFailure failure) noexcept {
+    switch (failure) {
+        case RecordingFailure::kDiskFull:
+            return kFailureDiskFull;
+        case RecordingFailure::kWriteFailed:
+            return kFailureWriteFailed;
+        case RecordingFailure::kWriteStalled:
+            return kFailureWriteStalled;
+        case RecordingFailure::kEncoderUnavailable:
+            return kFailureEncoderUnavailable;
+        case RecordingFailure::kEncodeFailed:
+            return kFailureEncodeFailed;
+        case RecordingFailure::kDeviceLost:
+            return kFailureDeviceLost;
+    }
+    return kFailureEncodeFailed;
+}
+
+std::optional<RecordingFailure> parse_failure(std::string_view name) noexcept {
+    for (const auto failure :
+         {RecordingFailure::kDiskFull, RecordingFailure::kWriteFailed,
+          RecordingFailure::kWriteStalled, RecordingFailure::kEncoderUnavailable,
+          RecordingFailure::kEncodeFailed, RecordingFailure::kDeviceLost}) {
+        if (name == failure_name(failure)) {
+            return failure;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string_view outcome_name(RecoveryOutcome outcome) noexcept {
+    switch (outcome) {
+        case RecoveryOutcome::kComplete:
+            return kOutcomeComplete;
+        case RecoveryOutcome::kTruncated:
+            return kOutcomeTruncated;
+        case RecoveryOutcome::kUnreadable:
+            return kOutcomeUnreadable;
+        case RecoveryOutcome::kFailed:
+            return kOutcomeFailed;
+    }
+    return kOutcomeFailed;
+}
+
+std::optional<RecoveryOutcome> parse_outcome(std::string_view name) noexcept {
+    for (const auto outcome : {RecoveryOutcome::kComplete, RecoveryOutcome::kTruncated,
+                               RecoveryOutcome::kUnreadable, RecoveryOutcome::kFailed}) {
+        if (name == outcome_name(outcome)) {
+            return outcome;
+        }
+    }
+    return std::nullopt;
+}
+
+// 録画のファイルのパスのフィールドを読む。
+std::optional<std::string> read_recording_path(const Json& object) {
+    auto path = read_string(object, kFieldPath);
+    if (!path || !is_valid_recording_path(*path)) {
+        return std::nullopt;
+    }
+    return path;
+}
+
+// 録画の状態の知らせを読む。理由は failed のときだけ持つ。
+Decoded<VideoRecordingReport> read_recording_report(const Json& o) {
+    auto path = read_recording_path(o);
+    const auto event_text = read_string(o, kFieldEvent);
+    const auto event = event_text ? parse_recording_event(*event_text) : std::nullopt;
+    if (!path || !event) {
+        return make_unexpected(LinkDecodeError::kInvalidField);
+    }
+    VideoRecordingReport report{std::move(*path), *event, std::nullopt};
+    if (*event != RecordingEvent::kFailed) {
+        if (!has_exactly(o, {kFieldPath, kFieldEvent})) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        return report;
+    }
+    const auto reason_text = read_string(o, kFieldReason);
+    report.failure = reason_text ? parse_failure(*reason_text) : std::nullopt;
+    if (!has_exactly(o, {kFieldPath, kFieldEvent, kFieldReason}) || !report.failure) {
+        return make_unexpected(LinkDecodeError::kInvalidField);
+    }
+    return report;
 }
 
 // --- 番組の状態 ---
@@ -471,10 +610,22 @@ std::string encode_video_to_engine(const VideoToEngineMessage& message) {
                 out[kFieldType] = kTypeSourceStatus;
                 out[kFieldSourceId] = m.source_id;
                 out[kFieldEvent] = event_name(m.event);
-            } else {
-                static_assert(std::is_same_v<T, VideoPreviewFrame>);
+            } else if constexpr (std::is_same_v<T, VideoPreviewFrame>) {
                 out[kFieldType] = kTypePreview;
                 out[kFieldJpeg] = m.jpeg_base64;
+            } else if constexpr (std::is_same_v<T, VideoRecordingReport>) {
+                out[kFieldType] = kTypeRecording;
+                out[kFieldPath] = m.path;
+                out[kFieldEvent] = recording_event_name(m.event);
+                if (m.event == RecordingEvent::kFailed) {
+                    out[kFieldReason] =
+                        failure_name(m.failure.value_or(RecordingFailure::kEncodeFailed));
+                }
+            } else {
+                static_assert(std::is_same_v<T, VideoRecoveryReport>);
+                out[kFieldType] = kTypeRecovered;
+                out[kFieldPath] = m.path;
+                out[kFieldOutcome] = outcome_name(m.outcome);
             }
         },
         message);
@@ -529,6 +680,22 @@ common::Result<VideoToEngineMessage, LinkDecodeError> decode_video_to_engine(
         }
         return VideoToEngineMessage{VideoPreviewFrame{std::move(*jpeg)}};
     }
+    if (type.value() == kTypeRecording) {
+        auto report = read_recording_report(o);
+        if (!report) {
+            return make_unexpected(report.error());
+        }
+        return VideoToEngineMessage{std::move(report).value()};
+    }
+    if (type.value() == kTypeRecovered) {
+        auto path = read_recording_path(o);
+        const auto outcome_text = read_string(o, kFieldOutcome);
+        const auto outcome = outcome_text ? parse_outcome(*outcome_text) : std::nullopt;
+        if (!has_exactly(o, {kFieldPath, kFieldOutcome}) || !path || !outcome) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        return VideoToEngineMessage{VideoRecoveryReport{std::move(*path), *outcome}};
+    }
     return make_unexpected(LinkDecodeError::kUnknownType);
 }
 
@@ -542,6 +709,14 @@ std::string encode_engine_to_video(const EngineToVideoMessage& message) {
             } else if constexpr (std::is_same_v<T, VideoPreviewRequest>) {
                 out[kFieldType] = kTypeSetPreview;
                 out[kFieldEnabled] = m.enabled;
+            } else if constexpr (std::is_same_v<T, VideoRecordingStart>) {
+                out[kFieldType] = kTypeStartRecording;
+                out[kFieldPath] = m.path;
+            } else if constexpr (std::is_same_v<T, VideoRecordingStop>) {
+                out[kFieldType] = kTypeStopRecording;
+            } else if constexpr (std::is_same_v<T, VideoRecoveryRequest>) {
+                out[kFieldType] = kTypeRecoverRecording;
+                out[kFieldPath] = m.path;
             } else {
                 static_assert(std::is_same_v<T, VideoStateUpdate>);
                 out = write_state(m.state);
@@ -581,6 +756,22 @@ common::Result<EngineToVideoMessage, LinkDecodeError> decode_engine_to_video(
             return make_unexpected(state.error());
         }
         return EngineToVideoMessage{VideoStateUpdate{std::move(state).value()}};
+    }
+    if (type.value() == kTypeStartRecording || type.value() == kTypeRecoverRecording) {
+        auto path = read_recording_path(o);
+        if (!has_exactly(o, {kFieldPath}) || !path) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        if (type.value() == kTypeStartRecording) {
+            return EngineToVideoMessage{VideoRecordingStart{std::move(*path)}};
+        }
+        return EngineToVideoMessage{VideoRecoveryRequest{std::move(*path)}};
+    }
+    if (type.value() == kTypeStopRecording) {
+        if (!has_exactly(o, {})) {
+            return make_unexpected(LinkDecodeError::kInvalidField);
+        }
+        return EngineToVideoMessage{VideoRecordingStop{}};
     }
     return make_unexpected(LinkDecodeError::kUnknownType);
 }

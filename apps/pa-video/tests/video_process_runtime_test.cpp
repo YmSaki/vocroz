@@ -249,6 +249,27 @@ TEST_F(VideoProcessRuntimeTest, SendsPreviewWhileSubscribed) {
     EXPECT_EQ(renderers_.compositor->composed, 1U);
 }
 
+TEST_F(VideoProcessRuntimeTest, AnswersRecordingAndRecoveryAsFailedUntilEncodersAreWired) {
+    link_.set_listener(&runtime_);
+    runtime_.start();
+    link_.deliver(
+        video::encode_engine_to_video(video::VideoRecordingStart{"C:/v/t/01-Program.mp4"}));
+    link_.deliver(video::encode_engine_to_video(video::VideoRecordingStop{}));
+    link_.deliver(
+        video::encode_engine_to_video(video::VideoRecoveryRequest{"C:/v/u/01-Program.mp4"}));
+    // 受信スレッドからは送らず、コントロールスレッドの周期で送る。
+    EXPECT_TRUE(sent_of<video::VideoRecordingReport>().empty());
+    runtime_.tick();
+    EXPECT_EQ(sent_of<video::VideoRecordingReport>(),
+              (std::vector{video::VideoRecordingReport{
+                  "C:/v/t/01-Program.mp4", video::RecordingEvent::kFailed,
+                  video::RecordingFailure::kEncoderUnavailable}}));
+    EXPECT_EQ(sent_of<video::VideoRecoveryReport>(),
+              (std::vector{video::VideoRecoveryReport{"C:/v/u/01-Program.mp4",
+                                                      video::RecoveryOutcome::kFailed}}));
+    EXPECT_FALSE(runtime_.stop_requested());
+}
+
 TEST_F(VideoProcessRuntimeTest, RetriesRendererUntilTheDeviceCanBeCreated) {
     renderers_.fail = true;
     runtime_.start();

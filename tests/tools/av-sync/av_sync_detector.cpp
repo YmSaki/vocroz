@@ -32,12 +32,21 @@ std::vector<double> detect_audio_onsets_ms(std::span<const float> samples, int r
 }
 std::vector<double> detect_video_onsets_ms(std::span<const std::uint8_t> frames, double fps,
                                            const AvSyncDetectorSettings& settings) {
+    std::vector<double> frame_times(frames.size());
+    for (std::size_t i = 0; i < frames.size(); ++i)
+        frame_times[i] = static_cast<double>(i) * kMillisecondsPerSecond / fps;
+    return detect_video_onsets_at_ms(frames, frame_times, settings);
+}
+std::vector<double> detect_video_onsets_at_ms(std::span<const std::uint8_t> frames,
+                                              std::span<const double> frame_times_ms,
+                                              const AvSyncDetectorSettings& settings) {
     std::vector<double> times;
     bool lit = false;
-    for (std::size_t i = 0; i < frames.size(); ++i) {
+    const std::size_t count = std::min(frames.size(), frame_times_ms.size());
+    for (std::size_t i = 0; i < count; ++i) {
         const bool now = frames[i] >= settings.video_threshold;
         if (now && !lit)
-            times.push_back(static_cast<double>(i) * kMillisecondsPerSecond / fps);
+            times.push_back(frame_times_ms[i]);
         lit = now;
     }
     return times;

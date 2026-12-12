@@ -30,9 +30,11 @@ add_library(vocroz_av_sync STATIC
   av-sync/av_sync_detector.cpp
   av-sync/wav_file.cpp
   av-sync/y4m_file.cpp
-  av-sync/av_sync_measurement.cpp)
+  av-sync/av_sync_measurement.cpp
+  av-sync/mp4_timeline.cpp)
 target_include_directories(vocroz_av_sync PUBLIC av-sync)
-target_link_libraries(vocroz_av_sync PUBLIC vocroz::common)
+# 録画ファイル（fragmented MP4）の読み取りは video の読み手を使う（形式の知識を 1 か所に保つ）。
+target_link_libraries(vocroz_av_sync PUBLIC vocroz::common vocroz::video)
 vocroz_set_warnings(vocroz_av_sync)
 
 add_executable(vocroz-av-sync av-sync/main.cpp)
@@ -44,7 +46,8 @@ vocroz_add_unit_test(av_sync_tests
   av-sync/av_sync_detector_test.cpp
   av-sync/wav_file_test.cpp
   av-sync/y4m_file_test.cpp
-  av-sync/av_sync_measurement_test.cpp)
+  av-sync/av_sync_measurement_test.cpp
+  av-sync/mp4_timeline_test.cpp)
 target_link_libraries(av_sync_tests PRIVATE vocroz_av_sync)
 
 # 落ちる、止まる、遅延を報告する試験用の VST3（Issue #170）。製品とインストーラーには含めない。

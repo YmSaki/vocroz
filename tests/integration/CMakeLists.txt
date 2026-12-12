@@ -8,5 +8,8 @@ vocroz_add_unit_test(integration_tests
   control_faults_test.cpp
   ensemble_test.cpp
   latency_test.cpp
-  media_faults_test.cpp)
-target_link_libraries(integration_tests PRIVATE vocroz::test_harness)
+  media_faults_test.cpp
+  video_recording_av_sync_test.cpp)
+# 録画の A/V 同期の結合テストは、録画（video）とそのフェイク、A/V 同期の計測（tests/tools）を使う。
+target_link_libraries(integration_tests PRIVATE vocroz::test_harness vocroz::video_fakes
+                                                vocroz_av_sync)

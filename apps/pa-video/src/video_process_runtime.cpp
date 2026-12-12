@@ -82,6 +82,14 @@ void VideoProcessRuntime::maintain_renderer() {
 }
 
 void VideoProcessRuntime::send_reports() {
+    std::vector<video::VideoToEngineMessage> replies;
+    {
+        const std::lock_guard lock(inbox_mutex_);
+        replies.swap(inbox_replies_);
+    }
+    for (const auto& reply : replies) {
+        send(reply);
+    }
     for (auto& report : ports_.pipeline.take_source_reports()) {
         send(video::VideoSourceReport{std::move(report.source_id), report.event});
     }
@@ -140,10 +148,25 @@ void VideoProcessRuntime::on_message(std::string_view message) {
                 // 反映はコントロールスレッドで行う。間に合わなければ最新の状態だけを反映する。
                 const std::lock_guard lock(inbox_mutex_);
                 inbox_state_ = std::move(m.state);
-            } else {
-                static_assert(std::is_same_v<T, video::VideoPreviewRequest>);
+            } else if constexpr (std::is_same_v<T, video::VideoPreviewRequest>) {
                 const std::lock_guard lock(inbox_mutex_);
                 inbox_preview_ = m.enabled;
+            } else if constexpr (std::is_same_v<T, video::VideoRecordingStart>) {
+                // エンコーダーと録画ファイルの部品をまだ組み込んでいないので、録画は始めずに
+                // 失敗を返す。pa-engine は録画を STOPPED のままにして利用者に知らせる。
+                const std::lock_guard lock(inbox_mutex_);
+                inbox_replies_.emplace_back(
+                    video::VideoRecordingReport{std::move(m.path), video::RecordingEvent::kFailed,
+                                                video::RecordingFailure::kEncoderUnavailable});
+            } else if constexpr (std::is_same_v<T, video::VideoRecoveryRequest>) {
+                // 同じ理由で、復旧も行わずに失敗を返す。目印は残るので、組み込んだ後の起動で
+                // 復旧できる。
+                const std::lock_guard lock(inbox_mutex_);
+                inbox_replies_.emplace_back(
+                    video::VideoRecoveryReport{std::move(m.path), video::RecoveryOutcome::kFailed});
+            } else {
+                // 録画していないので、止めるものがない。
+                static_assert(std::is_same_v<T, video::VideoRecordingStop>);
             }
         },
         decoded.value());

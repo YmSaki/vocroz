@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 // 光とクリックの試験素材を作り、時間差を測ります。
-// 使い方: vocroz-av-sync generate --out-dir DIR / measure --video VIDEO --audio AUDIO
+// 使い方: vocroz-av-sync generate --out-dir DIR / measure --video VIDEO --audio AUDIO [--mp4 FILE]
 #include <charconv>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <string_view>
 
 #include "av_sync_measurement.h"
 #include "av_sync_pattern.h"
+#include "mp4_timeline.h"
 #include "wav_file.h"
 #include "y4m_file.h"
 
@@ -19,7 +21,7 @@ using Options = std::map<std::string_view, std::string_view>;
 int usage() {
     std::cerr << "Usage: vocroz-av-sync generate --out-dir DIR [--seconds N] [--fps N] "
                  "[--interval-ms N] [--audio-offset-ms N]\n"
-              << "       vocroz-av-sync measure --video FILE --audio FILE\n";
+              << "       vocroz-av-sync measure --video FILE --audio FILE [--mp4 FILE]\n";
     return 1;
 }
 int generate(Options opts) {
@@ -68,11 +70,25 @@ int generate(Options opts) {
     return 0;
 }
 int measure(const Options& opts) {
-    if (opts.size() != 2 || !opts.contains("--video") || !opts.contains("--audio"))
+    const bool with_mp4 = opts.contains("--mp4");
+    if (opts.size() != (with_mp4 ? 3U : 2U) || !opts.contains("--video") ||
+        !opts.contains("--audio"))
         return usage();
-    auto result = measure_files(opts.at("--video"), opts.at("--audio"), {});
+    std::optional<Mp4MediaTimes> times;
+    if (with_mp4) {
+        auto read = read_mp4_media_times(opts.at("--mp4"));
+        if (!read) {
+            std::cerr << "Cannot read recording timeline\n";
+            return 2;
+        }
+        times = std::move(read).value();
+    }
+    auto result =
+        measure_files(opts.at("--video"), opts.at("--audio"), {}, times ? &*times : nullptr);
     if (!result) {
-        std::cerr << "Cannot read measurement files\n";
+        std::cerr << (result.error() == AvSyncMeasurementError::kFrameCountMismatch
+                          ? "Video frame count differs from recording\n"
+                          : "Cannot read measurement files\n");
         return 2;
     }
     const auto& [report, s] = result.value();

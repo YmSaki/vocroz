@@ -182,6 +182,7 @@ void VideoPipeline::start_source(SourceEntry& entry) {
         case VideoIoError::kSourceUnavailable:
         case VideoIoError::kBufferFull:
         case VideoIoError::kWriteFailed:
+        case VideoIoError::kDiskFull:
         case VideoIoError::kConnectionFailed:
         case VideoIoError::kEncodeFailed:
             // 対象が見つからない、読めない。ほかの対象へは切り替えず LOST にする。

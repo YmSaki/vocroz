@@ -8,6 +8,7 @@
 #include "vocroz/common/result.h"
 
 #include "av_sync_detector.h"
+#include "mp4_timeline.h"
 
 namespace vocroz::tools {
 /// 計測の誤り。
@@ -16,6 +17,8 @@ enum class AvSyncMeasurementError {
     kVideoFile,
     /// 音声ファイルを読めない
     kAudioFile,
+    /// 録画ファイルのフレームの数が映像ファイルと合わない（変換でフレームが増減した）
+    kFrameCountMismatch,
 };
 
 /// 計測の結果（組ごとのずれと、その統計）。
@@ -25,7 +28,9 @@ struct AvSyncMeasurement {
 };
 
 /// 映像と音声の順でファイルを読み、対応と統計を返します。
+/// times を渡すと、映像の n 番目のフレームの時刻と音声の先頭の時刻を録画ファイルの時刻にします
+/// （渡さなければ、映像は一定のフレームレート、音声は 0 から始まるとみなします）。
 [[nodiscard]] common::Result<AvSyncMeasurement, AvSyncMeasurementError> measure_files(
     const std::filesystem::path& video_path, const std::filesystem::path& audio_path,
-    const AvSyncDetectorSettings& settings);
+    const AvSyncDetectorSettings& settings, const Mp4MediaTimes* times = nullptr);
 }  // namespace vocroz::tools

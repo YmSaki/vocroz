@@ -115,6 +115,8 @@ private:
     std::mutex inbox_mutex_;
     std::optional<video::VideoProgramState> inbox_state_;
     std::optional<bool> inbox_preview_;
+    // 受信スレッドが預けた、コントロールスレッドから送る返事（録画と復旧の結果）。
+    std::vector<video::VideoToEngineMessage> inbox_replies_;
 };
 
 }  // namespace vocroz::pa_video

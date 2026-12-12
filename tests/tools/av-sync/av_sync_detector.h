@@ -51,6 +51,12 @@ struct AvSyncStats {
 [[nodiscard]] std::vector<double> detect_video_onsets_ms(std::span<const std::uint8_t> frame_lumas,
                                                          double fps,
                                                          const AvSyncDetectorSettings& settings);
+/// 暗から明に変わったフレームの時刻をミリ秒で返します。フレームの時刻は frame_times_ms で与えます
+/// （録画ファイルのフレームごとの表示時刻。フレームが落ちて間隔が一定でない映像に使います）。
+/// frame_times_ms の数は frame_lumas と同じにしてください。
+[[nodiscard]] std::vector<double> detect_video_onsets_at_ms(
+    std::span<const std::uint8_t> frame_lumas, std::span<const double> frame_times_ms,
+    const AvSyncDetectorSettings& settings);
 /// 時刻順の光に最も近い未使用の音を対応づけます。
 [[nodiscard]] AvSyncReport pair_onsets(std::span<const double> video_onsets_ms,
                                        std::span<const double> audio_onsets_ms,

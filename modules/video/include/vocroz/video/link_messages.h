@@ -3,17 +3,19 @@
 // pa-engine と pa-video の間の制御のパイプで運ぶメッセージの DTO と、死活監視の約束の値
 // （docs/adr/0046-video-architecture.md）。JSON の形は src/wire/link_message_codec で 1 か所に
 // 定義し、両方のプロセスで同じコードを使う（AGENTS.md 4.4）。
-// 録画、外部出力、統計などのメッセージは、それを使う WP で足す。
+// 外部出力、統計などのメッセージは、それを使う WP で足す。
 #pragma once
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
 
 #include "vocroz/video/program_state.h"
+#include "vocroz/video/recording_status.h"
 #include "vocroz/video/source_status.h"
 
 namespace vocroz::video {
@@ -21,7 +23,8 @@ namespace vocroz::video {
 /// メッセージの形式の版。形式を変えたら上げる。pa-engine と pa-video は同じフォルダから起動する
 /// ので普通は一致するが、食い違ったら pa-engine はその pa-video を使わない。
 /// 2: 番組の状態、プレビュー、ソースの取り込みの状態を足した（V5）。
-inline constexpr std::uint32_t kLinkProtocolVersion = 2;
+/// 3: 録画の開始と停止、録画の状態、異常終了した録画の復旧を足した（V7）。
+inline constexpr std::uint32_t kLinkProtocolVersion = 3;
 
 /// 1 メッセージの JSON の大きさの上限。パイプのフレーミング（ipc）の上限
 /// （control_protocol::kMaxMessageBytes、64 KiB）と同じにする。
@@ -85,11 +88,56 @@ struct VideoPreviewFrame {
     friend bool operator==(const VideoPreviewFrame&, const VideoPreviewFrame&) = default;
 };
 
+/// 録画を始める求め（start_recording）。pa-engine がメディアフォルダの中にテイクのフォルダを作り、
+/// その中のファイルのパスを渡す。pa-video はファイルと録画中の目印を作り、番組の映像と、
+/// 共有メモリのリングの音声を書く。結果は VideoRecordingReport で知らせる。
+/// pa-video は起動時と起動し直した後は録画していない（自動では再開しない）。
+struct VideoRecordingStart {
+    /// 録画のファイルの絶対パス（UTF-8）。is_valid_recording_path() を満たす。
+    std::string path;
+    friend bool operator==(const VideoRecordingStart&, const VideoRecordingStart&) = default;
+};
+
+/// 録画を止める求め（stop_recording）。録画していなければ何もしない。
+struct VideoRecordingStop {
+    friend bool operator==(const VideoRecordingStop&, const VideoRecordingStop&) = default;
+};
+
+/// 異常終了した録画の復旧の求め（recover_recording）。pa-engine は起動時と、録画中の pa-video が
+/// 落ちた後に、目印の残っている録画のファイルを 1 つずつ渡す。結果は VideoRecoveryReport で
+/// 知らせる。
+struct VideoRecoveryRequest {
+    /// 録画のファイルの絶対パス（UTF-8）。is_valid_recording_path() を満たす。
+    std::string path;
+    friend bool operator==(const VideoRecoveryRequest&, const VideoRecoveryRequest&) = default;
+};
+
+/// 録画の状態の知らせ（recording）。
+struct VideoRecordingReport {
+    /// 録画のファイルのパス（VideoRecordingStart で受け取ったもの）。
+    std::string path;
+    RecordingEvent event = RecordingEvent::kStopped;
+    /// kFailed のときの理由。ほかの event では std::nullopt。
+    std::optional<RecordingFailure> failure;
+    friend bool operator==(const VideoRecordingReport&, const VideoRecordingReport&) = default;
+};
+
+/// 復旧の結果の知らせ（recovered）。
+struct VideoRecoveryReport {
+    /// 録画のファイルのパス（VideoRecoveryRequest で受け取ったもの）。
+    std::string path;
+    RecoveryOutcome outcome = RecoveryOutcome::kFailed;
+    friend bool operator==(const VideoRecoveryReport&, const VideoRecoveryReport&) = default;
+};
+
 /// pa-video から pa-engine へのメッセージ。
 using VideoToEngineMessage =
-    std::variant<VideoHello, VideoHeartbeat, VideoSourceReport, VideoPreviewFrame>;
+    std::variant<VideoHello, VideoHeartbeat, VideoSourceReport, VideoPreviewFrame,
+                 VideoRecordingReport, VideoRecoveryReport>;
 
 /// pa-engine から pa-video へのメッセージ。
-using EngineToVideoMessage = std::variant<VideoShutdown, VideoStateUpdate, VideoPreviewRequest>;
+using EngineToVideoMessage =
+    std::variant<VideoShutdown, VideoStateUpdate, VideoPreviewRequest, VideoRecordingStart,
+                 VideoRecordingStop, VideoRecoveryRequest>;
 
 }  // namespace vocroz::video

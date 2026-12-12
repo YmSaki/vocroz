@@ -21,12 +21,21 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - 録画と外部出力の音声を `pa-engine` から `pa-video` へ渡す共有メモリのリング（`AudioFeedRing`）。オーディオスレッドが書き、`pa-video` のエンコードスレッドが読むロックフリーの SPSC。満杯なら書き手は待たずに捨てて数える。ブロックの先頭のサンプル位置と、サンプル位置と QPC の組（seqlock）を添える
 - `pa-engine` と `pa-video` の間の制御のパイプのメッセージと、その JSON の検証（`src/wire/link_message_codec`）。
   `pa-video` から `hello`、`heartbeat`、`source_status`（ソースの取り込みの状態）、`preview`（プレビューの JPEG の Base64）、
-  `pa-engine` から `shutdown`、`state`（番組の状態）、`set_preview`（プレビューの購読）。番組の状態は `VideoProduction` と同じ規則で検証する
+  `pa-engine` から `shutdown`、`state`（番組の状態）、`set_preview`（プレビューの購読）。番組の状態は `VideoProduction` と同じ規則で検証する。
+  録画は `pa-engine` から `start_recording`（ファイルのパス）、`stop_recording`、`recover_recording`（目印の残ったファイル）、
+  `pa-video` から `recording`（`started`、`stopped`、`failed` と失敗の理由）、`recovered`（`complete`、`truncated`、`unreadable`、`failed`）
 - `pa-video` へ送る番組の状態: `VideoProgramState`、`make_program_state()`。キャンバス、すべてのソース、番組のシーン、メディアフォルダ
 - `pa-video` の中のパイプライン: `VideoPipeline`。コントロールスレッドが番組の状態に合わせてソースの取り込みを始め、やめ
   （`FrameSourceFactory`）、合成スレッドが周期ごとに最新のフレームを集めて合成し（`Compositor`）、エンコーダーの待ち行列
   （`ComposedFrameQueue`、2 フレーム）とプレビュー（`PreviewEncoder`、10 fps まで）へ渡す。合成スレッドはほかのスレッドを待たず、
   設定は `try_lock` で取り込む。GPU のデバイスが失われたら知らせ、コントロールスレッドが部品を作り直す
+- 録画: `VideoRecorder`。エンコードスレッドが待ち行列のフレームと共有メモリのリングの音声をエンコードし
+  （`RecordingEncoderFactory`、`VideoEncoder`、`AudioEncoder`）、フレームの QPC を `SampleClockMapper` で音声のサンプル位置に写して
+  両方のトラックを同じ時間軸に置く。音声の欠けた区間は無音で埋め、映像と音声の長さをそろえる。
+  録画の書き出しスレッドが fragmented MP4 を書き（`RecordingStorage`、`RecordingFile`）、書き出しが 4 秒止まったら `WRITE_STALLED` で止める
+- fragmented MP4: `RecordingMuxer`（フレームを IDR ごとの 1 秒の断片にまとめる）、`src/wire/fmp4_writer`（箱の組み立て）、
+  `src/wire/fmp4_reader`（`scan_fmp4()` で完全な断片の終わりを探し、`read_fmp4_timeline()` でサンプルの時刻を読む）。
+  異常終了の後は、ファイルの横の目印（`.partial`）を手がかりに最後の完全な断片の終わりで切り詰める（`truncate_to_last_fragment()`）
 
 持たない責務: コマンドの適用と UI への通知（`session`）、UI とのメッセージの形式（`control-protocol`）、
 画面の取り込み、合成、エンコード、ファイル、配信の実装（`video-io`）。
@@ -42,14 +51,19 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 | `vocroz/video/sample_clock_mapper.h` | `SampleClockMapper`、`fit_clock_map()` | 対象外 |
 | `vocroz/video/frame_drop_policy.h` | `FrameDropPolicy`、`CompositionClock` | 対象外 |
 | `vocroz/video/frame_ref.h`、`video_io_error.h`、`constants.h` | フレームの参照、ポートのエラー、上限と単位 | 対象外 |
-| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`FrameSourceFactory`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`StreamPublisher` | 対象外 |
+| `vocroz/video/ports/` | `FrameSource`、`FrameSourceListener`、`FrameSourceFactory`、`CaptureTargetCatalog`、`Compositor`、`PreviewEncoder`、`VideoEncoder`、`AudioEncoder`、`RecordingFile`、`RecordingStorage`、`RecordingEncoderFactory`、`StreamPublisher` | 対象外 |
 | `vocroz/video/program_state.h` | `VideoProgramState`、`make_program_state()` | 対象外 |
 | `vocroz/video/video_pipeline.h` | `VideoPipeline`、`PipelineStats`、`SourceReport` | 対象外（`pa-video` のコントロールスレッドと合成スレッド） |
 | `vocroz/video/composed_frame_queue.h` | `ComposedFrameQueue`、`ComposedFrame`（合成スレッドからエンコードスレッドへの待ち行列。満杯なら待たずに捨てる） | 対象外 |
 | `vocroz/video/audio_feed_ring.h` | `AudioFeedRing`（共有メモリの上のリングの作成と検証。`required_bytes()`、`create()`、`attach()`、`dropped_blocks()`）、`AudioFeedError`、リングの大きさの定数 | 対象外（コントロールスレッドで作る） |
 | `vocroz/video/audio_feed_writer.h` | `AudioFeedWriter`（`audio_core::TimedAudioStreamSink` の実装。`pa-engine` のストリームタップの渡し先） | `push_stereo()` だけ呼び出し可能 |
 | `vocroz/video/audio_feed_reader.h` | `AudioFeedReader`、`AudioFeedBlock`（`pa-video` の読み手。`read()`、`read_anchor()`、`dropped_blocks()`） | 対象外 |
-| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoSourceReport`、`VideoPreviewFrame`、`VideoShutdown`、`VideoStateUpdate`、`VideoPreviewRequest`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion`（2） | 対象外 |
+| `vocroz/video/link_messages.h` | `VideoHello`、`VideoHeartbeat`、`VideoSourceReport`、`VideoPreviewFrame`、`VideoShutdown`、`VideoStateUpdate`、`VideoPreviewRequest`、`VideoRecordingStart`、`VideoRecordingStop`、`VideoRecoveryRequest`、`VideoRecordingReport`、`VideoRecoveryReport`、`kHeartbeatInterval`（500 ms）、`kHeartbeatTimeout`（3 秒）、`kLinkProtocolVersion`（3） | 対象外 |
+| `vocroz/video/video_recorder.h` | `VideoRecorder`（録画。コントロールスレッド、エンコードスレッド、録画の書き出しスレッドの 3 つから呼ぶ）、`recording_video_bitrate()`、`kRecordingAudioBitrate` | 対象外 |
+| `vocroz/video/recording_muxer.h` | `RecordingMuxer`、`plan_recording_audio()` | 対象外 |
+| `vocroz/video/recording_paths.h`、`recording_status.h` | 録画ファイルの名前と目印のパス、録画と復旧の結果の値 | 対象外 |
+| `vocroz/video/recording_recovery.h` | `truncate_to_last_fragment()` | 対象外 |
+| `vocroz/video/fmp4_reader.h` | `scan_fmp4()`、`read_fmp4_timeline()`（復旧と、試験ツールの読み取り） | 対象外 |
 | `vocroz/video/link_codec.h` | `encode_video_to_engine()`、`decode_video_to_engine()`、`encode_engine_to_video()`、`decode_engine_to_video()`、`make_preview_frame()`、`LinkDecodeError` | 対象外 |
 
 ### 共有メモリのリング
@@ -73,4 +87,9 @@ OS の API と JUCE は呼ばず、捕まえる、合成する、エンコード
 - `tests/program_state_test.cpp`: `pa-video` へ送る状態の作り方
 - `tests/video_pipeline_test.cpp`: 合成の周期、シーンの切り替え、配置と Z-order、喪失したソース、フレームを捨てる規則、プレビューの頻度、デバイスの喪失からの作り直し
 - `tests/composed_frame_queue_test.cpp`、`tests/base64_utils_test.cpp`: 待ち行列と Base64
-- `tests/fuzz/link_codec_fuzz.cpp`: メッセージのデコードのファジング
+- `tests/fmp4_writer_test.cpp`、`tests/fmp4_reader_test.cpp`、`tests/h264_nal_utils_test.cpp`: 箱の形、読み戻し、壊れたファイルと途中で切れたファイル
+- `tests/recording_muxer_test.cpp`、`tests/recording_recovery_test.cpp`、`tests/recording_paths_test.cpp`: 断片の区切り方、音声の欠けの埋め方、復旧の切り詰め
+- `tests/video_recorder_test.cpp`: 開始と停止、時刻の写し方、エンコーダーとファイルの失敗、書き出しの停滞、復旧（`tests/support/recording_rig.h` で 3 つのスレッドの代わりに周期を回す）
+- `tests/fuzz/link_codec_fuzz.cpp`、`tests/fuzz/fmp4_reader_fuzz.cpp`: メッセージのデコードと MP4 の読み取りのファジング
+
+映像と音声の同期の許容値は、トップレベルの結合テスト（`tests/integration/video_recording_av_sync_test.cpp`）で確かめる。
