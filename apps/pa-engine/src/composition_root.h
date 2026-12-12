@@ -81,10 +81,12 @@
 #include "plugin_scan_worker.h"
 #include "port_mapping_worker.h"
 #include "rendezvous_id_tap.h"
+#include "run_record_file.h"
 #include "session_peer_events.h"
 #include "thread_peer_send_scheduler.h"
 #include "ui_event_publisher.h"
 #include "ui_message_receiver.h"
+#include "unclean_exit_notice.h"
 #include "video_link_receiver.h"
 #include "video_process_supervisor.h"
 #include "win/execution_state_sleep_inhibitor.h"
@@ -165,6 +167,10 @@ private:
     JuceMessageThread juce_thread_;
 #endif
     std::optional<win::Win32NamedMutex> instance_lock_;
+    // 実行の記録。単一起動の印を取った後に作り、前回の異常終了の判定と正常終了の印に使う
+    // （docs/adr/0052-engine-lost-and-unclean-exit.md）。
+    std::optional<RunRecordFile> run_record_;
+    PreviousExit previous_exit_ = PreviousExit::kNoRecord;
     std::optional<win::Win32NamedMutex> session_lock_;
     win::ExecutionStateSleepInhibitor sleep_inhibitor_;
     std::unique_ptr<control_protocol::MessageChannel> ui_channel_;
@@ -265,6 +271,9 @@ private:
     DisabledVideoProcessControl disabled_video_process_;
     std::unique_ptr<VideoLinkReceiver> video_link_receiver_;
     std::unique_ptr<session::HostSession> session_;
+    // 前回の異常終了を、最初の hello の後に UI へ知らせる。ui_receiver_ が使うので、それより前に
+    // 宣言する（後に破棄する）。
+    std::unique_ptr<UncleanExitNotice> unclean_exit_notice_;
     std::unique_ptr<UiMessageReceiver> ui_receiver_;
 
 #if defined(VOCROZ_PA_ENGINE_HAS_JUCE)

@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <functional>
 
-#include "persistence_constants.h"
+#include "vocroz/persistence/crash_dump_names.h"
 
 namespace vocroz::persistence {
 
@@ -15,8 +15,7 @@ std::vector<std::string> select_stale_crash_dumps(const std::vector<std::string>
                                                   std::string_view file_prefix, std::size_t keep) {
     std::vector<std::string> dumps;
     for (const auto& name : file_names) {
-        if (name.size() > file_prefix.size() + kCrashDumpExtension.size() &&
-            name.starts_with(file_prefix) && name.ends_with(kCrashDumpExtension)) {
+        if (is_crash_dump_name(name, file_prefix)) {
             dumps.push_back(name);
         }
     }

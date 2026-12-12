@@ -38,16 +38,20 @@ add_library(pa_engine_core STATIC
   src/playout_source.cpp
   src/plugin_scan_worker.cpp
   src/port_mapping_worker.cpp
+  src/previous_exit.cpp
   src/rendezvous_id_tap.cpp
+  src/run_record_file.cpp
   src/session_peer_events.cpp
   src/stderr_logger.cpp
   src/thread_peer_send_scheduler.cpp
   src/ui_event_publisher.cpp
   src/ui_message_receiver.cpp
+  src/unclean_exit_notice.cpp
   src/video_process_supervisor.cpp)
 target_include_directories(pa_engine_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(pa_engine_core PUBLIC
   vocroz::network
+  vocroz::persistence
   vocroz::session
   vocroz::video
   vocroz::transport
@@ -118,10 +122,13 @@ if(VOCROZ_BUILD_TESTS)
     tests/peer_receive_relay_test.cpp
     tests/plugin_scan_worker_test.cpp
     tests/port_mapping_worker_test.cpp
+    tests/previous_exit_test.cpp
     tests/rendezvous_id_tap_test.cpp
+    tests/run_record_file_test.cpp
     tests/thread_peer_send_scheduler_test.cpp
     tests/ui_event_publisher_test.cpp
     tests/ui_message_receiver_test.cpp
+    tests/unclean_exit_notice_test.cpp
     tests/video_process_failure_test.cpp
     tests/video_process_supervisor_test.cpp)
   target_link_libraries(pa_engine_tests PRIVATE

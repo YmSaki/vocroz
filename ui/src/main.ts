@@ -20,6 +20,7 @@ import {
   connectPluginNotices,
 } from "./screens/shared/feedback";
 import { ClientStore } from "./state/client-store";
+import { EngineLinkStore } from "./state/engine-link-store";
 import { InviteStore } from "./state/invite-store";
 import { LinkStatsStore } from "./state/link-stats-store";
 import { MeterStore } from "./state/meter-store";
@@ -83,10 +84,14 @@ async function main(): Promise<void> {
     );
   } else {
     const store = new MixerStore();
+    // UI ホストがエンジンを失ったことを知らせたら、各画面は古い状態の代わりに停止の表示を出す
+    // （docs/adr/0052-engine-lost-and-unclean-exit.md）。
+    const engineLink = new EngineLinkStore();
     const linkStats = new LinkStatsStore();
     const plugins = new PluginStore();
     client.subscribe((message) => {
       store.apply(message);
+      engineLink.apply(message);
       plugins.apply(message);
       if (message.type === "link_stats") linkStats.apply(message);
     });
@@ -99,6 +104,7 @@ async function main(): Promise<void> {
         h(MediaScreen, {
           client,
           store,
+          engineLink,
           toasts,
           onClose: () => windows.close(),
           inOwnWindow: true,
@@ -113,6 +119,7 @@ async function main(): Promise<void> {
         h(RoutingScreen, {
           client,
           store,
+          engineLink,
           plugins,
           optimistic,
           toasts,
@@ -137,6 +144,7 @@ async function main(): Promise<void> {
         h(MixerScreen, {
           client,
           store,
+          engineLink,
           optimistic,
           meters,
           linkStats,
@@ -148,11 +156,19 @@ async function main(): Promise<void> {
       );
     const showRouting = (): void =>
       render(
-        h(RoutingScreen, { client, store, plugins, optimistic, toasts, onClose: showMixer }),
+        h(RoutingScreen, {
+          client,
+          store,
+          engineLink,
+          plugins,
+          optimistic,
+          toasts,
+          onClose: showMixer,
+        }),
         root,
       );
     const showMedia = (): void =>
-      render(h(MediaScreen, { client, store, toasts, onClose: showMixer }), root);
+      render(h(MediaScreen, { client, store, engineLink, toasts, onClose: showMixer }), root);
     showMixer();
   }
   // 購読をつないでから全状態を要求し、スナップショットを取りこぼさないようにする。

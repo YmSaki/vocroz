@@ -178,6 +178,10 @@ CompositionRoot::~CompositionRoot() {
 
 int CompositionRoot::run() {
     if (const auto failed = start()) {
+        // 起動の失敗は異常終了ではないので、次の起動で警告しないよう正常終了の印を書く。
+        if (run_record_) {
+            run_record_->mark_clean();
+        }
         return *failed;
     }
     win::install_console_stop_signal(loop_);
@@ -185,6 +189,11 @@ int CompositionRoot::run() {
     loop_.run(kControlTickInterval, [this] { on_tick(); });
     win::uninstall_console_stop_signal();
     shutdown();
+    // 印は後始末を終えてから書く。これより後（破棄の途中）に落ちたときは、記録より新しい
+    // クラッシュダンプで異常終了と判定する（previous_exit.h）。
+    if (run_record_) {
+        run_record_->mark_clean();
+    }
     logger_->log(common::LogLevel::kInfo, "エンジンを終了しました");
     return exit_code_;
 }
@@ -194,8 +203,8 @@ std::optional<int> CompositionRoot::start() {
         logger_->log(common::LogLevel::kError, "データフォルダを決められないか、作れません");
         return kExitFatal;
     }
-    persistence::install_minidump_crash_handler(persistence::crash_dump_directory(data_dir_),
-                                                kCrashDumpProcessName, *logger_);
+    const auto crash_dir = persistence::crash_dump_directory(data_dir_);
+    persistence::install_minidump_crash_handler(crash_dir, kCrashDumpProcessName, *logger_);
 
     const auto pipe_name = ipc::engine_pipe_name(data_dir_);
     if (!pipe_name) {
@@ -210,6 +219,12 @@ std::optional<int> CompositionRoot::start() {
                                                                         : kExitFatal;
     }
     instance_lock_.emplace(std::move(instance).value());
+    // 前回の終わり方は、同じデータフォルダのエンジンが自分だけになってから読み、書き換える。
+    run_record_.emplace(data_dir_ / kRunRecordFileName, crash_dir, *logger_);
+    previous_exit_ = run_record_->begin();
+    if (previous_exit_ == PreviousExit::kUnclean) {
+        logger_->log(common::LogLevel::kWarning, "前回のエンジンは正常に終了しませんでした");
+    }
 
     // 乱数が使えないと招待トークンと再接続トークンが推測できる値になるので、起動しない。
     if (!CryptoSecureRandom::is_available()) {
@@ -306,11 +321,13 @@ std::optional<int> CompositionRoot::start() {
     }
 
     // UI の受け付けは、session が初期状態（全ミュート）になってから始める。
+    unclean_exit_notice_ = std::make_unique<UncleanExitNotice>(*ui_publisher_, previous_exit_);
     ui_receiver_ = std::make_unique<UiMessageReceiver>(
         loop_,
         [this](const control_protocol::UiToEngineMessage& message) {
             ui_publisher_->note_ui_message_received();
             session_->handle_ui_message(message);
+            unclean_exit_notice_->after_ui_message(message);
         },
         *logger_);
     ui_channel_->set_listener(ui_receiver_.get());

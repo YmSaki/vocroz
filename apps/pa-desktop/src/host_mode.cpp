@@ -10,6 +10,8 @@
 
 #include <juce_events/juce_events.h>
 
+#include "vocroz/control_protocol/events.h"
+#include "vocroz/control_protocol/json_codec.h"
 #include "vocroz/ipc/factories.h"
 #include "vocroz/webui/factories.h"
 
@@ -263,6 +265,12 @@ void HostMode::on_engine_lost() {
     }
     logger_.log(common::LogLevel::kWarning, "エンジンとの接続が切れました。つなぎ直します");
     detach();
+    // 開いている窓に、表示しているエンジンの状態が古くなったことを知らせる。UI は状態を捨てて
+    // 停止と再接続中を表示し、コマンドを送らなくなる。つながり直したら、on_engine_attached() の
+    // reload() で hello からやり直させる（docs/adr/0052-engine-lost-and-unclean-exit.md）。
+    // 中継を止めた後に送るので、エンジンからの古いメッセージがこの知らせを追い越さない。
+    // 送れないのは読み込み中の窓だけで、その窓は読み込み後の hello に応答がないまま待つ。
+    (void)windows_.send(control_protocol::encode_engine_to_ui(control_protocol::EngineLost{}));
     attacher_.begin();
 }
 

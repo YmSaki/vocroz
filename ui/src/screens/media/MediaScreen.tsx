@@ -7,9 +7,11 @@
 import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type { ChannelStrip, RoutingBus } from "../../ipc/messages";
+import type { EngineLinkStore } from "../../state/engine-link-store";
 import type { MixerStore } from "../../state/mixer-store";
 import type { ToastStore } from "../../state/toast-store";
 import { useStore } from "../../state/use-store";
+import { EngineWaiting } from "../shared/EngineWaiting";
 import { stripInputLabel } from "../shared/strip-input";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
@@ -21,6 +23,8 @@ import "./MediaScreen.css";
 export interface MediaScreenProps {
   client: EngineClient;
   store: MixerStore;
+  /** エンジンとの経路の状態。スナップショットがない間の表示を選ぶ。 */
+  engineLink: EngineLinkStore;
   toasts: ToastStore;
   /** 画面を閉じる。同じ窓で開いたときはミキサー画面に戻り、別の窓で開いたときは窓を閉じる。 */
   onClose: () => void;
@@ -51,6 +55,7 @@ function makeLabelOf(
 export function MediaScreen({
   client,
   store,
+  engineLink,
   toasts,
   onClose,
   inOwnWindow = false,
@@ -59,7 +64,7 @@ export function MediaScreen({
   const command = useCommand(client, toasts);
 
   if (state === null) {
-    return <div class="screen-loading">{t("common.connecting_engine")}</div>;
+    return <EngineWaiting engineLink={engineLink} />;
   }
 
   const { recorder, media_player: player, media_library: library, channels } = state;

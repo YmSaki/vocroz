@@ -174,6 +174,8 @@ export class FakeMixerEngine extends FakeEngineBase {
   private sinceLinkStatsMs = 0;
   /** 失効のあとに発行した招待の数。次に知らせる URL を選ぶ。 */
   private reissuedInvites = 0;
+  /** エンジンの停止を再現している間は true。UI からのメッセージに応えない。 */
+  private stopped = false;
 
   constructor(options: FakeMixerEngineOptions = {}) {
     super(options);
@@ -218,6 +220,26 @@ export class FakeMixerEngine extends FakeEngineBase {
     this.updateSession({ output_device_state: "LOST", output_device_name: null }, false);
     this.updateMaster({ master_muted: true, master_mute_reason: "SAFETY" });
     this.emit({ type: "notice", severity: "warning", code: "output_lost", params: {} });
+  }
+
+  /**
+   * エンジンの異常終了を再現する。本物では UI ホスト（remote-pa）がパイプの切断を見て engine_lost を
+   * 送るので、ここでも同じメッセージを送り、再起動するまで UI からのメッセージに応えない。
+   */
+  simulateEngineCrash(): void {
+    this.stopped = true;
+    this.emit({ type: "engine_lost" });
+  }
+
+  /**
+   * エンジンの再起動と再接続を再現する。再起動したエンジンはセッションもチャンネルもなく、Master を
+   * ミュートした初期状態から始まる。本物では UI ホストが画面を読み込み直し、画面が hello を送って
+   * スナップショットを受け取るので、ここではその応答をそのまま送る（ルーティングなどは簡略のため残す）。
+   */
+  simulateEngineRestart(): void {
+    this.stopped = false;
+    this.state = initialSnapshot("empty");
+    this.sendFullState();
   }
 
   /** 挿入のプラグインが処理中に失敗したことを再現する。経路は無音になり、読み込み直すまで戻らない。 */
@@ -304,12 +326,10 @@ export class FakeMixerEngine extends FakeEngineBase {
   }
 
   protected receive(message: UiToEngineMessage): void {
+    if (this.stopped) return;
     switch (message.type) {
       case "hello":
-        this.emit({ type: "mixer_snapshot", snapshot: this.snapshot() });
-        // プラグインの状態と一覧はスナップショットに入らないので、続けて送る（pa-engine と同じ順）。
-        this.emitPlugins();
-        this.emitPluginCatalog();
+        this.sendFullState();
         return;
       case "set_gain":
         this.applyGain(message);
@@ -387,6 +407,14 @@ export class FakeMixerEngine extends FakeEngineBase {
         ? null
         : Math.min(0, masterLevel + master.gain_db);
     return levels;
+  }
+
+  /** hello への応答。全状態のスナップショットを送る。 */
+  private sendFullState(): void {
+    this.emit({ type: "mixer_snapshot", snapshot: this.snapshot() });
+    // プラグインの状態と一覧はスナップショットに入らないので、続けて送る（pa-engine と同じ順）。
+    this.emitPlugins();
+    this.emitPluginCatalog();
   }
 
   private applyGain(message: SetGainCommand): void {

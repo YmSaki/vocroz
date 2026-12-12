@@ -14,11 +14,13 @@ import type {
   RoutingInfo,
   RoutingIssue,
 } from "../../ipc/messages";
+import type { EngineLinkStore } from "../../state/engine-link-store";
 import type { MixerStore } from "../../state/mixer-store";
 import type { OptimisticStore } from "../../state/optimistic-store";
 import type { PluginStore } from "../../state/plugin-store";
 import type { ToastStore } from "../../state/toast-store";
 import { useStore } from "../../state/use-store";
+import { EngineWaiting } from "../shared/EngineWaiting";
 import { ToastLayer } from "../shared/ToastLayer";
 import { useCommand } from "../shared/use-command";
 import { useContinuousGain } from "../shared/use-continuous-gain";
@@ -33,6 +35,8 @@ import "./RoutingScreen.css";
 export interface RoutingScreenProps {
   client: EngineClient;
   store: MixerStore;
+  /** エンジンとの経路の状態。スナップショットがない間の表示を選ぶ。 */
+  engineLink: EngineLinkStore;
   /** プラグインの一覧とスキャンと挿入の状態。 */
   plugins: PluginStore;
   optimistic: OptimisticStore;
@@ -115,6 +119,7 @@ function statusText(routing: RoutingInfo, labelOf: (id: string) => string): stri
 export function RoutingScreen({
   client,
   store,
+  engineLink,
   plugins,
   optimistic,
   toasts,
@@ -129,7 +134,7 @@ export function RoutingScreen({
   const [approvedRevision, setApprovedRevision] = useState<number | null>(null);
 
   if (state === null) {
-    return <div class="screen-loading">{t("common.connecting_engine")}</div>;
+    return <EngineWaiting engineLink={engineLink} />;
   }
 
   const { routing, channels } = state;

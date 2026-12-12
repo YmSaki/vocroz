@@ -788,6 +788,15 @@ export interface VideoProcessUpdatedMessage {
   state: VideoProcessState;
 }
 
+/**
+ * UI ホスト（親機モードの remote-pa）が pa-engine との経路を失った。pa-engine は送らない。
+ * UI は表示しているエンジンの状態を捨て、停止と再接続中を表示する。つながり直したら UI ホストが画面を
+ * 読み込み直し、hello からやり直させる（docs/adr/0052-engine-lost-and-unclean-exit.md）。
+ */
+export interface EngineLostMessage {
+  type: "engine_lost";
+}
+
 /** エンジンから UI へのメッセージ。 */
 export type EngineToUiMessage =
   | { type: "mixer_snapshot"; snapshot: MixerSnapshot }
@@ -819,4 +828,5 @@ export type EngineToUiMessage =
   | LinkStatsMessage
   | NoticeMessage
   | InviteReceivedMessage
-  | VideoProcessUpdatedMessage;
+  | VideoProcessUpdatedMessage
+  | EngineLostMessage;
