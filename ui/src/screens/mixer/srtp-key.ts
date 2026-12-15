@@ -12,7 +12,7 @@ const kSrtpKeyBytes = 30;
  * @param random 暗号論的な乱数でバイト列を埋める関数。テストでは決定的な関数を渡す
  */
 export function generateSrtpKey(
-  random: (bytes: Uint8Array) => void = (bytes) => crypto.getRandomValues(bytes),
+  random: (bytes: Uint8Array<ArrayBuffer>) => void = (bytes) => crypto.getRandomValues(bytes),
 ): string {
   const bytes = new Uint8Array(kSrtpKeyBytes);
   random(bytes);
