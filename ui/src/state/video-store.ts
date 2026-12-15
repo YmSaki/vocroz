@@ -9,6 +9,7 @@ import type {
   VideoInfo,
   VideoOutput,
   VideoProcessState,
+  VideoRecorder,
   VideoScene,
   VideoSource,
 } from "../ipc/messages";
@@ -26,6 +27,8 @@ export interface VideoState {
   process: VideoProcessState | null;
   /** 映像の外部出力（SRT）。届くまでは null。 */
   output: VideoOutput | null;
+  /** 番組の録画。届くまでは null。 */
+  recorder: VideoRecorder | null;
 }
 
 /** 何も届いていない状態。 */
@@ -35,6 +38,7 @@ export const kEmptyVideoState: VideoState = {
   scenes: new Map(),
   process: null,
   output: null,
+  recorder: null,
 };
 
 /** 映像の状態のストア。 */
@@ -79,6 +83,9 @@ export class VideoStore extends Store<VideoState> {
         return;
       case "video_process_updated":
         this.set({ ...current, process: message.state });
+        return;
+      case "video_recorder_updated":
+        this.set({ ...current, recorder: message.recorder });
         return;
       case "video_output_updated":
         this.set({ ...current, output: message.output });
