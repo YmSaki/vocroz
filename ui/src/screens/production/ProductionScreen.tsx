@@ -11,19 +11,19 @@
 // - プレビューは画面が出ている間だけ購読する。
 // - 映像の外部出力（SRT）は右の列の欄で設定し、開始と停止、接続テストを行う。接続中と送信中は受信側の
 //   解像度を途中で変えないよう、キャンバスを変えられない（エンジンも断る）。
-// - 録画（V7）、取り込む対象の一覧から選ぶ操作は開発中で、押しても「開発中」と知らせるだけ。
+// - 録画はエンジンの状態を出す。取り込む対象の一覧から選ぶ操作は開発中。
 
 import { useState } from "preact/hooks";
 import { kNotificationHistoryWidthPx } from "../../components/toast/NotificationHistory";
 import { ConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { LayerStage, type StageLayer } from "../../components/layer-stage/LayerStage";
-import { PlannedButton } from "../../components/planned-button/PlannedButton";
-import { t, type MessageKey } from "../../i18n/i18n";
+import { t } from "../../i18n/i18n";
 import type { EngineClient } from "../../ipc/engine-client";
 import type {
   DiscreteCommandBody,
   VideoCanvas,
   VideoLayerGeometry,
+  VideoRecorder,
   VideoScene,
   VideoSource,
 } from "../../ipc/messages";
@@ -52,6 +52,7 @@ import { ScenePanel, sceneLabel } from "./ScenePanel";
 import { SourceForm } from "./SourceForm";
 import { SourcePanel, sourceLabel } from "./SourcePanel";
 import { useLayerGeometry } from "./use-layer-geometry";
+import { VideoRecordingControls } from "./VideoRecordingControls";
 import { VideoOutputPanel } from "./VideoOutputPanel";
 import { usePreviewSubscription } from "./use-preview-subscription";
 import "./ProductionScreen.css";
@@ -83,9 +84,6 @@ function canvasKey(canvas: VideoCanvas): string {
   return `${canvas.width}x${canvas.height}@${canvas.fps}`;
 }
 
-/** 開発中の映像の機能（録画は V7）。 */
-export const kProductionPlannedFeatures: readonly MessageKey[] = ["feature.video_recording"];
-
 /** 削除の確認の対象。 */
 type RemoveTarget = { kind: "source"; id: string } | { kind: "scene"; id: string };
 
@@ -113,6 +111,7 @@ export function ProductionScreen({
   const [sourceForm, setSourceForm] = useState<SourceFormMode | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<RemoveTarget | null>(null);
   const [outputOpen, setOutputOpen] = useState(false);
+  const [recorderBeforeCommand, setRecorderBeforeCommand] = useState<VideoRecorder | null>(null);
   const video = link === "attached" ? state.video : null;
   usePreviewSubscription(client, video);
 
@@ -148,9 +147,14 @@ export function ProductionScreen({
     };
   });
   const output = state.output;
-  // 外部出力の接続中と送信中は、キャンバスを変えられない（エンジンも断る）。
-  const canvasLocked =
-    output !== null && (output.state === "CONNECTING" || output.state === "RUNNING");
+  const recorder = state.recorder;
+  const recorderPending = recorder !== null && command.isPending(recorder.entity_id);
+  const lockingRecording = recorder?.state === "RECORDING" || recorderPending;
+  const canvasLockReason = lockingRecording
+    ? t("production.recording_canvas_locked")
+    : output !== null && (output.state === "CONNECTING" || output.state === "RUNNING")
+      ? t("production.canvas_locked")
+      : undefined;
   const editingSource =
     sourceForm?.mode === "edit" ? state.sources.get(sourceForm.sourceId) : undefined;
 
@@ -193,8 +197,8 @@ export function ProductionScreen({
           <span>{t("production.canvas")}</span>
           <select
             value={canvasKey(video.canvas)}
-            title={canvasLocked ? t("production.canvas_locked") : undefined}
-            disabled={command.isPending(video.entity_id) || canvasLocked}
+            title={canvasLockReason}
+            disabled={command.isPending(video.entity_id) || canvasLockReason !== undefined}
             onChange={(e) => {
               const canvas = kCanvases.find((c) => canvasKey(c) === e.currentTarget.value);
               if (canvas !== undefined) sendVideo({ type: "set_video_canvas", canvas });
@@ -225,14 +229,19 @@ export function ProductionScreen({
             )}
           </button>
         )}
-        {kProductionPlannedFeatures.map((feature) => (
-          <PlannedButton
-            key={feature}
-            text={t(feature)}
-            title={t("feature.planned_hint")}
-            onClick={() => notifyPlanned(feature, toasts)}
+        {recorder !== null && (
+          <VideoRecordingControls
+            recorder={recorderPending ? (recorderBeforeCommand ?? recorder) : recorder}
+            pending={recorderPending}
+            onSetRecording={(recording) => {
+              setRecorderBeforeCommand(recorder);
+              command.send(recorder.entity_id, recorder.revision, {
+                type: "set_video_recording",
+                recording,
+              });
+            }}
           />
-        ))}
+        )}
         <button
           type="button"
           aria-pressed={historyOpen}

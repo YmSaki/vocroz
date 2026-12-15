@@ -429,10 +429,8 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_video_output_passphrase":
       case "set_video_output_running":
       case "test_video_output":
-        this.applyCommand(message);
-        return;
       case "set_video_recording":
-        this.reject(message, "INVALID_STATE");
+        this.applyCommand(message);
         return;
       case "set_video_layer_geometry":
         this.video.setLayerGeometry(message, !this.dropAcks);
@@ -708,7 +706,8 @@ export class FakeMixerEngine extends FakeEngineBase {
       case "set_program_scene":
       case "set_video_canvas":
       case "set_video_preview":
-      case "restart_video_process": {
+      case "restart_video_process":
+      case "set_video_recording": {
         if (!isVideoCommand(command)) return;
         const change = this.video.apply(command);
         // pa-engine と同じく、状態の知らせ（apply の中で送る）の後に ACK を返す。
