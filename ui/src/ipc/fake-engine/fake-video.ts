@@ -17,6 +17,8 @@ import type {
   VideoInfo,
   VideoLayerGeometry,
   VideoProcessState,
+  VideoRecorder,
+  VideoRecorderResult,
   VideoScene,
   VideoSceneConfig,
   VideoSource,
@@ -26,6 +28,7 @@ import { FakeVideoOutput, kFakeVideoOutputId } from "./fake-video-output";
 
 /** 映像の全体の entity。 */
 export const kFakeVideoId = "video";
+const kRecorderId = "video_recorder";
 /** 映像のプロセスが起動してから動き出すまでの時間（ms）。起動中の表示を画面で確かめられる長さにする。 */
 const kStartDelayMs = 300;
 /** プレビューを送る間隔（ms）。エンジンと同じく最大 10 fps。 */
@@ -60,7 +63,8 @@ export type VideoCommand = Extract<
       | "set_program_scene"
       | "set_video_canvas"
       | "set_video_preview"
-      | "restart_video_process";
+      | "restart_video_process"
+      | "set_video_recording";
   }
 >;
 
@@ -77,6 +81,7 @@ export function isVideoCommand(command: DiscreteCommand): command is VideoComman
     case "set_video_canvas":
     case "set_video_preview":
     case "restart_video_process":
+    case "set_video_recording":
       return true;
     default:
       return false;
@@ -169,6 +174,14 @@ export class FakeVideo {
   private readonly sources = new Map<string, VideoSource>();
   private readonly scenes = new Map<string, VideoScene>();
   private process: VideoProcessState = "STOPPED";
+  private recorder: VideoRecorder = {
+    entity_id: kRecorderId,
+    revision: 1,
+    state: "STOPPED",
+    take: null,
+    last_result: null,
+  };
+  private takeNumber = 0;
   private preview = false;
   private sincePreviewMs = 0;
   /** レイヤーのドラッグの、送り元とレイヤーごとの適用済みの seq（SetGain と同じ後勝ち）。 */
@@ -230,6 +243,7 @@ export class FakeVideo {
    */
   revisionOf(entityId: string): number | undefined {
     if (entityId === kFakeVideoId) return this.info.revision;
+    if (entityId === kRecorderId) return this.recorder.revision;
     if (entityId === kFakeVideoOutputId) return this.output.info().revision;
     return this.sources.get(entityId)?.revision ?? this.scenes.get(entityId)?.revision;
   }
@@ -239,6 +253,7 @@ export class FakeVideo {
    * pa-engine と同じ順）。
    */
   sendAll(): void {
+    this.emitRecorder();
     this.output.send();
     this.emit({ type: "video_updated", video: this.info });
     for (const id of this.info.source_ids) {
@@ -281,6 +296,9 @@ export class FakeVideo {
       case "set_video_canvas":
         if (!onVideo) return { ok: false, error: "INVALID_STATE" };
         return this.setCanvas(command.canvas);
+      case "set_video_recording":
+        if (id !== kRecorderId) return { ok: false, error: "INVALID_STATE" };
+        return this.setRecording(command.recording);
       case "set_video_preview":
         if (!onVideo) return { ok: false, error: "INVALID_STATE" };
         this.preview = command.enabled;
@@ -362,6 +380,7 @@ export class FakeVideo {
     this.emit({ type: "notice", severity: "warning", code: "video_process_failed", params: {} });
     // 送っていた外部出力も止まる。
     this.output.processFailed();
+    if (this.recorder.state === "RECORDING") this.failRecording("PROCESS_FAILED");
   }
 
   private seedDemo(): void {
@@ -529,6 +548,56 @@ export class FakeVideo {
     return { ok: true, revision: this.info.revision };
   }
 
+  /** 録画中のディスク不足を再現する。 */
+  simulateRecordingDiskFull(): void {
+    if (this.recorder.state === "RECORDING") this.failRecording("DISK_FULL");
+  }
+
+  private emitRecorder(): void {
+    this.emit({ type: "video_recorder_updated", recorder: this.recorder });
+  }
+
+  private updateRecorder(change: Partial<VideoRecorder>): void {
+    this.recorder = { ...this.recorder, ...change, revision: this.recorder.revision + 1 };
+    this.emitRecorder();
+  }
+
+  private failRecording(
+    result: Extract<VideoRecorderResult, "DISK_FULL" | "PROCESS_FAILED">,
+  ): void {
+    this.updateRecorder({ state: "STOPPED", last_result: result });
+    this.emit({
+      type: "notice",
+      severity: "warning",
+      code: result === "DISK_FULL" ? "video_recording_disk_full" : "video_recording_process_failed",
+      params: this.recorder.take === null ? {} : { take: this.recorder.take },
+    });
+  }
+
+  private setRecording(recording: boolean): VideoChange {
+    if (recording !== (this.recorder.state === "RECORDING")) {
+      if (!recording) {
+        this.updateRecorder({ state: "STOPPED" });
+        const stoppedRevision = this.recorder.revision;
+        this.timers.setTimeout(() => {
+          if (this.recorder.revision === stoppedRevision)
+            this.updateRecorder({ last_result: "OK" });
+        }, 1);
+      } else if (this.process === "FAILED") {
+        this.recorder = { ...this.recorder, take: null };
+        this.failRecording("PROCESS_FAILED");
+      } else {
+        this.ensureStarted();
+        this.updateRecorder({
+          state: "RECORDING",
+          take: `take-${++this.takeNumber}`,
+          last_result: null,
+        });
+      }
+    }
+    return { ok: true, revision: this.recorder.revision };
+  }
+
   private setCanvas(canvas: VideoCanvas): VideoChange {
     const supported =
       ((canvas.width === 1920 && canvas.height === 1080) ||
@@ -536,7 +605,8 @@ export class FakeVideo {
       (canvas.fps === 30 || canvas.fps === 60);
     if (!supported) return { ok: false, error: "INVALID_STATE" };
     // 外部出力の接続中と送信中は、受信側が受け取っている解像度を途中で変えないよう断る。
-    if (this.output.active()) return { ok: false, error: "INVALID_STATE" };
+    if (this.output.active() || this.recorder.state === "RECORDING")
+      return { ok: false, error: "INVALID_STATE" };
     const c = this.info.canvas;
     if (c.width !== canvas.width || c.height !== canvas.height || c.fps !== canvas.fps) {
       this.bumpVideo({ canvas });

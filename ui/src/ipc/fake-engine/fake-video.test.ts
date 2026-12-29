@@ -30,7 +30,11 @@ describe("FakeVideo", () => {
   it("hello への応答で、外部出力、映像の全体、ソース、シーン、プロセスの状態の順に送る", () => {
     video.sendAll();
     const types = sent.map((m) => m.type);
-    expect(types.slice(0, 2)).toEqual(["video_output_updated", "video_updated"]);
+    expect(types.slice(0, 3)).toEqual([
+      "video_recorder_updated",
+      "video_output_updated",
+      "video_updated",
+    ]);
     expect(types.at(-1)).toBe("video_process_updated");
     expect(types.filter((t) => t === "video_source_updated")).toHaveLength(3);
     expect(types.filter((t) => t === "video_scene_updated")).toHaveLength(2);

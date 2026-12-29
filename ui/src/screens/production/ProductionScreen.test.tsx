@@ -23,6 +23,8 @@ let toasts: ToastStore;
 let sent: UiToEngineMessage[];
 let closed: number;
 let unmount: () => void;
+let reopen: () => void;
+let recordingAckDelay: number;
 
 async function advance(ms: number) {
   await act(async () => timers.advance(ms));
@@ -41,6 +43,23 @@ beforeEach(async () => {
     sent.push(message);
     send(message);
   };
+  recordingAckDelay = 0;
+  const subscribe = engine.subscribe.bind(engine);
+  engine.subscribe = (listener) =>
+    subscribe((message) => {
+      if (
+        recordingAckDelay > 0 &&
+        message.type === "ack" &&
+        sent.some(
+          (command) =>
+            command.type === "set_video_recording" && command.request_id === message.request_id,
+        )
+      ) {
+        timers.setTimeout(() => listener(message), recordingAckDelay);
+      } else {
+        listener(message);
+      }
+    });
   client = new EngineClient(engine, timers, "pv");
   const video = new VideoStore();
   const layerDrags = new OptimisticStore<VideoLayerGeometry>();
@@ -53,17 +72,20 @@ beforeEach(async () => {
   connectNotices(client, toasts);
   connectLayerGeometryFeedback(client, layerDrags, toasts);
   closed = 0;
-  ({ unmount } = render(
-    <ProductionScreen
-      client={client}
-      video={video}
-      engineLink={engineLink}
-      layerDrags={layerDrags}
-      toasts={toasts}
-      onClose={() => (closed += 1)}
-      inOwnWindow
-    />,
-  ));
+  reopen = () => {
+    ({ unmount } = render(
+      <ProductionScreen
+        client={client}
+        video={video}
+        engineLink={engineLink}
+        layerDrags={layerDrags}
+        toasts={toasts}
+        onClose={() => (closed += 1)}
+        inOwnWindow
+      />,
+    ));
+  };
+  reopen();
   client.hello();
   await advance(20);
 });
@@ -196,14 +218,70 @@ describe("映像の画面", () => {
     expect(within(item).getByText("見失いました")).toBeTruthy();
   });
 
-  it("録画、一覧から選ぶは開発中と知らせるだけで、コマンドを送らない", async () => {
+  it("一覧から選ぶは開発中と知らせるだけで、コマンドを送らない", async () => {
     const before = sent.length;
-    fireEvent.click(button("録画"));
     fireEvent.click(button("ソースを追加"));
     fireEvent.click(button("一覧から選ぶ"));
     await advance(20);
-    expect(sent.slice(before).filter((m) => m.type !== "hello")).toEqual([]);
-    expect(screen.getAllByText(/は現在開発中です/).length).toBeGreaterThanOrEqual(2);
+    expect(sent.slice(before)).toEqual([]);
+    expect(screen.getByText(/は現在開発中です/)).toBeTruthy();
+  });
+
+  it("開始と停止は先に録画イベントが届いても ACK を待つ", async () => {
+    recordingAckDelay = 30;
+    const canvas = screen.getByRole<HTMLSelectElement>("combobox", { name: "出力" });
+    fireEvent.click(button("録画を開始"));
+    expect(button("録画を開始").disabled).toBe(true);
+    await advance(15);
+    expect(screen.getByText("録画停止中")).toBeTruthy();
+    expect(canvas.disabled).toBe(true);
+    expect(sentOf("set_video_recording")).toMatchObject([
+      { entity_id: "video_recorder", expected_revision: 1, recording: true },
+    ]);
+    await advance(30);
+    expect(button("録画を停止").disabled).toBe(false);
+    expect(screen.getByText(/録画中 · take-1/)).toBeTruthy();
+    expect(canvas.disabled).toBe(true);
+
+    fireEvent.click(button("録画を停止"));
+    await advance(15);
+    expect(button("録画を停止").disabled).toBe(true);
+    expect(canvas.disabled).toBe(true);
+    await advance(30);
+    expect(button("録画を開始").disabled).toBe(false);
+    expect(screen.getByText("保存完了", { exact: false })).toBeTruthy();
+    expect(canvas.disabled).toBe(false);
+    expect(sentOf("set_video_recording")).toMatchObject([
+      { recording: true },
+      { entity_id: "video_recorder", expected_revision: 2, recording: false },
+    ]);
+  });
+
+  it("録画開始に失敗しても録画中にせず、失敗理由を画面に残す", async () => {
+    await act(async () => engine.video.simulateProcessFailed());
+    fireEvent.click(button("録画を開始"));
+    await advance(20);
+    expect(button("録画を開始").disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "録画を停止" })).toBeNull();
+    expect(
+      within(screen.getByRole("status", { name: "録画" })).getByText(/映像の処理が止まりました/),
+    ).toBeTruthy();
+  });
+
+  it("窓を閉じても録画が続き、再表示後のディスク不足で停止と理由を出す", async () => {
+    fireEvent.click(button("録画を開始"));
+    await advance(20);
+    unmount();
+    await advance(20);
+    reopen();
+    expect(button("録画を停止")).toBeTruthy();
+    expect(sentOf("set_video_recording")).toHaveLength(1);
+    await act(async () => engine.video.simulateRecordingDiskFull());
+    expect(button("録画を開始")).toBeTruthy();
+    expect(
+      within(screen.getByRole("status", { name: "録画" })).getByText(/ディスクの空き容量が不足/),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "出力" }).disabled).toBe(false);
   });
 
   describe("映像の外部出力", () => {

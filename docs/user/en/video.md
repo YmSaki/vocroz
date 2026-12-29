@@ -14,10 +14,10 @@ Closing the window does not stop video or audio.
 | --- | --- |
 | Video state | "Video: stopped", "Video: starting", "Video: running", "Video: stopped (failed repeatedly)" |
 | "Restart video" | Starts video again after it has stopped |
-| Output | Resolution and frame rate (1920×1080 or 1280×720, 30 fps or 60 fps). Cannot be changed while video output is connecting or sending |
+| Output | Resolution and frame rate (1920×1080 or 1280×720, 30 fps or 60 fps). Cannot be changed while recording or while video output is connecting or sending |
 | "Video output" | Opens the video output (SRT) section |
 
-"Recording" is a feature under development. Pressing it only shows a notification that the feature is under development.
+Press "Start video recording" to capture the program video and audio. Press "Stop video recording" and wait for "Saved". The recording is `01-Program.mp4` in the take folder shown in the window, under the same media folder used for audio recording. Closing the window does not stop recording.
 
 ## 1. Add sources
 
